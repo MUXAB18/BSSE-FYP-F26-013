@@ -1,6 +1,10 @@
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Exora logo" width="280"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo.png">
+  <img src="docs/assets/logo.png" alt="Exora logo" width="320">
+</picture>
 
 ### Order Tracking, Production Automation and Traceability Platform for Sialkot Exporters
 
@@ -570,7 +574,11 @@ Detailed project documentation is in the [`docs/`](docs) folder:
 
 <div align="center">
 
-<img src="docs/assets/logo.png" alt="Exora logo" width="120"/>
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/logo.png">
+  <img src="docs/assets/logo.png" alt="Exora logo" width="140">
+</picture>
 
 **Exora**: bringing visibility, automation and trust to Sialkot's export industry.
 
