@@ -1,8 +1,6 @@
 <div align="center">
 
-<img src="docs/assets/hero.svg" alt="Exora: order tracking, automation and traceability for Sialkot exporters" width="100%"/>
-
-# Exora
+<img src="docs/assets/logo.png" alt="Exora logo" width="280"/>
 
 ### Order Tracking, Production Automation and Traceability Platform for Sialkot Exporters
 
@@ -13,13 +11,17 @@
 ![Status](https://img.shields.io/badge/status-in%20development-E0A100)
 ![Domain](https://img.shields.io/badge/domain-Export%20Manufacturing-6e40c9)
 
+<br/>
+
+<img src="docs/assets/hero.svg" alt="Exora: order tracking, automation and traceability for Sialkot exporters" width="100%"/>
+
 </div>
 
 ---
 
 ## Table of Contents
 
-1. [Overview](#1-overview)
+1. [Overview](#1-overview) (with the logo meaning)
 2. [Background: Sialkot's Export Industry](#2-background-sialkots-export-industry)
 3. [Problem Statement](#3-problem-statement)
 4. [Objectives](#4-objectives)
@@ -53,6 +55,17 @@ Exora combines four ideas in one system:
 - **Trust:** verified businesses and a tamper-evident order history that buyers can check, without exposing the exporter's supplier network.
 
 It is developed as a **Final Year Project** for the Bachelor of Science in Software Engineering (BSSE), project ID **BSSE-FYP-F26-013**, in response to an industry-level design challenge covering automation, cloud infrastructure and order/task management.
+
+### The logo
+
+| Element | Meaning |
+|---|---|
+| **The "E"** | Exora, and the **E**xport it serves |
+| **Golden dashed line through the "E"** | A stitch (the craft of Sialkot's footballs, gloves and leather) that is also a road: every order's journey, traced step by step |
+| **Golden orbit** | The *aura* of trust and visibility around every order |
+| **Globe** | Sialkot's products reaching buyers all over the world |
+| **Golden dot** | The tracked point: knowing exactly where every product is, at every moment |
+| **Emerald green and gold** | Trust and Pakistan (green), quality and craftsmanship (gold) |
 
 ---
 
@@ -555,6 +568,8 @@ Detailed project documentation is in the [`docs/`](docs) folder:
 ---
 
 <div align="center">
+
+<img src="docs/assets/logo.png" alt="Exora logo" width="120"/>
 
 **Exora**: bringing visibility, automation and trust to Sialkot's export industry.
 
