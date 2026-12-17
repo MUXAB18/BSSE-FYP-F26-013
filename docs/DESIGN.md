@@ -1,0 +1,193 @@
+# Design: Exora (UX, UI and design system)
+
+> UX principles, information architecture, screens and design tokens for the three surfaces: **exporter web**, **buyer portal** and **worker app**.
+> Implementation: web (Next.js) uses Tailwind 4 theme tokens in `apps/web/src/app/globals.css`, and mobile (React Native + Expo, run in Expo Go) uses `apps/mobile/src/constants/theme.ts`. Both scaffolds still contain the starter template styles, so replace them with the tokens below.
+> Related: [PRD.md §4](PRD.md#4-users-and-personas) · [FEATURES.md](FEATURES.md)
+
+---
+
+## 1. Design principles
+
+1. **Two very different users, two different apps.** The exporter web app can be dense and powerful. The worker app must be something a person with low literacy can use with one hand, on a cheap Android phone, in a dusty hall.
+2. **Status at a glance.** Every order, lot and stage shows progress and risk in under one second, using **colour + icon + text** (never colour alone).
+3. **Scan, count, snap, done.** A worker update takes at most 3 taps after scanning.
+4. **Trust is visible.** Verified badges, the "verify trace" check, and the ETA confidence shown as a range.
+5. **Calm automation.** Automation runs in the background. The UI shows what was sent and why, and asks only when a human decision is needed (approve report, re-plan).
+6. **Urdu first on the floor, English for buyers.**
+
+## 2. Personas and design implications
+
+| Persona | Device and context | Implications |
+|---|---|---|
+| Owner | Laptop in the office, phone on the move | Responsive web. Dashboard readable on mobile. Weekly and daily summaries. |
+| Merchandiser | Desktop all day, many orders | Keyboard-friendly tables, bulk actions, filters, approval inbox |
+| Supervisor | Android phone on the floor | Team view, bulk update, big targets |
+| Worker / Karigar | Shared Android phone, gloves or dirty hands, noise, low literacy, Urdu | Icons + Urdu text, 56 dp+ targets, numeric keypad, sound/vibration feedback, offline |
+| Vendor | Own phone, small workshop, intermittent network | Same app in vendor mode. "Received from exporter" and "Sent back" flows. |
+| Buyer | Desktop or phone, English, busy | Email-first. Portal shows one-page status, no training needed. |
+
+## 3. Information architecture
+
+### 3.1 Exporter web (`apps/web`, route group `(exporter)`)
+```
+/dashboard            Today: active orders, at-risk, output today, payments due, approvals waiting
+/orders               Table | Board (by stage) · filters: buyer, status, risk, due
+/orders/new           Manual form | Paste chat / upload PO (AI extract)
+/orders/[id]          Overview · Lots · Timeline · Promise · Payments · Reports · Files
+/production           Stage board across all orders, bottlenecks
+/vendors              Directory · performance · attestations
+/buyers               Buyer orgs · report settings · disclosure
+/reports              Approval inbox · sent history
+/payments             Produced vs paid · ageing
+/settings             Org profile · verification · team & roles · templates · calendar · billing
+```
+
+### 3.2 Buyer portal (`apps/web`, route group `(buyer)`)
+```
+/b/orders             All orders across exporters, ETA, risk
+/b/orders/[id]        Timeline · progress per lot · photos · reports · payments · verify trace
+/t/[shareToken]       Public read-only trace (no login)
+```
+
+### 3.3 Admin (`apps/web`, route group `(admin)`)
+```
+/admin/verifications  /admin/orgs  /admin/usage  /admin/jobs (DLQ)
+```
+
+### 3.4 Worker app (`apps/mobile`: React Native + Expo, Expo Router routes in `src/app/`, run in Expo Go)
+
+Every screen must work in Expo Go, so only UI and device modules bundled with Expo Go are used: `expo-camera` (QR + photos), `expo-haptics`, `expo-symbols`/`expo-image`, `expo-audio` (voice notes). New-assignment alerts are shown in the app rather than as remote push. File layout: [ARCHITECTURE.md §2.1](ARCHITECTURE.md#21-mobile-app-structure-appsmobile-react-native--expo-expo-go).
+
+```
+(auth)/phone          Enter phone → OTP → set PIN
+(auth)/pin            Unlock
+(tabs)/index          My tasks (today)
+(tabs)/scan           QR scanner (center, largest tab)
+(tabs)/issues         Report / my issues
+(tabs)/me             Language, org switcher, sync status, logout
+lot/[id]              Lot detail → current stage → Update
+lot/[id]/update       Number pad + photo + submit
+team                  (supervisor) team members, bulk update
+```
+
+## 4. Key screens
+
+### 4.1 Worker: Update progress (the most important screen)
+
+```
+┌─────────────────────────────┐
+│ ←  لاٹ 6 · Lot 6       ● آف لائن │  ← sync badge (amber when offline)
+│ ⚽ فٹبال سائز 5               │
+│ سلائی  · Stitching           │  ← stage icon + Urdu + English
+│ ███████████░░░░  320 / 500   │
+├─────────────────────────────┤
+│  مکمل (Done)        [  120 ] │  ← big numeric field, autofocus
+│  رد (Rejected)      [    3 ] │
+│                             │
+│  [ 📷  تصویر لیں ]            │  ← 64dp button, shows thumbnail after
+│                             │
+│ ┌─────────────────────────┐ │
+│ │   ✔  جمع کریں  · Submit   │ │  ← 64dp, full width, green
+│ └─────────────────────────┘ │
+└─────────────────────────────┘
+```
+- After submit: haptic + check animation + "محفوظ ہو گیا" (Saved). It syncs later if offline.
+- Validation: done + rejected cannot exceed the remaining quantity. Errors appear in Urdu with an icon.
+- Number input uses the numeric keyboard. A ± stepper is offered for small corrections.
+
+### 4.2 Exporter: Order detail
+- **Header:** order code, buyer, product thumbnails, status pill, **ETA range** ("9–14 Mar · 85%"), risk pill, verified buyer indicator.
+- **Stage matrix:** rows = lots, columns = stages. Each cell shows a mini progress bar coloured by state, and the assignee (vendor/section) on hover.
+- **Right rail:** payment milestones (produced % vs paid %), next report scheduled, recent issues.
+- **Tabs:** Timeline (events + photos), Promise (ETA history sparkline + explanation), Reports, Files.
+
+### 4.3 Exporter: Report approval inbox
+- A list of pending reports, each with the order, buyer, trigger and time.
+- Detail view: rendered email preview, editable text (placeholders locked as chips), photo selection, and **Approve & send / Edit / Reject**.
+- Show "Facts used" as a side panel so the merchandiser can check the numbers.
+
+### 4.4 Buyer: Order trace
+- A single column, readable on mobile.
+- Top: verified exporter badge, order code, ETA range with confidence, risk in plain English.
+- Vertical **timeline of stages** showing state, dates, quantities, pseudonymous partner label, attestations and photos.
+- **"Verify history"** button → "✓ 128 events verified, unchanged since recorded".
+- Reports archive and payment milestones (if enabled).
+
+### 4.5 Order intake (AI)
+- Split view: pasted chat or PDF on the left, with highlights; the extracted form on the right. Low-confidence fields have an amber outline and a "check" label.
+
+## 5. Design tokens (proposed)
+
+### 5.1 Colour
+
+| Token | Light | Dark | Use |
+|---|---|---|---|
+| `--color-bg` | `#F7F8FA` | `#0E1116` | App background |
+| `--color-surface` | `#FFFFFF` | `#161B22` | Cards |
+| `--color-border` | `#E3E7ED` | `#2A313C` | |
+| `--color-text` | `#111827` | `#E6EAF0` | |
+| `--color-text-muted` | `#5B6472` | `#9AA4B2` | |
+| `--color-primary` | `#0F6E5A` (deep green, Pakistan-flag adjacent, industrial) | `#3CC19E` | Primary actions |
+| `--color-accent` | `#E0A100` (stitch-thread gold) | `#F2C14E` | Highlights, verified badge |
+| `--color-ok` | `#1F8A4C` | `#4ACB7F` | on_track, done |
+| `--color-warn` | `#B76E00` | `#F0A63A` | at_risk, offline, pending approval |
+| `--color-danger` | `#C0362C` | `#FF6B5E` | late, rejected, overdue |
+| `--color-info` | `#2563EB` | `#6EA0FF` | in_progress |
+
+All text/background pairs must meet WCAG AA (4.5:1). Check each pair when implementing.
+
+### 5.2 Status semantics (use everywhere)
+
+| State | Colour | Icon | Label EN / UR |
+|---|---|---|---|
+| pending | muted | ○ clock | Pending / باقی |
+| in_progress | info | ◐ | In progress / جاری |
+| done | ok | ✔ | Done / مکمل |
+| on_track | ok | ✔ shield | On track / وقت پر |
+| at_risk | warn | ⚠ | At risk / خطرہ |
+| late | danger | ⏰ | Late / تاخیر |
+| rejected / overdue | danger | ✖ | Rejected / رد · Overdue / واجب الادا |
+| offline / unsynced | warn | ☁̸ | Not synced / محفوظ نہیں ہوا |
+
+### 5.3 Typography
+- **Web:** Inter (or the system UI font) for UI, with tabular numerals for quantities and money (`font-variant-numeric: tabular-nums`).
+- **Urdu:** Noto Nastaliq Urdu for headings and labels where it renders well. Use Noto Sans Arabic/Naskh for dense or small text and numbers, because Nastaliq needs extra line height (≥ 1.8).
+- **Scale (web):** 12 / 14 / 16 (body) / 20 / 24 / 32.
+- **Scale (worker app):** body 18, numbers 28–40, buttons 20.
+
+### 5.4 Spacing, shape and motion
+- 4 px base grid. Radii: 8 (inputs), 12 (cards), 999 (pills).
+- Worker app: minimum tap target **56 dp** (primary actions 64 dp), 16 dp screen padding.
+- Motion: 150–250 ms ease-out. Respect reduce-motion. No decorative animation in the worker app apart from submit feedback.
+
+### 5.5 Iconography
+- One consistent outline icon set (e.g. Lucide on web; SF Symbols/Material via `expo-symbols` on mobile).
+- Stage icons, one per stage code: cutting ✂, printing 🖨, stitching 🧵, bladder 🎈, QC 🔍, packing 📦, shipping 🚢, forging 🔨, polishing ✨. Each is paired with text.
+
+## 6. Localisation and RTL
+
+- All strings live in `packages/shared/i18n/{en,ur}.json` *(planned)*. Never hard-code UI text.
+- The worker app follows the layout direction from the locale. Test every screen in RTL.
+- Numbers: show Western digits (0–9) by default, which is the common practice on Pakistani shop floors. Make this configurable.
+- Dates: `DD MMM` for workers ("10 فروری"), ISO-like for buyers.
+- Stage names are stored with both `name_en` and `name_ur`.
+
+## 7. Accessibility and field conditions
+
+- Colour is never the only carrier of meaning.
+- Large text mode works without the layout breaking.
+- High contrast outdoors: avoid low-contrast greys on the worker app.
+- Audio and haptic confirmation on submit and on scan success or failure.
+- Offline state is always visible. Unsynced count badge on the Me tab.
+
+## 8. Notification and report visual style
+
+- Emails use a single column at 600 px. Header: exporter logo + "Verified" badge. Body: progress bar image, 2–4 photos, CTA "View live trace".
+- PDFs use the same layout with a footer "Generated by Exora · trace hash: ab12…".
+
+## 9. Usability testing plan
+
+- Paper prototype (P0) with 3 workers.
+- Clickable prototype (P1) with 3 merchandisers.
+- Working app (P2, P6) with ≥ 5 workers: task success, time on task, error count, SUS. Run the tests in Urdu.
+- Record the findings in `docs/research/usability-*.md` *(planned)*.
