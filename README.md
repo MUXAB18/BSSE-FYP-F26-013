@@ -17,7 +17,7 @@
 
 <br/>
 
-<img src="docs/assets/hero.svg" alt="Exora: order tracking, automation and traceability for Sialkot exporters" width="100%"/>
+
 
 </div>
 
