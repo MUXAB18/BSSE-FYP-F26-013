@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/hero.svg" alt="Exora: order tracking, automation and traceability for Sialkot exporters" width="100%"/>
+
 # Exora
 
 ### Order Tracking, Production Automation and Traceability Platform for Sialkot Exporters
@@ -134,6 +136,16 @@ Exora gives each party exactly what they need, in a form that suits them:
 
 ## 7. Core Modules
 
+<p align="center">
+  <img src="docs/assets/production.svg" alt="Animated live production view of an order moving through six stages" width="100%"/>
+</p>
+
+> **What this animation shows:** an order for 5,000 footballs moving through six stages.
+> - Each **bar fills** as workers scan lots and record finished pieces, and **✓ Done** appears when a stage is complete.
+> - **Machine stitching** is done by an outside vendor. It runs slower than usual, so the bar is **amber** and the order turns **⚠ At risk**. The panel names the cause, and the safe delivery date (P85) moves from 14 to 17 March.
+> - When stitching catches up, the order returns to **● On track**.
+> - At the end of key stages, an **AI report is sent to the buyer** automatically.
+
 ### 7.1 Orders, Lots and Stages
 - Orders with buyer details, PO number, products, sizes and colours, Incoterms and requested ship date.
 - **Product templates** with ready-made stage pipelines for each Sialkot product type, for example:
@@ -185,6 +197,23 @@ Exora gives each party exactly what they need, in a form that suits them:
 
 ## 8. End-to-End Workflow
 
+<p align="center">
+  <img src="docs/assets/workflow.svg" alt="Animated six-step Exora workflow from order to delivery" width="100%"/>
+</p>
+
+> **What this animation shows:** the six steps of every order. The highlighted card and the moving dot show where the order is now.
+>
+> | Step | What happens |
+> |---|---|
+> | **1. Order received** | The order arrives by WhatsApp, email or the buyer portal, and AI can draft it from the message. |
+> | **2. Split into lots** | The quantity is split into lots (e.g. 5,000 balls → 10 × 500), and each lot gets a QR tag. |
+> | **3. Assign stages** | Each stage goes to an in-house section or an outside vendor, and Exora sets a realistic delivery date. |
+> | **4. Worker updates** | Workers scan the QR, enter the quantity and take a photo, even without internet. |
+> | **5. AI stage report** | When a stage finishes, AI writes a short report. It is checked and sent to the buyer automatically. |
+> | **6. Buyer tracks** | The buyer sees live progress, the ETA, photos, QC results and a verified history. |
+
+The detailed flow, including approvals, delay alerts and payment checks:
+
 ```mermaid
 flowchart TD
   A[Buyer sends order<br/>WhatsApp / email / portal] --> B[Exporter creates order in Exora<br/>manual or AI-assisted]
@@ -210,6 +239,21 @@ flowchart TD
 ---
 
 ## 9. Intelligent Automation
+
+<p align="center">
+  <img src="docs/assets/automation.svg" alt="Animated event-driven automation: one worker update triggers ETA, AI report, notifications and trace" width="100%"/>
+</p>
+
+> **What this animation shows:** the moving pulses follow **one update from the shop floor**.
+> 1. **Worker app:** a worker records progress. It syncs as soon as the phone is online.
+> 2. **Exora API:** the update is saved and recorded as an event.
+> 3. **Event queue:** the event is stored reliably. If anything fails it is retried, so nothing is lost or sent twice.
+> 4. **Four automations run in parallel:**
+>    - the **Delivery Promise Engine** recalculates the ETA and risk,
+>    - the **AI report writer** writes, checks and sends the buyer report,
+>    - the **Notifier** sends email, WhatsApp and in-app alerts,
+>    - the **Trace chain** adds a tamper-evident record.
+> 5. **Exporter and buyer** see the result within seconds. Nobody had to follow up by hand.
 
 ### 9.1 AI-Generated Stage Reports
 
@@ -270,6 +314,16 @@ Buyer-facing features are only available to verified exporters.
 ### 10.2 Privacy-Preserving Traceability
 
 Exora resolves the conflict between **buyer transparency** and **exporter confidentiality**:
+
+<p align="center">
+  <img src="docs/assets/traceability.svg" alt="Animated privacy-preserving traceability: exporter record, buyer view filter, buyer view and verification" width="100%"/>
+</p>
+
+> **What this animation shows:**
+> - **Top row: the exporter's private record.** Four linked production steps, including the real vendor name (*Rafiq Stitching Centre*, highlighted). Each step carries a hash that points to the previous one (`← 7f3a`), forming a chain.
+> - **Middle band: the buyer view filter.** Before anything reaches the buyer, Exora removes vendor names, contacts and worker details.
+> - **Bottom row: what the buyer sees.** The same steps and quantities, with the vendor shown as a stable pseudonym (*Stitching Unit B · ✓ attested*).
+> - **Badge: history verified.** The buyer's browser recomputes the hash chain and confirms that nothing was changed after it was recorded.
 
 | What the buyer sees | What stays private |
 |---|---|
@@ -418,6 +472,12 @@ Nineteen existing solutions were studied across five groups:
 ## 16. Project Roadmap
 
 The project runs over one academic year in seven phases:
+
+<p align="center">
+  <img src="docs/assets/roadmap.svg" alt="Animated project progress timeline with seven phases" width="100%"/>
+</p>
+
+> **What this animation shows:** the seven phases from research to the final defence. **Green ✓** = done, **pulsing amber** = in progress now, **grey** = planned. The two **★ milestones** are the mid evaluation (after P3) and the final defence (after P6).
 
 ```mermaid
 gantt

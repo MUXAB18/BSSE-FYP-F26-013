@@ -1,0 +1,74 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="320" viewBox="0 0 1200 320" role="img" aria-labelledby="title desc">
+  <title id="title">Project progress</title>
+  <desc id="desc">Seven phases over one academic year. P0 research and requirements is done, P1 foundation and infrastructure is in progress, and P2 to P6 are planned. Mid evaluation comes after P3 and the final defence after P6.</desc>
+  <style>
+    .f { font-family: 'Segoe UI', -apple-system, Helvetica, Arial, sans-serif; }
+    .h1 { font-size: 26px; font-weight: 800; fill: #FFFFFF; }
+    .sub { font-size: 16px; fill: #9AA4B2; }
+    .ph { font-size: 15px; font-weight: 800; fill: #FFFFFF; }
+    .nm { font-size: 13px; fill: #CDE7DF; }
+    .ms { font-size: 12.5px; font-weight: 700; fill: #F2C14E; }
+    .msd { font-size: 12.5px; fill: #6B7685; }
+    .lg { font-size: 13px; fill: #9AA4B2; }
+  </style>
+
+  <rect width="1200" height="320" rx="24" fill="#0E1116" stroke="#2A313C"/>
+
+  <g class="f" text-anchor="middle">
+    <text class="h1" x="600" y="44">Project progress</text>
+    <text class="sub" x="600" y="72">One academic year · 7 phases · ending in a real pilot and the final defence</text>
+  </g>
+
+  <!-- timeline -->
+  <line x1="100" y1="150" x2="1100" y2="150" stroke="#2A313C" stroke-width="6" stroke-linecap="round"/>
+  <line x1="100" y1="150" x2="100" y2="150" stroke="#3CC19E" stroke-width="6" stroke-linecap="round">
+    <animate attributeName="x2" from="100" to="266.7" begin="0.3s" dur="1.6s" fill="freeze"/>
+  </line>
+  <line x1="266.7" y1="150" x2="266.7" y2="150" stroke="#E0A100" stroke-width="6" stroke-linecap="round" stroke-dasharray="2 8">
+    <animate attributeName="x2" from="266.7" to="350" begin="1.9s" dur="1s" fill="freeze"/>
+  </line>
+
+  <!-- P0 done -->
+  <circle cx="100" cy="150" r="15" fill="#1F8A4C"/>
+  <path d="M93 150 l5 5 9 -10" fill="none" stroke="#FFFFFF" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <!-- P1 in progress -->
+  <circle cx="266.7" cy="150" r="15" fill="none" stroke="#E0A100" stroke-width="3">
+    <animate attributeName="r" values="15;30" dur="1.8s" repeatCount="indefinite"/>
+    <animate attributeName="stroke-opacity" values=".8;0" dur="1.8s" repeatCount="indefinite"/>
+  </circle>
+  <circle cx="266.7" cy="150" r="15" fill="#E0A100"/>
+  <circle cx="266.7" cy="150" r="5" fill="#0E1116"/>
+  <!-- P2..P6 planned -->
+  <g fill="#161B22" stroke="#3A4350" stroke-width="3">
+    <circle cx="433.3" cy="150" r="13"/><circle cx="600" cy="150" r="13"/><circle cx="766.7" cy="150" r="13"/>
+    <circle cx="933.3" cy="150" r="13"/><circle cx="1100" cy="150" r="13"/>
+  </g>
+
+  <g class="f" text-anchor="middle">
+    <g class="ph">
+      <text x="100" y="120">P0</text><text x="266.7" y="120">P1</text><text x="433.3" y="120">P2</text><text x="600" y="120">P3</text>
+      <text x="766.7" y="120">P4</text><text x="933.3" y="120">P5</text><text x="1100" y="120">P6</text>
+    </g>
+    <g class="nm">
+      <text x="100" y="190">Research &amp;</text><text x="100" y="207">requirements</text>
+      <text x="266.7" y="190">Foundation &amp;</text><text x="266.7" y="207">infrastructure</text>
+      <text x="433.3" y="190">Orders, lots &amp;</text><text x="433.3" y="207">worker app</text>
+      <text x="600" y="190">AI reports &amp;</text><text x="600" y="207">delivery engine</text>
+      <text x="766.7" y="190">Trust, trace &amp;</text><text x="766.7" y="207">payments</text>
+      <text x="933.3" y="190">Intelligence &amp;</text><text x="933.3" y="207">hardening</text>
+      <text x="1100" y="190">Pilot &amp;</text><text x="1100" y="207">evaluation</text>
+    </g>
+    <text class="msd" x="100" y="232">Proposal / SRS</text>
+    <text class="msd" x="266.7" y="232">Design document</text>
+    <text class="ms" x="600" y="232">★ Mid evaluation</text>
+    <text class="msd" x="933.3" y="232">Testing document</text>
+    <text class="ms" x="1100" y="232">★ Final defence</text>
+  </g>
+
+  <!-- legend -->
+  <g class="f">
+    <circle cx="420" cy="284" r="7" fill="#1F8A4C"/><text class="lg" x="434" y="289">Done</text>
+    <circle cx="520" cy="284" r="7" fill="#E0A100"/><text class="lg" x="534" y="289">In progress</text>
+    <circle cx="650" cy="284" r="7" fill="#161B22" stroke="#3A4350" stroke-width="3"/><text class="lg" x="664" y="289">Planned</text>
+  </g>
+</svg>

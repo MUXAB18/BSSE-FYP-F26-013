@@ -1,0 +1,119 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="500" viewBox="0 0 1200 500" role="img" aria-labelledby="title desc">
+  <title id="title">Privacy-preserving traceability</title>
+  <desc id="desc">The exporter's private record of four production steps, including a real vendor name, passes through the buyer projection. The buyer sees the same linked steps with the vendor shown as a pseudonym, and the hash-chained history is verified as unchanged.</desc>
+  <style>
+    .f { font-family: 'Segoe UI', -apple-system, Helvetica, Arial, sans-serif; }
+    .mono { font-family: 'SFMono-Regular', Menlo, Consolas, monospace; font-size: 11.5px; fill: #6EA0FF; }
+    .h1 { font-size: 26px; font-weight: 800; fill: #FFFFFF; }
+    .sub { font-size: 16px; fill: #9AA4B2; }
+    .rl { font-size: 13px; font-weight: 700; letter-spacing: 2px; }
+    .blk { fill: #161B22; stroke: #2A313C; stroke-width: 2; }
+    .st { font-size: 16px; font-weight: 700; fill: #FFFFFF; }
+    .q { font-size: 13px; fill: #CDE7DF; }
+    .a { font-size: 13px; fill: #9AA4B2; }
+    .priv { font-size: 13px; font-weight: 700; fill: #F0A63A; }
+    .pub { font-size: 13px; font-weight: 700; fill: #4ACB7F; }
+    .band { font-size: 14px; fill: #CDE7DF; }
+    .badge { font-size: 16px; font-weight: 700; fill: #4ACB7F; }
+  </style>
+
+  <rect width="1200" height="500" rx="24" fill="#0E1116" stroke="#2A313C"/>
+
+  <g class="f">
+    <text class="h1" x="600" y="44" text-anchor="middle">Privacy-preserving traceability</text>
+    <text class="sub" x="600" y="72" text-anchor="middle">Buyers can verify every step. Exporters keep their vendor network private.</text>
+    <text class="rl" x="60" y="110" fill="#F0A63A">🏭 EXPORTER'S RECORD (PRIVATE)</text>
+    <text class="rl" x="60" y="302" fill="#4ACB7F">🌍 WHAT THE BUYER SEES (VERIFIED)</text>
+  </g>
+
+  <!-- ===== Row 1: exporter (cycle 10s) ===== -->
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.04;0.08;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <rect class="blk" x="60" y="120" width="240" height="110" rx="14"/>
+    <text class="st" x="78" y="150">1 · Panel cutting</text>
+    <text class="q" x="78" y="172">500 pcs cut</text>
+    <text class="a" x="78" y="194">Cutting section (in-house)</text>
+    <text class="mono" x="78" y="218">#7f3a…c19e</text>
+  </g>
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.12;0.16;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <path d="M304 175 H332" stroke="#3CC19E" stroke-width="2.5"/><path d="M326 169 l7 6 -7 6" fill="none" stroke="#3CC19E" stroke-width="2.5"/>
+    <rect class="blk" x="340" y="120" width="240" height="110" rx="14"/>
+    <text class="st" x="358" y="150">2 · Printing</text>
+    <text class="q" x="358" y="172">500 pcs printed</text>
+    <text class="a" x="358" y="194">Print section (in-house)</text>
+    <text class="mono" x="358" y="218">#2b81…04da ← 7f3a</text>
+  </g>
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.20;0.24;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <path d="M584 175 H612" stroke="#3CC19E" stroke-width="2.5"/><path d="M606 169 l7 6 -7 6" fill="none" stroke="#3CC19E" stroke-width="2.5"/>
+    <rect class="blk" x="620" y="120" width="240" height="110" rx="14" stroke="#F0A63A"/>
+    <text class="st" x="638" y="150">3 · Machine stitching</text>
+    <text class="q" x="638" y="172">495 pcs stitched</text>
+    <text class="priv" x="638" y="194">Rafiq Stitching Centre</text>
+    <text class="mono" x="638" y="218">#9c4e…7a21 ← 2b81</text>
+  </g>
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.28;0.32;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <path d="M864 175 H892" stroke="#3CC19E" stroke-width="2.5"/><path d="M886 169 l7 6 -7 6" fill="none" stroke="#3CC19E" stroke-width="2.5"/>
+    <rect class="blk" x="900" y="120" width="240" height="110" rx="14"/>
+    <text class="st" x="918" y="150">4 · Quality check</text>
+    <text class="q" x="918" y="172">490 passed · 5 rejected</text>
+    <text class="a" x="918" y="194">QC team (in-house)</text>
+    <text class="mono" x="918" y="218">#e05d…3bf8 ← 9c4e</text>
+  </g>
+
+  <!-- ===== Privacy band ===== -->
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.34;0.38;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <rect x="60" y="246" width="1080" height="36" rx="10" fill="#0F6E5A" fill-opacity=".28" stroke="#3CC19E" stroke-opacity=".5"/>
+    <rect x="60" y="246" width="120" height="36" rx="10" fill="#3CC19E" fill-opacity=".25">
+      <animate attributeName="x" values="60;1020;60" dur="3s" repeatCount="indefinite"/>
+    </rect>
+    <text class="band" x="600" y="269" text-anchor="middle">🔒 Buyer view filter: vendor names, contacts and worker details removed · stable pseudonym shown instead</text>
+  </g>
+
+  <!-- ===== Row 2: buyer ===== -->
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.40;0.44;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <rect class="blk" x="60" y="312" width="240" height="110" rx="14"/>
+    <text class="st" x="78" y="342">1 · Panel cutting</text>
+    <text class="q" x="78" y="364">500 pcs cut</text>
+    <text class="a" x="78" y="386">In-house</text>
+    <text class="mono" x="78" y="410">#7f3a…c19e ✓</text>
+  </g>
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.48;0.52;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <path d="M304 367 H332" stroke="#3CC19E" stroke-width="2.5"/><path d="M326 361 l7 6 -7 6" fill="none" stroke="#3CC19E" stroke-width="2.5"/>
+    <rect class="blk" x="340" y="312" width="240" height="110" rx="14"/>
+    <text class="st" x="358" y="342">2 · Printing</text>
+    <text class="q" x="358" y="364">500 pcs printed</text>
+    <text class="a" x="358" y="386">In-house</text>
+    <text class="mono" x="358" y="410">#2b81…04da ✓</text>
+  </g>
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.56;0.60;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <path d="M584 367 H612" stroke="#3CC19E" stroke-width="2.5"/><path d="M606 361 l7 6 -7 6" fill="none" stroke="#3CC19E" stroke-width="2.5"/>
+    <rect class="blk" x="620" y="312" width="240" height="110" rx="14" stroke="#4ACB7F"/>
+    <text class="st" x="638" y="342">3 · Machine stitching</text>
+    <text class="q" x="638" y="364">495 pcs stitched</text>
+    <text class="pub" x="638" y="386">Stitching Unit B · ✓ attested</text>
+    <text class="mono" x="638" y="410">#9c4e…7a21 ✓</text>
+  </g>
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.64;0.68;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <path d="M864 367 H892" stroke="#3CC19E" stroke-width="2.5"/><path d="M886 361 l7 6 -7 6" fill="none" stroke="#3CC19E" stroke-width="2.5"/>
+    <rect class="blk" x="900" y="312" width="240" height="110" rx="14"/>
+    <text class="st" x="918" y="342">4 · Quality check</text>
+    <text class="q" x="918" y="364">490 passed · 5 rejected</text>
+    <text class="a" x="918" y="386">In-house</text>
+    <text class="mono" x="918" y="410">#e05d…3bf8 ✓</text>
+  </g>
+
+  <!-- ===== Verified badge ===== -->
+  <g class="f" opacity="0">
+    <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.74;0.78;0.96;1" dur="10s" repeatCount="indefinite"/>
+    <rect x="390" y="440" width="420" height="40" rx="20" fill="#123A2A" stroke="#4ACB7F" stroke-width="2"/>
+    <text class="badge" x="600" y="466" text-anchor="middle">✓ 4 events verified: history unchanged</text>
+  </g>
+</svg>

@@ -1,0 +1,101 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="470" viewBox="0 0 1200 470" role="img" aria-labelledby="title desc">
+  <title id="title">How Exora works</title>
+  <desc id="desc">Six steps: order received, split into lots with QR tags, stages assigned, workers update from the app, AI writes a stage report, and the buyer tracks the order live.</desc>
+  <style>
+    .f { font-family: 'Segoe UI', -apple-system, Helvetica, Arial, sans-serif; }
+    .h1 { font-size: 28px; font-weight: 800; fill: #FFFFFF; }
+    .sub { font-size: 16px; fill: #9AA4B2; }
+    .card { fill: #161B22; stroke: #2A313C; stroke-width: 2; animation: act 12s linear infinite; }
+    .s1 { animation-delay: 0s; } .s2 { animation-delay: 2s; } .s3 { animation-delay: 4s; }
+    .s4 { animation-delay: 6s; } .s5 { animation-delay: 8s; } .s6 { animation-delay: 10s; }
+    @keyframes act {
+      0% { fill: #161B22; stroke: #2A313C; }
+      3% { fill: #17302A; stroke: #F2C14E; }
+      15% { fill: #17302A; stroke: #F2C14E; }
+      19% { fill: #161B22; stroke: #2A313C; }
+      100% { fill: #161B22; stroke: #2A313C; }
+    }
+    .num { font-size: 15px; font-weight: 700; fill: #FFFFFF; }
+    .icon { font-size: 40px; }
+    .ct { font-size: 17px; font-weight: 700; fill: #FFFFFF; }
+    .cd { font-size: 13px; fill: #9AA4B2; }
+    .lab { font-size: 13px; fill: #9AA4B2; }
+    .cap { font-size: 15px; fill: #CDE7DF; }
+    @media (prefers-reduced-motion: reduce) { * { animation: none !important; } }
+  </style>
+
+  <rect width="1200" height="470" rx="24" fill="#0E1116" stroke="#2A313C"/>
+
+  <g class="f" text-anchor="middle">
+    <text class="h1" x="600" y="52">How Exora works</text>
+    <text class="sub" x="600" y="82">From a WhatsApp order to a verified delivery, with every step tracked automatically</text>
+  </g>
+
+  <!-- cards -->
+  <g class="f">
+    <rect class="card s1" x="40" y="120" width="170" height="210" rx="16"/>
+    <rect class="card s2" x="232" y="120" width="170" height="210" rx="16"/>
+    <rect class="card s3" x="424" y="120" width="170" height="210" rx="16"/>
+    <rect class="card s4" x="616" y="120" width="170" height="210" rx="16"/>
+    <rect class="card s5" x="808" y="120" width="170" height="210" rx="16"/>
+    <rect class="card s6" x="1000" y="120" width="170" height="210" rx="16"/>
+
+    <g fill="#0F6E5A">
+      <circle cx="68" cy="150" r="15"/><circle cx="260" cy="150" r="15"/><circle cx="452" cy="150" r="15"/>
+      <circle cx="644" cy="150" r="15"/><circle cx="836" cy="150" r="15"/><circle cx="1028" cy="150" r="15"/>
+    </g>
+    <g class="num" text-anchor="middle">
+      <text x="68" y="155">1</text><text x="260" y="155">2</text><text x="452" y="155">3</text>
+      <text x="644" y="155">4</text><text x="836" y="155">5</text><text x="1028" y="155">6</text>
+    </g>
+
+    <g class="icon" text-anchor="middle">
+      <text x="125" y="212">📩</text><text x="317" y="212">🏷️</text><text x="509" y="212">🧵</text>
+      <text x="701" y="212">📱</text><text x="893" y="212">🤖</text><text x="1085" y="212">🌍</text>
+    </g>
+
+    <g class="ct" text-anchor="middle">
+      <text x="125" y="255">Order received</text>
+      <text x="317" y="255">Split into lots</text>
+      <text x="509" y="255">Assign stages</text>
+      <text x="701" y="255">Worker updates</text>
+      <text x="893" y="255">AI stage report</text>
+      <text x="1085" y="255">Buyer tracks</text>
+    </g>
+
+    <g class="cd" text-anchor="middle">
+      <text x="125" y="280">From WhatsApp, email</text><text x="125" y="298">or the buyer portal</text><text x="125" y="316">AI drafts the order</text>
+      <text x="317" y="280">5,000 balls →</text><text x="317" y="298">10 lots of 500</text><text x="317" y="316">QR tag on each lot</text>
+      <text x="509" y="280">In-house section</text><text x="509" y="298">or outside vendor</text><text x="509" y="316">Delivery date set</text>
+      <text x="701" y="280">Scan QR, enter qty</text><text x="701" y="298">take a photo, submit</text><text x="701" y="316">works offline</text>
+      <text x="893" y="280">Stage done → report</text><text x="893" y="298">written and checked</text><text x="893" y="316">sent automatically</text>
+      <text x="1085" y="280">Live progress &amp; ETA</text><text x="1085" y="298">photos, QC results</text><text x="1085" y="316">verified history</text>
+    </g>
+
+    <g fill="none" stroke="#3CC19E" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M215 219 l7 6 -7 6"/><path d="M407 219 l7 6 -7 6"/><path d="M599 219 l7 6 -7 6"/>
+      <path d="M791 219 l7 6 -7 6"/><path d="M983 219 l7 6 -7 6"/>
+    </g>
+  </g>
+
+  <!-- progress track -->
+  <line x1="125" y1="372" x2="1085" y2="372" stroke="#2A313C" stroke-width="6" stroke-linecap="round"/>
+  <line x1="125" y1="372" x2="1085" y2="372" stroke="#3CC19E" stroke-width="6" stroke-linecap="round" stroke-dasharray="960" stroke-dashoffset="960">
+    <animate attributeName="stroke-dashoffset" values="960;960;0;0" keyTimes="0;0.0833;0.9167;1" dur="12s" repeatCount="indefinite"/>
+  </line>
+  <g fill="#2A313C">
+    <circle cx="125" cy="372" r="7"/><circle cx="317" cy="372" r="7"/><circle cx="509" cy="372" r="7"/>
+    <circle cx="701" cy="372" r="7"/><circle cx="893" cy="372" r="7"/><circle cx="1085" cy="372" r="7"/>
+  </g>
+  <circle r="11" fill="#F2C14E" stroke="#0E1116" stroke-width="3">
+    <animateMotion path="M125 372 H1085" keyPoints="0;0;1;1" keyTimes="0;0.0833;0.9167;1" calcMode="linear" dur="12s" repeatCount="indefinite"/>
+  </circle>
+
+  <g class="f" text-anchor="middle">
+    <g class="lab">
+      <text x="125" y="402">Order</text><text x="317" y="402">Lots + QR</text><text x="509" y="402">Plan</text>
+      <text x="701" y="402">Production</text><text x="893" y="402">Report</text><text x="1085" y="402">Delivery</text>
+    </g>
+    <text class="cap" x="600" y="442">Each update becomes an event: progress, the delivery date and buyer reports update by themselves.</text>
+  </g>
+</svg>

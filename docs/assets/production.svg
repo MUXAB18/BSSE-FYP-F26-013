@@ -1,0 +1,125 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="540" viewBox="0 0 1200 540" role="img" aria-labelledby="title desc">
+  <title id="title">Live production view</title>
+  <desc id="desc">An order of 5,000 footballs moves through six stages. Stitching at an outside vendor runs slow, the order turns At risk, then recovers. AI stage reports are sent to the buyer automatically.</desc>
+  <style>
+    .f { font-family: 'Segoe UI', -apple-system, Helvetica, Arial, sans-serif; }
+    .h1 { font-size: 26px; font-weight: 800; fill: #FFFFFF; }
+    .sub { font-size: 16px; fill: #9AA4B2; }
+    .colh { font-size: 12px; font-weight: 700; letter-spacing: 2px; fill: #6B7685; }
+    .stage { font-size: 17px; font-weight: 700; fill: #FFFFFF; }
+    .who { font-size: 13px; fill: #9AA4B2; }
+    .vendor { font-size: 13px; fill: #F2C14E; }
+    .done { font-size: 14px; font-weight: 700; fill: #4ACB7F; }
+    .plab { font-size: 12px; font-weight: 700; letter-spacing: 2px; fill: #6B7685; }
+    .pv { font-size: 16px; fill: #FFFFFF; }
+    .pd { font-size: 15px; fill: #CDE7DF; }
+    .risk { font-size: 15px; fill: #F0A63A; }
+    .pill { font-size: 14px; font-weight: 700; }
+    .t1 { font-size: 14px; font-weight: 700; fill: #FFFFFF; }
+    .t2 { font-size: 13px; fill: #9AA4B2; }
+    .cap { font-size: 14px; fill: #9AA4B2; }
+  </style>
+
+  <rect width="1200" height="540" rx="24" fill="#0E1116" stroke="#2A313C"/>
+
+  <g class="f">
+    <text class="h1" x="48" y="56">Live production view</text>
+    <text class="sub" x="48" y="84">Order EX-2027-0042 · 5,000 machine-stitched footballs · 10 lots</text>
+    <text class="colh" x="48" y="128">STAGE · DONE BY</text>
+    <text class="colh" x="400" y="128">PROGRESS</text>
+
+    <!-- row labels -->
+    <text class="stage" x="48" y="168">Panel cutting</text><text class="who" x="48" y="188">In-house · cutting section</text>
+    <text class="stage" x="48" y="224">Printing</text><text class="who" x="48" y="244">In-house · print section</text>
+    <text class="stage" x="48" y="280">Machine stitching</text><text class="vendor" x="48" y="300">Outside vendor · Stitching Unit B</text>
+    <text class="stage" x="48" y="336">Bladder &amp; shape test</text><text class="who" x="48" y="356">In-house · assembly</text>
+    <text class="stage" x="48" y="392">Quality check</text><text class="who" x="48" y="412">In-house · QC team</text>
+    <text class="stage" x="48" y="448">Packing</text><text class="who" x="48" y="468">In-house · packing</text>
+  </g>
+
+  <!-- bar backgrounds -->
+  <g fill="#222A35">
+    <rect x="400" y="158" width="420" height="22" rx="11"/>
+    <rect x="400" y="214" width="420" height="22" rx="11"/>
+    <rect x="400" y="270" width="420" height="22" rx="11"/>
+    <rect x="400" y="326" width="420" height="22" rx="11"/>
+    <rect x="400" y="382" width="420" height="22" rx="11"/>
+    <rect x="400" y="438" width="420" height="22" rx="11"/>
+  </g>
+
+  <!-- animated fills (cycle 14s) -->
+  <rect x="400" y="158" width="0" height="22" rx="11" fill="#3CC19E">
+    <animate attributeName="width" values="0;0;420;420;0" keyTimes="0;0.0571;0.1857;0.9714;1" dur="14s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="400" y="214" width="0" height="22" rx="11" fill="#3CC19E">
+    <animate attributeName="width" values="0;0;420;420;0" keyTimes="0;0.1429;0.2714;0.9714;1" dur="14s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="400" y="270" width="0" height="22" rx="11" fill="#F0A63A">
+    <animate attributeName="width" values="0;0;420;420;0" keyTimes="0;0.2286;0.5286;0.9714;1" dur="14s" repeatCount="indefinite"/>
+    <animate attributeName="fill" values="#F0A63A;#F0A63A;#3CC19E;#3CC19E" keyTimes="0;0.44;0.5;1" dur="14s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="400" y="326" width="0" height="22" rx="11" fill="#3CC19E">
+    <animate attributeName="width" values="0;0;420;420;0" keyTimes="0;0.4571;0.5857;0.9714;1" dur="14s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="400" y="382" width="0" height="22" rx="11" fill="#3CC19E">
+    <animate attributeName="width" values="0;0;420;420;0" keyTimes="0;0.5429;0.6857;0.9714;1" dur="14s" repeatCount="indefinite"/>
+  </rect>
+  <rect x="400" y="438" width="0" height="22" rx="11" fill="#3CC19E">
+    <animate attributeName="width" values="0;0;420;420;0" keyTimes="0;0.6286;0.7714;0.9714;1" dur="14s" repeatCount="indefinite"/>
+  </rect>
+
+  <!-- done labels -->
+  <g class="f">
+    <text class="done" x="834" y="175" opacity="0">✓ Done<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.1857;0.1957;0.9714;1" dur="14s" repeatCount="indefinite"/></text>
+    <text class="done" x="834" y="231" opacity="0">✓ Done<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.2714;0.2814;0.9714;1" dur="14s" repeatCount="indefinite"/></text>
+    <text class="done" x="834" y="287" opacity="0">✓ Done<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5286;0.5386;0.9714;1" dur="14s" repeatCount="indefinite"/></text>
+    <text class="done" x="834" y="343" opacity="0">✓ Done<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5857;0.5957;0.9714;1" dur="14s" repeatCount="indefinite"/></text>
+    <text class="done" x="834" y="399" opacity="0">✓ Done<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.6857;0.6957;0.9714;1" dur="14s" repeatCount="indefinite"/></text>
+    <text class="done" x="834" y="455" opacity="0">✓ Done<animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.7714;0.7814;0.9714;1" dur="14s" repeatCount="indefinite"/></text>
+  </g>
+
+  <!-- right panel -->
+  <rect x="900" y="110" width="262" height="390" rx="16" fill="#161B22" stroke="#2A313C"/>
+  <g class="f">
+    <text class="plab" x="920" y="142">DELIVERY PROMISE</text>
+    <text class="pv" x="920" y="170">Promised to buyer: 15 Mar</text>
+    <text class="pd" x="920" y="197">Likely (P50): 9 Mar</text>
+    <text class="pd" x="920" y="222">Safe (P85): 14 Mar
+      <animate attributeName="opacity" values="1;1;0;0;1;1" keyTimes="0;0.29;0.30;0.47;0.48;1" dur="14s" repeatCount="indefinite"/>
+    </text>
+    <text class="risk" x="920" y="222" opacity="0">Safe (P85): 17 Mar
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.29;0.30;0.47;0.48;1" dur="14s" repeatCount="indefinite"/>
+    </text>
+
+    <g>
+      <animate attributeName="opacity" values="1;1;0;0;1;1" keyTimes="0;0.29;0.30;0.47;0.48;1" dur="14s" repeatCount="indefinite"/>
+      <rect x="920" y="238" width="128" height="30" rx="15" fill="#123A2A" stroke="#4ACB7F"/>
+      <text class="pill" x="984" y="258" text-anchor="middle" fill="#4ACB7F">● On track</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.29;0.30;0.47;0.48;1" dur="14s" repeatCount="indefinite"/>
+      <rect x="920" y="238" width="128" height="30" rx="15" fill="#3A2A10" stroke="#F0A63A"/>
+      <text class="pill" x="984" y="258" text-anchor="middle" fill="#F0A63A">⚠ At risk</text>
+      <text class="risk" x="920" y="292" font-size="13">Cause: Stitching Unit B</text>
+      <text class="risk" x="920" y="311" font-size="13">running 35% slower than usual</text>
+    </g>
+
+    <line x1="920" y1="330" x2="1142" y2="330" stroke="#2A313C"/>
+    <text class="plab" x="920" y="358">AI REPORTS TO BUYER</text>
+
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.5357;0.5557;0.9714;1" dur="14s" repeatCount="indefinite"/>
+      <rect x="916" y="372" width="230" height="54" rx="12" fill="#17302A" stroke="#3CC19E"/>
+      <text class="t1" x="932" y="395">📨 Report sent to buyer</text>
+      <text class="t2" x="932" y="415">Stitching stage complete</text>
+    </g>
+    <g opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0" keyTimes="0;0.7857;0.8057;0.9714;1" dur="14s" repeatCount="indefinite"/>
+      <rect x="916" y="434" width="230" height="54" rx="12" fill="#17302A" stroke="#3CC19E"/>
+      <text class="t1" x="932" y="457">📨 Report sent to buyer</text>
+      <text class="t2" x="932" y="477">Packing done · ready to ship</text>
+    </g>
+
+    <text class="cap" x="600" y="522" text-anchor="middle">Bars fill as workers scan lots and record progress. The delivery date, risk status and buyer reports update by themselves.</text>
+  </g>
+</svg>

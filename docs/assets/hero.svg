@@ -1,0 +1,82 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="360" viewBox="0 0 1200 360" role="img" aria-labelledby="title desc">
+  <title id="title">Exora</title>
+  <desc id="desc">Exora: order tracking, automation and traceability for Sialkot exporters. Final Year Project BSSE-FYP-F26-013.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#0B3D33"/>
+      <stop offset="1" stop-color="#0E1116"/>
+    </linearGradient>
+    <radialGradient id="glow" cx="0.8" cy="0.48" r="0.42">
+      <stop offset="0" stop-color="#E0A100" stop-opacity="0.30"/>
+      <stop offset="1" stop-color="#E0A100" stop-opacity="0"/>
+    </radialGradient>
+    <clipPath id="ball"><circle cx="0" cy="0" r="92"/></clipPath>
+  </defs>
+  <style>
+    .f { font-family: 'Segoe UI', -apple-system, Helvetica, Arial, sans-serif; }
+    .kicker { font-size: 15px; font-weight: 600; letter-spacing: 3px; fill: #3CC19E; opacity: 0; animation: up .8s ease-out .1s forwards; }
+    .title { font-size: 104px; font-weight: 800; fill: #FFFFFF; letter-spacing: 1px; opacity: 0; animation: up 1s ease-out .3s forwards; }
+    .tag { font-size: 21px; fill: #CDE7DF; opacity: 0; animation: up 1s ease-out .8s forwards; }
+    .rot { font-size: 30px; font-weight: 700; fill: #F2C14E; opacity: 0; animation: cycle 12s ease-in-out 1.4s infinite; }
+    .r2 { animation-delay: 4.4s; } .r3 { animation-delay: 7.4s; } .r4 { animation-delay: 10.4s; }
+    .stitch { fill: none; stroke: #E0A100; stroke-width: 3; stroke-dasharray: 14 10; animation: sew 1.6s linear infinite; }
+    .chip { opacity: .55; animation: blink 4s ease-in-out infinite; }
+    .c2 { animation-delay: 1s; } .c3 { animation-delay: 2s; } .c4 { animation-delay: 3s; }
+    .chiptext { font-size: 14px; font-weight: 600; fill: #E6EAF0; }
+    @keyframes up { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: translateY(0); } }
+    @keyframes cycle { 0% { opacity: 0; transform: translateY(10px); } 5% { opacity: 1; transform: translateY(0); } 21% { opacity: 1; transform: translateY(0); } 25% { opacity: 0; transform: translateY(-10px); } 100% { opacity: 0; } }
+    @keyframes sew { to { stroke-dashoffset: -48; } }
+    @keyframes blink { 0%, 100% { opacity: .55; } 50% { opacity: 1; } }
+    @media (prefers-reduced-motion: reduce) {
+      * { animation: none !important; }
+      .kicker, .title, .tag, .r1, .chip { opacity: 1; }
+    }
+  </style>
+
+  <rect width="1200" height="360" rx="24" fill="url(#bg)"/>
+  <rect width="1200" height="360" rx="24" fill="url(#glow)"/>
+
+  <g class="f">
+    <text class="kicker" x="80" y="88">FINAL YEAR PROJECT · BSSE-FYP-F26-013</text>
+    <text class="title" x="74" y="182">Exora</text>
+    <text class="tag" x="80" y="224">Order tracking · Automation · Traceability for Sialkot exporters</text>
+    <text class="rot r1" x="80" y="286">Track every order, lot and stage.</text>
+    <text class="rot r2" x="80" y="286">Automate every buyer report.</text>
+    <text class="rot r3" x="80" y="286">Predict every delivery date.</text>
+    <text class="rot r4" x="80" y="286">Prove every step, privately.</text>
+  </g>
+
+  <path class="stitch" d="M24 332 H1176"/>
+
+  <g transform="translate(975 172)">
+    <circle r="148" fill="none" stroke="#3CC19E" stroke-opacity=".4" stroke-width="2" stroke-dasharray="4 10">
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="40s" repeatCount="indefinite"/>
+    </circle>
+    <g>
+      <animateTransform attributeName="transform" type="rotate" from="0" to="360" dur="20s" repeatCount="indefinite"/>
+      <circle r="92" fill="#F7F8FA"/>
+      <g clip-path="url(#ball)" fill="#111827">
+        <polygon points="0,-30 28.5,-9.3 17.6,24.3 -17.6,24.3 -28.5,-9.3"/>
+        <polygon points="0,62 28.5,83 17.6,116 -17.6,116 -28.5,83"/>
+        <polygon points="0,62 28.5,83 17.6,116 -17.6,116 -28.5,83" transform="rotate(72)"/>
+        <polygon points="0,62 28.5,83 17.6,116 -17.6,116 -28.5,83" transform="rotate(144)"/>
+        <polygon points="0,62 28.5,83 17.6,116 -17.6,116 -28.5,83" transform="rotate(216)"/>
+        <polygon points="0,62 28.5,83 17.6,116 -17.6,116 -28.5,83" transform="rotate(288)"/>
+      </g>
+      <g stroke="#E0A100" stroke-width="2.5" stroke-dasharray="5 4" fill="none">
+        <path d="M0 -30 L0 -92"/>
+        <path d="M28.5 -9.3 L87.5 -28.4"/>
+        <path d="M17.6 24.3 L54.1 74.4"/>
+        <path d="M-17.6 24.3 L-54.1 74.4"/>
+        <path d="M-28.5 -9.3 L-87.5 -28.4"/>
+      </g>
+      <circle r="92" fill="none" stroke="#0F6E5A" stroke-width="4"/>
+    </g>
+    <g class="f">
+      <g class="chip"><rect x="-215" y="-120" width="108" height="34" rx="17" fill="#161B22" stroke="#3CC19E"/><text class="chiptext" x="-161" y="-98" text-anchor="middle">Orders</text></g>
+      <g class="chip c2"><rect x="108" y="-140" width="96" height="34" rx="17" fill="#161B22" stroke="#3CC19E"/><text class="chiptext" x="156" y="-118" text-anchor="middle">Lots</text></g>
+      <g class="chip c3"><rect x="112" y="96" width="96" height="34" rx="17" fill="#161B22" stroke="#E0A100"/><text class="chiptext" x="160" y="118" text-anchor="middle">ETA</text></g>
+      <g class="chip c4"><rect x="-222" y="92" width="112" height="34" rx="17" fill="#161B22" stroke="#E0A100"/><text class="chiptext" x="-166" y="114" text-anchor="middle">Reports</text></g>
+    </g>
+  </g>
+</svg>
