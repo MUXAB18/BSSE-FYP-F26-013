@@ -7,7 +7,7 @@
 *Exora = **Ex**port + a**ura**: the trust and visibility that surrounds every export order*
 
 ![Project](https://img.shields.io/badge/project-Final%20Year%20Project-1f6feb)
-![ID](https://img.shields.io/badge/ID-BSSE--FYP--F26--013-0F6E5A)
+![ID](https://img.shields.io/badge/ID-BSSE--FYP--F26--013-0B2A5B)
 ![Status](https://img.shields.io/badge/status-in%20development-E0A100)
 ![Domain](https://img.shields.io/badge/domain-Export%20Manufacturing-6e40c9)
 
@@ -61,11 +61,12 @@ It is developed as a **Final Year Project** for the Bachelor of Science in Softw
 | Element | Meaning |
 |---|---|
 | **The "E"** | Exora, and the **E**xport it serves |
-| **Golden dashed line through the "E"** | A stitch (the craft of Sialkot's footballs, gloves and leather) that is also a road: every order's journey, traced step by step |
+| **Golden dashed lines through the "E"** | Stitches (the craft of Sialkot's footballs, gloves and leather) that are also roads: every order's journey, traced step by step |
 | **Golden orbit** | The *aura* of trust and visibility around every order |
 | **Globe** | Sialkot's products reaching buyers all over the world |
-| **Golden dot** | The tracked point: knowing exactly where every product is, at every moment |
-| **Emerald green and gold** | Trust and Pakistan (green), quality and craftsmanship (gold) |
+| **Golden star** | The tracked point and the delivery promise: knowing where every product is, and delivering on time |
+| **Golden stroke in the "x"** | The crossing point where exporter and buyer meet, connected through Exora |
+| **Navy blue and gold** | Trust, reliability and professionalism (navy); quality, craftsmanship and value (gold) |
 
 ---
 
