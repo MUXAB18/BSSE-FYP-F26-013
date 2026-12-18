@@ -227,6 +227,17 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-ADM-04 | Seed and demo data generator plus a production **simulator** (fake workers updating) | M | todo | Needed for the defence demo. |
 | F-ADM-05 | Feature flags per org | C | todo | |
 
+## 13a. Leads and customer data (`F-CRM`)
+
+> Added December 2026. The exporter web screens exist in `apps/web` on an in-memory demo store. All statuses stay `doing` until the API and database back them.
+
+| ID | Feature | Pri | Status | Acceptance criteria |
+|---|---|---|---|---|
+| F-CRM-01 | Leads: work list and pipeline (new → contacted → sample sent → quoted → won / lost) | S | doing | Leads can be added, moved, lost with a reason and reopened. |
+| F-CRM-02 | Explainable lead score (0–100) | S | doing | Rule-based. The parts shown always add up to the score. |
+| F-CRM-03 | Turn a quoted lead into a customer (buyer) | S | doing | Happens once. People, tasks and messages carry over. |
+| F-CRM-04 | Customer profile: company data, people, tasks, message log, orders, money owed, CSV export | S | doing | Totals are kept separate per currency. |
+
 ## 14. Won't do this year
 
 - Payment processing or escrow (F-PAY-08)

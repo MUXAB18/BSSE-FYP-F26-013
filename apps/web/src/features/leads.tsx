@@ -1,0 +1,170 @@
+"use client";
+
+import { ArrowLeft, Check, MapPin, Plus, UserCheck } from "lucide-react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { Avatar, btn, Button, Field, Modal, PageHeader, Panel, Tabs } from "@/components/ui";
+import { templateById, templates, TODAY } from "@/lib/demo/catalog";
+import { canConvert, isOpen, LEAD_STAGES, nextTask, scoreLead, stageLabel } from "@/lib/domain/leads";
+import { addDays, fmtDate, money, num, plural } from "@/lib/format";
+import { useApp } from "@/lib/store";
+import type { Currency, Lead, LeadStage } from "@/lib/types";
+import { contactError, ContactsPanel, MessagesPanel, QuickActions, TasksPanel } from "./crm-panels";
+
+const grade = { Hot: "bg-accent text-on-accent", Warm: "bg-lime text-on-accent", Cold: "bg-sunken text-muted" };
+function ScoreDot({ lead }: { lead: Lead }) {
+  const s = scoreLead(lead, TODAY);
+  return <span title={`${s.grade} lead`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold ${grade[s.grade]}`}>{s.score}<span className="sr-only"> points, {s.grade}</span></span>;
+}
+
+export function Leads() {
+  const { leads } = useApp();
+  const router = useRouter();
+  const params = useSearchParams();
+  const view = params.get("view") === "pipeline" ? "pipeline" : "list";
+  const picked = leads.find((l) => l.id === params.get("id"));
+  const add = params.has("new");
+  const open = leads.filter(isOpen).sort((a, b) => (nextTask(a.crm.tasks)?.due ?? "9").localeCompare(nextTask(b.crm.tasks)?.due ?? "9"));
+  const show = picked ?? open[0] ?? leads[0];
+  const due = (l: Lead) => nextTask(l.crm.tasks)?.due;
+  const groups: [string, Lead[]][] = [
+    ["Late", open.filter((l) => (due(l) ?? "9") < TODAY)], ["Today", open.filter((l) => due(l) === TODAY)],
+    ["Coming up", open.filter((l) => (due(l) ?? "") > TODAY)], ["No next step", open.filter((l) => !due(l))], ["Won and lost", leads.filter((l) => !isOpen(l))],
+  ];
+  return (
+    <>
+      <PageHeader title="Leads" sub={`${plural(open.length, "open lead")}, ${open.filter((l) => scoreLead(l, TODAY).grade === "Hot").length} hot`}>
+        <Tabs label="View" value={view} onChange={(v) => router.replace(v === "pipeline" ? "/leads?view=pipeline" : "/leads", { scroll: false })} items={[["list", "Work list"], ["pipeline", "Pipeline"]]} />
+        <Link href="/leads?new=1" scroll={false} className={btn("primary")}><Plus size={17} aria-hidden />Add lead</Link>
+      </PageHeader>
+      {view === "pipeline" ? <Pipeline /> : (
+        <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
+          <div className={`space-y-4 lg:sticky lg:top-22 lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto lg:rounded-card ${picked ? "max-lg:hidden" : ""}`}>
+            {groups.filter(([, g]) => g.length).map(([name, g]) => (
+              <section key={name}><h2 className="mb-2 flex items-center gap-2 px-2 font-semibold">{name}<span className="grid h-6 min-w-6 place-items-center rounded-full bg-surface px-1.5 text-[13px]">{g.length}</span></h2>
+                <ul className="space-y-2">{g.map((l) => { const on = show?.id === l.id; const n = nextTask(l.crm.tasks); return (
+                  <li key={l.id}><Link href={`/leads?id=${l.id}`} scroll={false} aria-current={on ? "true" : undefined} className={`flex items-center gap-3 rounded-[20px] p-3 transition-colors ${on ? "lg:bg-primary lg:text-white lg:dark:text-on-primary max-lg:bg-surface" : "bg-surface hover:bg-sunken"}`}>
+                    <Avatar name={l.crm.contacts[0]?.name ?? l.company} size={42} />
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{l.company}</span><span className={`block truncate text-[13px] ${on ? "max-lg:text-muted lg:opacity-80" : "text-muted"}`}>{isOpen(l) ? n?.text ?? "Plan the next step" : stageLabel(l.stage)}</span></span><ScoreDot lead={l} />
+                  </Link></li>); })}</ul></section>))}
+          </div>
+          {show && <div className={picked ? "" : "max-lg:hidden"}><LeadDetail key={show.id} lead={show} /></div>}
+        </div>)}
+      {add && <AddLead onClose={() => router.replace("/leads", { scroll: false })} onAdded={(id) => router.push(`/leads?id=${id}`)} />}
+    </>
+  );
+}
+
+function LeadDetail({ lead: l }: { lead: Lead }) {
+  const { dispatch } = useApp();
+  const router = useRouter();
+  const [lose, setLose] = useState(false);
+  const c = l.crm.contacts[0];
+  const at = LEAD_STAGES.findIndex((s) => s.code === l.stage);
+  const on = { kind: "lead", id: l.id } as const;
+  const convert = () => { const id = crypto.randomUUID(); dispatch({ type: "convertLead", leadId: l.id, buyerId: id }); router.push(`/buyers?id=${id}`); };
+  return (
+    <div className="space-y-5">
+      <Link href="/leads" className="inline-flex items-center gap-1.5 font-medium lg:hidden"><ArrowLeft size={16} />All leads</Link>
+      <section className="wash rounded-card p-5 sm:p-6">
+        <div className="flex flex-wrap items-start gap-4">
+          <Avatar name={c?.name ?? l.company} size={72} />
+          <div className="min-w-0 flex-1"><h2 className="text-[28px] leading-tight font-semibold tracking-tight">{l.company}</h2><p>{c ? `${c.name}${c.title ? `, ${c.title}` : ""}` : "No contact yet"}</p><p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><MapPin size={14} aria-hidden />{l.city}, {l.country}</p></div>
+          <div className="flex flex-wrap gap-2">
+            {isOpen(l) && <Button variant="danger" onClick={() => setLose(true)}>Mark lost</Button>}
+            {l.buyerId ? <Link href={`/buyers?id=${l.buyerId}`} className={btn("primary")}>Open customer</Link> : isOpen(l) && <Button variant="primary" disabled={!canConvert(l)} title={canConvert(l) ? undefined : "Move the lead to Quoted first"} onClick={convert}><UserCheck size={17} aria-hidden />Make customer</Button>}
+            {l.stage === "lost" && <Button onClick={() => dispatch({ type: "moveLead", leadId: l.id, to: "contacted" })}>Reopen lead</Button>}
+          </div>
+        </div>
+        {l.stage === "lost" ? <p className="mt-5 rounded-field bg-surface/70 px-4 py-3">Lost: {l.lostReason ?? "no reason given"}</p> : (
+          <ol className="relative mt-6 flex gap-1 overflow-x-auto rounded-full bg-surface/65 p-1" aria-label="Sales process">
+            {LEAD_STAGES.map((s, i) => { const locked = !!l.buyerId || s.code === "won"; const done = i < at || l.stage === "won"; return (
+              <li key={s.code} className="flex-1"><button type="button" disabled={locked} aria-current={i === at ? "step" : undefined} onClick={() => dispatch({ type: "moveLead", leadId: l.id, to: s.code })}
+                className={`flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors ${i === at ? "bg-primary text-on-primary" : done ? "bg-surface" : "text-muted enabled:hover:bg-surface"}`}>{done && i !== at && <Check size={14} aria-label="Done" />}{s.label}</button></li>); })}
+          </ol>)}
+      </section>
+      <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
+        <div className="space-y-5"><Score lead={l} />
+        <Panel title="What they want"><dl className="space-y-3">{([["Product", templateById(l.templateId).name], ["Quantity", `${num(l.quantity)} pieces`], ["Expected value", money(l.valueMinor, l.currency)], ["Found us through", l.source], ["Handled by", l.owner], ["Added", fmtDate(l.createdAt)]]).map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-b border-line pb-3 last:border-0 last:pb-0"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl><div className="mt-5"><QuickActions c={c} /></div></Panel>
+        </div>
+        <div className="space-y-5"><TasksPanel on={on} crm={l.crm} title="Up next" /><ContactsPanel on={on} crm={l.crm} /><MessagesPanel on={on} crm={l.crm} name={c?.name ?? l.company} /></div>
+      </div>
+      {lose && <LoseModal lead={l} onClose={() => setLose(false)} />}
+    </div>
+  );
+}
+
+function Score({ lead }: { lead: Lead }) {
+  const s = scoreLead(lead, TODAY);
+  const ticks = 56;
+  return (
+    <Panel title="Lead score" action={<span className={`rounded-full px-3 py-1 text-[13px] font-semibold ${grade[s.grade]}`}>{s.grade}</span>}>
+      <div className="relative mx-auto aspect-square w-44">
+        <svg viewBox="0 0 100 100" aria-hidden className="h-full w-full">{Array.from({ length: ticks }, (_, i) => { const on = i < Math.round((s.score / 100) * ticks); return <line key={i} x1="50" y1="4" x2="50" y2={on ? 14 : 11} strokeWidth="2.4" strokeLinecap="round" transform={`rotate(${(i / ticks) * 360} 50 50)`} className={on ? "stroke-fg" : "stroke-chart-track"} />; })}</svg>
+        <p className="figure absolute inset-0 grid place-items-center text-[52px]">{s.score}<span className="sr-only"> out of 100</span></p>
+      </div>
+      <ul className="mt-4 space-y-2">{s.reasons.map((r) => <li key={r.text} className="flex justify-between gap-3"><span>{r.text}</span><span className="text-muted tabular-nums">{r.points} of {r.max}</span></li>)}</ul>
+    </Panel>
+  );
+}
+
+function Pipeline() {
+  const { leads, dispatch } = useApp();
+  const [over, setOver] = useState<LeadStage | null>(null);
+  return (
+    <div className="relative flex gap-4 overflow-x-auto pb-3" tabIndex={0} role="region" aria-label="Lead pipeline">
+      {LEAD_STAGES.map((s) => { const rows = leads.filter((l) => l.stage === s.code); const drop = s.code !== "won"; return (
+        <section key={s.code} onDragOver={(e) => { if (drop) { e.preventDefault(); setOver(s.code); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { setOver(null); if (drop) dispatch({ type: "moveLead", leadId: e.dataTransfer.getData("text/plain"), to: s.code }); }}
+          className={`min-h-64 w-72 shrink-0 rounded-card p-2 transition-colors xl:w-auto xl:min-w-56 xl:flex-1 ${over === s.code ? "bg-accent-soft" : ""}`}>
+          <h2 className="mb-3 flex items-center justify-between px-2 font-semibold">{s.label}<span className="grid h-7 min-w-7 place-items-center rounded-full bg-surface px-2 text-[13px]">{rows.length}</span></h2>
+          <ul className="space-y-2.5">{rows.map((l) => (
+            <li key={l.id} draggable={isOpen(l)} onDragStart={(e) => e.dataTransfer.setData("text/plain", l.id)} className="rounded-[20px] bg-surface p-4">
+              <div className="flex items-start justify-between gap-2"><Link href={`/leads?id=${l.id}`} className="font-medium hover:underline">{l.company}</Link><ScoreDot lead={l} /></div>
+              <p className="text-[13px] text-muted">{templateById(l.templateId).name}</p><p className="mt-2 font-medium">{money(l.valueMinor, l.currency)} <span className="font-normal text-muted">for {num(l.quantity)}</span></p>
+              {isOpen(l) && <select aria-label={`Move ${l.company}`} value={l.stage} onChange={(e) => dispatch({ type: "moveLead", leadId: l.id, to: e.target.value as LeadStage })} className="mt-3 min-h-9 w-full rounded-full bg-sunken px-3 text-[13px]">{LEAD_STAGES.filter((x) => x.code !== "won").map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select>}
+            </li>))}{!rows.length && <li className="rounded-[20px] border border-dashed border-field/60 p-4 text-center text-[13px] text-muted">{drop ? "No leads at this step" : "Quoted leads you make customers show here"}</li>}</ul>
+        </section>); })}
+    </div>
+  );
+}
+
+function LoseModal({ lead, onClose }: { lead: Lead; onClose: () => void }) {
+  const { dispatch } = useApp();
+  const [reason, setReason] = useState("");
+  return <Modal title={`Mark ${lead.company} as lost`} onClose={onClose}><form className="space-y-4" onSubmit={(e) => { e.preventDefault(); dispatch({ type: "moveLead", leadId: lead.id, to: "lost", reason: reason.trim() || undefined }); onClose(); }}><Field label="Why did it not work out? (optional)">{(p) => <input {...p} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} />}</Field><Button type="submit" variant="danger">Mark lost</Button></form></Modal>;
+}
+
+function AddLead({ onClose, onAdded }: { onClose: () => void; onAdded: (id: string) => void }) {
+  const { dispatch, members } = useApp();
+  const [f, setF] = useState({ company: "", city: "", country: "", name: "", title: "", email: "", phone: "", source: "Trade fair", templateId: templates[0].id, quantity: "", value: "", currency: "USD" });
+  const [er, setEr] = useState<Record<string, string | undefined>>({});
+  const put = (k: keyof typeof f) => (e: { target: { value: string } }) => { setF({ ...f, [k]: e.target.value }); setEr({ ...er, [k]: undefined }); };
+  return (
+    <Modal wide title="Add lead" onClose={onClose}>
+      <form noValidate className="grid gap-4 sm:grid-cols-2" onSubmit={(e) => {
+        e.preventDefault();
+        const x: typeof er = { ...contactError(f) };
+        const q = Number(f.quantity), v = Math.round(Number(f.value) * 100);
+        if (!f.company.trim()) x.company = "Enter the company name.";
+        if (!f.country.trim()) x.country = "Enter the country.";
+        if (!Number.isInteger(q) || q < 1) x.quantity = "Enter a whole number, 1 or more.";
+        if (!(v >= 0)) x.value = "Enter an amount.";
+        setEr(x); if (Object.values(x).some(Boolean)) return;
+        const id = crypto.randomUUID();
+        dispatch({ type: "addLead", lead: { id, company: f.company.trim(), city: f.city.trim() || "City not set", country: f.country.trim(), source: f.source as Lead["source"], stage: "new", templateId: f.templateId, quantity: q, valueMinor: v, currency: f.currency as Currency, owner: members[0].name, createdAt: TODAY, buyerId: null,
+          crm: { contacts: [{ id: crypto.randomUUID(), name: f.name.trim(), title: f.title.trim(), email: f.email.trim(), phone: f.phone.trim() }], tasks: [{ id: crypto.randomUUID(), text: "Make first contact", due: addDays(TODAY, 1), done: false }], messages: [] } } });
+        onClose(); onAdded(id);
+      }}>
+        <div className="sm:col-span-2"><Field label="Company" error={er.company}>{(p) => <input {...p} autoFocus value={f.company} onChange={put("company")} />}</Field></div>
+        <Field label="City">{(p) => <input {...p} value={f.city} onChange={put("city")} />}</Field><Field label="Country" error={er.country}>{(p) => <input {...p} value={f.country} onChange={put("country")} />}</Field>
+        <Field label="Contact name" error={er.name}>{(p) => <input {...p} value={f.name} onChange={put("name")} />}</Field><Field label="Job title">{(p) => <input {...p} value={f.title} onChange={put("title")} />}</Field>
+        <Field label="Email" error={er.email}>{(p) => <input {...p} type="email" value={f.email} onChange={put("email")} />}</Field><Field label="Phone" error={er.phone}>{(p) => <input {...p} type="tel" value={f.phone} onChange={put("phone")} />}</Field>
+        <Field label="Product">{(p) => <select {...p} value={f.templateId} onChange={put("templateId")}>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}</Field><Field label="Quantity" error={er.quantity}>{(p) => <input {...p} inputMode="numeric" value={f.quantity} onChange={put("quantity")} />}</Field>
+        <Field label="Expected value" error={er.value}>{(p) => <input {...p} inputMode="decimal" value={f.value} onChange={put("value")} />}</Field><Field label="Currency">{(p) => <select {...p} value={f.currency} onChange={put("currency")}>{["USD", "EUR", "GBP"].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+        <Field label="Found us through">{(p) => <select {...p} value={f.source} onChange={put("source")}>{["Trade fair", "Website", "Referral", "LinkedIn", "Marketplace"].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
+        <div className="sm:col-span-2"><Button type="submit" variant="primary">Add lead</Button></div>
+      </form>
+    </Modal>
+  );
+}

@@ -1,0 +1,222 @@
+/**
+ * UI-side types. Names follow docs/GLOSSARY.md and docs/DATA_MODEL.md.
+ * They move to packages/shared (zod schemas) when the API exists.
+ */
+export type OrderStatus =
+  | "draft" | "confirmed" | "in_production" | "ready_to_ship"
+  | "shipped" | "closed" | "on_hold" | "cancelled";
+export type Risk = "on_track" | "at_risk" | "late";
+export type StageType = "process" | "qc_checkpoint" | "packing";
+export type LotStageStatus = "pending" | "in_progress" | "done";
+export type Currency = "USD" | "EUR" | "GBP";
+export type Incoterm = "EXW" | "FOB" | "CIF" | "CFR" | "DAP" | "DDP";
+export type ReportMode = "auto_send" | "approve_first" | "digest_only";
+export type Disclosure = "private" | "pseudonymous" | "disclosed";
+export type MilestoneStatus = "pending" | "due" | "overdue" | "partially_paid" | "paid";
+
+export interface StageTemplate {
+  code: string;
+  name: string;
+  nameUr: string;
+  type: StageType;
+  ratePerDay: number;
+  outsourceable: boolean;
+}
+export interface ProductTemplate {
+  id: string;
+  name: string;
+  category: string;
+  stages: StageTemplate[];
+}
+
+export interface Assignee {
+  type: "section" | "vendor";
+  id: string;
+}
+export interface Section {
+  id: string;
+  name: string;
+  stageCodes: string[];
+  capacityPerDay: number;
+}
+export interface Attestation {
+  kind: string;
+  validUntil: string;
+}
+export interface Vendor {
+  id: string;
+  name: string;
+  area: string;
+  phone: string;
+  capabilities: string[];
+  capacityPerDay: number;
+  /** Observed rate / expected rate. 1 = as planned. */
+  rateRatio: number;
+  onTimePct: number | null;
+  rejectPct: number | null;
+  appStatus: "joined" | "invited" | "offline";
+  attestations: Attestation[];
+}
+
+export interface Buyer {
+  id: string;
+  name: string;
+  country: string;
+  contactEmail: string;
+  reportMode: ReportMode;
+  disclosure: Disclosure;
+  portalStatus: "active" | "invited" | "none";
+  city: string;
+  address: string;
+  website: string;
+  /** Picture chosen in this browser; an object URL until file storage exists. */
+  photo?: string;
+  since: string;
+  favourite: boolean;
+  crm: CrmRecord;
+}
+
+export interface Contact { id: string; name: string; title: string; email: string; phone: string; }
+export interface CrmTask { id: string; text: string; due: string; done: boolean; }
+export interface CrmMessage { id: string; at: string; from: "us" | "them"; channel: "WhatsApp" | "Email" | "Call"; text: string; }
+/** Everything we keep about a person or company we deal with. The first contact is the main one. */
+export interface CrmRecord { contacts: Contact[]; tasks: CrmTask[]; messages: CrmMessage[]; }
+
+export type LeadStage = "new" | "contacted" | "sampling" | "quoted" | "won" | "lost";
+export interface Lead {
+  id: string;
+  company: string;
+  country: string;
+  city: string;
+  source: "Trade fair" | "Website" | "Referral" | "LinkedIn" | "Marketplace";
+  stage: LeadStage;
+  templateId: string;
+  quantity: number;
+  valueMinor: number;
+  currency: Currency;
+  owner: string;
+  createdAt: string;
+  /** Set when the lead becomes a customer. */
+  buyerId: string | null;
+  lostReason?: string;
+  crm: CrmRecord;
+}
+
+export interface LotStage {
+  code: string;
+  status: LotStageStatus;
+  qtyIn: number;
+  qtyDone: number;
+  qtyRejected: number;
+  assignee: Assignee;
+}
+export interface Lot {
+  id: string;
+  lotNo: number;
+  quantity: number;
+  qrToken: string;
+  stages: LotStage[];
+}
+
+export interface Receipt {
+  id: string;
+  amountMinor: number;
+  receivedAt: string;
+  reference: string;
+}
+export interface Milestone {
+  id: string;
+  label: string;
+  amountMinor: number;
+  dueDate: string | null;
+  /** True when the money must arrive before goods leave. */
+  beforeShipment: boolean;
+  receipts: Receipt[];
+}
+
+export interface OrderEvent {
+  seq: number;
+  at: string;
+  type: string;
+  text: string;
+  actor: string;
+}
+
+export interface Order {
+  id: string;
+  code: string;
+  buyerPoNo: string;
+  buyerId: string;
+  status: OrderStatus;
+  templateId: string;
+  description: string;
+  quantity: number;
+  unitPriceMinor: number;
+  currency: Currency;
+  incoterm: Incoterm;
+  paymentTerms: string;
+  requestedShipDate: string;
+  promisedShipDate: string | null;
+  notes: string;
+  lots: Lot[];
+  milestones: Milestone[];
+  events: OrderEvent[];
+}
+
+export interface Issue {
+  id: string;
+  orderId: string;
+  kind: "material" | "machine" | "quality" | "labour" | "count_mismatch";
+  severity: "low" | "medium" | "high";
+  description: string;
+  delayDays: number;
+  reportedBy: string;
+  reportedAt: string;
+  status: "open" | "resolved";
+}
+
+export type FactPack = Record<string, string>;
+export interface Report {
+  id: string;
+  orderId: string;
+  buyerId: string;
+  kind: "stage" | "delay" | "payment_reminder";
+  trigger: string;
+  createdAt: string;
+  status: "pending_approval" | "sent" | "rejected";
+  /** Text with {{fact}} placeholders. The writer never types a number. */
+  template: string;
+  facts: FactPack;
+  rejectReason?: string;
+}
+
+export interface AppNotification {
+  id: string;
+  title: string;
+  body: string;
+  href: string;
+  at: string;
+  read: boolean;
+}
+export interface Member {
+  id: string;
+  name: string;
+  contact: string;
+  role: "owner" | "manager" | "supervisor" | "worker";
+  status: "active" | "invited";
+  photo?: string;
+}
+
+export interface AppData {
+  orders: Order[];
+  buyers: Buyer[];
+  leads: Lead[];
+  vendors: Vendor[];
+  sections: Section[];
+  issues: Issue[];
+  reports: Report[];
+  notifications: AppNotification[];
+  members: Member[];
+  /** Pieces finished per day across all stages, oldest first; last = today. */
+  dailyOutput: { date: string; qty: number }[];
+}

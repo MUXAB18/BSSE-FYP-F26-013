@@ -164,6 +164,17 @@ All text/background pairs must meet WCAG AA (4.5:1). Check each pair when implem
 - One consistent outline icon set (e.g. Lucide on web; SF Symbols/Material via `expo-symbols` on mobile).
 - Stage icons, one per stage code: cutting ✂, printing 🖨, stitching 🧵, bladder 🎈, QC 🔍, packing 📦, shipping 🚢, forging 🔨, polishing ✨. Each is paired with text.
 
+### 5.6 Exporter web look (December 2026)
+For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. The source of truth is `apps/web/src/app/globals.css`.
+- **Colours:** warm cream canvas `#F3F0EA`, white cards without borders, charcoal `#22252B` for primary actions with yellow `#FFD23F` text, yellow `#FFCB21` as accent. Coral, yellow and lime blocks show late, at risk and on track. Pastel yellow, blue and pink cards for running orders.
+- **Font and shape:** Urbanist, large light numerals. Radii: 26 cards, 14 inputs, pill buttons, rounded-square avatars.
+- **Sidebar:** one white panel with grouped links (Sales, Work, Follow-up), counts of what needs action, favourite customers, light/dark switch and profile. It collapses to floating icon rails with tooltips; the choice is kept in `localStorage` (`exora-nav`). On phones it is a drawer.
+- **Top bar:** search (⌘K / Ctrl+K), notifications, and one Create button for orders, leads and customers.
+- **Avatars:** the photo if one was added, otherwise initials. Photos are kept in the browser tab only until file storage exists.
+- Every coloured segment has a label or a count, and draft and shipped use dots and hatching, so state never depends on colour alone.
+- Light by default. Chart colours `#4A86E0` / `#DDA800` (dark `#5B8FE0` / `#C4922A`) were checked for colour-blind separation; values are always labelled.
+- New routes: `/leads`, `/buyers` (shown as "Customers") and `/profile`.
+
 ## 6. Localisation and RTL
 
 - All strings live in `packages/shared/i18n/{en,ur}.json` *(planned)*. Never hard-code UI text.
