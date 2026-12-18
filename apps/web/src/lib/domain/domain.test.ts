@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { buildDemoData, makeLots } from "../demo/data";
-import { templateById, TODAY, vendors, sections } from "../demo/catalog";
+import { buildDemoData, buildFullData, makeLots } from "../demo/data";
+import { templateById, templates, TODAY, vendors, sections } from "../demo/catalog";
 import { activeLoad, addWorkingDays, classifyRisk, computePromise } from "./dpe";
 import { extractOrder } from "./intake";
 import { applyProgress, canTransition, ORDER_TRANSITIONS, producedPct, splitIntoLots } from "./orders";
@@ -10,9 +10,13 @@ import { buildChain, firstBroken } from "./trace";
 import { toCsv } from "../csv";
 import { reduce, type Action } from "../store";
 import { canConvert, scoreLead } from "./leads";
+import { agendaItems, toIcs } from "./agenda";
+import { orderBook, productMix, rejectsByStage } from "./insights";
+import { mostBy, quotePlans } from "./planner";
+import { nextStep } from "./simulate";
 import type { AppData, Order, OrderStatus } from "../types";
 
-const data = buildDemoData();
+const data = buildFullData();
 const order = (id: string) => data.orders.find((o) => o.id === id)!;
 const promise = (o: Order, over = {}) =>
   computePromise(o, templateById(o.templateId), { vendors, sections, issues: [], load: new Map(), today: TODAY, ...over });
@@ -180,5 +184,70 @@ describe("app actions", () => {
   });
   it("CSV neutralises spreadsheet formulas and escapes quotes", () => {
     expect(toCsv([["=1+1", 'a"b']])).toBe(`"'=1+1","a""b"`);
+  });
+});
+
+describe("order planner", () => {
+  const ctx = { ...data, today: TODAY };
+  it("gives later dates for bigger orders and lists the quickest plan first", () => {
+    const small = quotePlans({ templateId: "fb-hand", quantity: 1000, shipDate: "2027-04-01" }, ctx);
+    const big = quotePlans({ templateId: "fb-hand", quantity: 20000, shipDate: "2027-04-01" }, ctx);
+    expect(small.map((p) => p.key).sort()).toEqual(["mix", "own", "vendors"]);
+    expect(small[0].promise.p85 <= small.at(-1)!.promise.p85).toBe(true);
+    expect(big[0].promise.p85 > small[0].promise.p85).toBe(true);
+  });
+  it("finds the most that fits by a date", () => {
+    const most = mostBy("fb-hand", "2027-04-01", ctx);
+    expect(most).toBeGreaterThan(0);
+    expect(quotePlans({ templateId: "fb-hand", quantity: most, shipDate: "2027-04-01" }, ctx)[0].promise.p85 <= "2027-04-01").toBe(true);
+    expect(quotePlans({ templateId: "fb-hand", quantity: most + 500, shipDate: "2027-04-01" }, ctx)[0].promise.p85 > "2027-04-01").toBe(true);
+    expect(mostBy("fb-hand", "2027-02-11", ctx)).toBe(0);
+  });
+});
+
+describe("calendar, insights and simulator", () => {
+  it("sorts dated items and escapes calendar text", () => {
+    const items = agendaItems(data);
+    expect(items.map((i) => i.date)).toEqual(items.map((i) => i.date).sort());
+    expect(new Set(items.map((i) => i.key)).size).toBe(items.length);
+    const ics = toIcs([{ key: "k", date: "2027-03-01", text: "Call; then, send", detail: "a\nb", kind: "lead", href: "/" }], TODAY);
+    expect(ics).toContain("SUMMARY:Call\\; then\\, send\r\n");
+    expect(ics).toContain("DTSTART;VALUE=DATE:20270301\r\n");
+  });
+  it("keeps currencies apart and counts every live order once", () => {
+    const liveOrders = data.orders.filter((o) => o.status !== "draft");
+    const n = (["USD", "EUR", "GBP"] as const).reduce((t, c) => t + orderBook(data.orders, c).reduce((a, r) => a + r.orders, 0), 0);
+    expect(n).toBe(liveOrders.length);
+    expect(productMix(data.orders).reduce((t, p) => t + p.qty, 0)).toBe(liveOrders.reduce((t, o) => t + o.quantity, 0));
+    expect(rejectsByStage(data.orders).every((r) => r.pct >= 0 && r.pct <= 100)).toBe(true);
+  });
+  it("simulates only progress that the store accepts", () => {
+    let s = data;
+    for (let i = 0; i < 400; i++) {
+      const step = nextStep(s.orders, s.dailyOutput.at(-1)!.qty);
+      if (!step) break;
+      const before = s;
+      s = reduce(s, { type: "progress", orderId: step.orderId, lotId: step.lotId, code: step.stage, done: step.done, rejected: 0 });
+      expect(s).not.toBe(before);
+    }
+  });
+  it("delays the promise when an issue is reported", () => {
+    const before = promise(order("o33"), { issues: [] }).p50;
+    const s = reduce(data, { type: "addIssue", issue: { id: "x", orderId: "o33", kind: "machine", severity: "high", description: "Press down", delayDays: 4, reportedBy: "A", reportedAt: TODAY, status: "open" } });
+    expect(promise(order("o33"), { issues: s.issues }).p50 > before).toBe(true);
+    expect(s.notifications[0].href).toBe("/issues");
+  });
+});
+
+describe("starting data", () => {
+  it("has one running and one completed order, with nothing pointing at missing records", () => {
+    const d = buildDemoData();
+    expect(d.orders.map((o) => o.status).sort()).toEqual(["closed", "in_production"]);
+    const line = new Set(templates.map((t) => t.id));
+    expect([...d.orders, ...d.leads].every((x) => line.has(x.templateId))).toBe(true);
+    expect(d.sections.some((s) => s.id === "s-metal")).toBe(false);
+    const orders = new Set(d.orders.map((o) => o.id)), buyers = new Set(d.buyers.map((b) => b.id)), who = new Set([...d.vendors, ...d.sections].map((x) => x.id));
+    expect([...d.issues, ...d.reports].every((x) => orders.has(x.orderId))).toBe(true);
+    expect(d.orders.every((o) => buyers.has(o.buyerId) && o.lots.every((l) => l.stages.every((s) => who.has(s.assignee.id))))).toBe(true);
   });
 });

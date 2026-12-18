@@ -9,7 +9,7 @@
   --bg: #f3f0ea; --surface: #ffffff; --sunken: #f5f2ec; --border: #e8e3d9; --field: #8a857b;
   --text: #1f2227; --muted: #69655d;
   --primary: #22252b; --primary-hover: #3a3e46; --on-primary: #ffd23f; --primary-soft: #ece8e0;
-  --accent: #ffcb21; --accent-soft: #fff0bd; --on-accent: #1f2227;
+  --accent: #ffcb21; --accent-soft: #fff0bd; --amber: #ffcb21; --on-accent: #1f2227;
   --ok: #1f8a4c; --ok-ink: #17683a; --ok-soft: #e0f5cf;
   --warn: #b76e00; --warn-ink: #7d4b00; --warn-soft: #fff0bd;
   --danger: #d2463b; --danger-ink: #a12a21; --danger-soft: #fddcd9;
@@ -23,7 +23,7 @@
   --bg: #15171b; --surface: #1e2025; --sunken: #292c32; --border: #373b43; --field: #7d818a;
   --text: #f1efe9; --muted: #b0aca3;
   --primary: #ffcb21; --primary-hover: #ffd95c; --on-primary: #1f2227; --primary-soft: #34373f;
-  --accent: #ffcb21; --accent-soft: #40350f; --on-accent: #1f2227;
+  --accent: #ffcb21; --accent-soft: #40350f; --amber: #ffcb21; --on-accent: #1f2227;
   --ok: #4acb7f; --ok-ink: #8bdf9f; --ok-soft: #203821;
   --warn: #f0a63a; --warn-ink: #f5c368; --warn-soft: #40350f;
   --danger: #ff7a6e; --danger-ink: #ffa59d; --danger-soft: #45231f;
@@ -33,6 +33,17 @@
   --wash-a: #30351c; --wash-b: #2f2a1e; --wash-c: #352423;
   color-scheme: dark;
 }
+
+/* Accent choices in Settings > Appearance. Amber, coral and lime keep their meaning (at risk, late, on track) in every accent. */
+[data-accent="lime"] { --on-primary: #cbf472; --accent: #cbf472; }
+[data-accent="sky"] { --on-primary: #aed6fb; --accent: #aed6fb; }
+[data-accent="coral"] { --on-primary: #ffb0aa; --accent: #ffb0aa; }
+[data-accent="lilac"] { --on-primary: #d3c6ff; --accent: #d3c6ff; }
+[data-theme="dark"][data-accent] { --primary: var(--accent); --primary-hover: color-mix(in oklab, var(--accent), white 25%); --on-primary: #1f2227; }
+/* A dark card inside the page keeps the chosen accent. */
+[data-accent] [data-theme="dark"] { --accent: inherit; --primary: var(--accent); }
+/* Every gap, padding and control height is a multiple of --spacing. */
+[data-density="compact"] { --spacing: 0.215rem; }
 
 @theme inline {
   --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken);
@@ -45,7 +56,7 @@
   --color-danger: var(--danger); --color-danger-ink: var(--danger-ink); --color-danger-soft: var(--danger-soft);
   --color-info: var(--info); --color-info-ink: var(--info-ink); --color-info-soft: var(--info-soft);
   --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-track: var(--chart-track);
-  --color-lime: var(--lime); --color-coral: var(--coral); --color-peach: var(--peach); --color-sky: var(--sky);
+  --color-amber: var(--amber); --color-lime: var(--lime); --color-coral: var(--coral); --color-peach: var(--peach); --color-sky: var(--sky);
   --font-sans: var(--font-urbanist), system-ui, sans-serif;
   --radius-field: 14px; --radius-card: 26px;
   --shadow-float: 0 12px 32px -8px rgb(34 30 20 / 0.2);
@@ -75,7 +86,10 @@
   .tex-hatch { background-image: repeating-linear-gradient(135deg, var(--muted) 0 1.5px, transparent 1.5px 6px); background-color: var(--sunken); }
   .tex-dots { background-image: radial-gradient(var(--muted) 1.1px, transparent 1.3px); background-size: 7px 7px; background-color: var(--sunken); }
   .wash { background: linear-gradient(115deg, var(--wash-a) 0%, var(--wash-b) 48%, var(--wash-c) 100%); }
+  .hero { background: radial-gradient(90% 130% at 100% 0%, var(--wash-a) 0%, transparent 60%), radial-gradient(80% 120% at 0% 100%, var(--wash-c) 0%, transparent 60%), var(--wash-b); }
+  .live-dot { animation: live 1.6s ease-in-out infinite; }
 }
+@keyframes live { 50% { opacity: 0.35; } }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
 }

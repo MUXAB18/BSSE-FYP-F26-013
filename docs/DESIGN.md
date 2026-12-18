@@ -174,6 +174,10 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - Every coloured segment has a label or a count, and draft and shipped use dots and hatching, so state never depends on colour alone.
 - Light by default. Chart colours `#4A86E0` / `#DDA800` (dark `#5B8FE0` / `#C4922A`) were checked for colour-blind separation; values are always labelled.
 - New routes: `/leads`, `/buyers` (shown as "Customers") and `/profile`.
+- **More screens:** `/calendar`, `/planner` (F-DPE-07), `/issues` and `/insights`. The sidebar now has Home and Calendar at the top, and Order planner, Issues and Insights in their groups.
+- **Dashboard:** a soft gradient greeting card with the most urgent order in charcoal and six quick actions. People can hide and reorder the cards below it (`exora-dashboard` in `localStorage`).
+- **Appearance:** Settings > Appearance offers five accents (`data-accent`), light or dark, comfortable or compact spacing (`data-density`, which scales Tailwind's `--spacing`) and the sidebar width. Use `accent` for brand highlights only. At risk always uses `amber`, so changing the accent never changes a meaning.
+- **Live demo:** the play button in the top bar records simulated progress every 2.5 seconds (F-ADM-04). It is always labelled "Simulated".
 
 ## 6. Localisation and RTL
 

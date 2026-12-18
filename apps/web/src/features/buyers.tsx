@@ -102,7 +102,7 @@ function Profile({ b }: { b: Buyer }) {
             <div><p className="text-muted">Still owed</p><p className="figure mt-2 text-[34px]">{totals(live, (o) => o.milestones.reduce((t, m) => t + outstanding(m), 0)) || "Nothing"}</p></div>
           </div>
           <div className="mt-7 grid gap-x-6 gap-y-7 sm:grid-cols-3">
-            <Block label="Active orders" n={active.length} of={mine.length} cls="bg-accent" note={`of ${plural(mine.length, "order")}`} />
+            <Block label="Active orders" n={active.length} of={mine.length} cls="bg-amber" note={`of ${plural(mine.length, "order")}`} />
             <Block label="Late or at risk" n={late + risk} of={active.length} cls="bg-coral" note={late + risk ? `${late} late, ${risk} at risk` : "all on time"} />
             <Block label="Payments received" n={paid} of={milestones.length} cls="bg-lime" note={overdue.length ? `${overdueSum} overdue` : `of ${milestones.length}, none overdue`} />
           </div></Panel>}

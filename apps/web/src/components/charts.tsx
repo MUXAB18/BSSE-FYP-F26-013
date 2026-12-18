@@ -128,3 +128,19 @@ export function StageLoadChart({ loads, selected, onSelect }: { loads: StageLoad
     </div>
   );
 }
+
+/** Horizontal bars in one colour. Every bar shows its value; an optional darker part shows a share of it. */
+export function Bars({ rows, partLabel }: { rows: { key: string; label: string; value: number; text: string; note?: string; part?: number; href?: string }[]; partLabel?: [whole: string, part: string] }) {
+  const max = Math.max(...rows.map((r) => r.value), 0.0001);
+  return (
+    <div>
+      {partLabel && <div className="mb-3 flex gap-5 text-[13px] text-muted"><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-chart-1" />{partLabel[1]}</span><span className="flex items-center gap-2"><span className="h-2.5 w-2.5 rounded-sm bg-chart-1/35" />{partLabel[0]}</span></div>}
+      <ul className="-mx-2">{rows.map((r) => {
+        const body = <><span className="flex items-baseline justify-between gap-3"><span className="truncate">{r.label}</span><span className="shrink-0 font-semibold tabular-nums">{r.text}</span></span>
+          <span className="mt-1.5 block h-3 overflow-hidden rounded-r-[4px] bg-sunken"><span className={`block h-full rounded-r-[4px] transition-[width] duration-500 ${r.part === undefined ? "bg-chart-1" : "bg-chart-1/35"}`} style={{ width: `${(r.value / max) * 100}%` }}>{r.part !== undefined && <span className="block h-full bg-chart-1" style={{ width: `${r.value ? (r.part / r.value) * 100 : 0}%` }} />}</span></span>
+          {r.note && <span className="mt-1 block text-[13px] text-muted">{r.note}</span>}</>;
+        return <li key={r.key}>{r.href ? <Link href={r.href} className="block rounded-field px-2 py-2 transition-colors hover:bg-sunken">{body}</Link> : <div className="px-2 py-2">{body}</div>}</li>;
+      })}</ul>
+    </div>
+  );
+}

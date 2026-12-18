@@ -62,7 +62,7 @@ export function PageHeader({ title, sub, children }: { title: ReactNode; sub?: R
         <h1 className="text-[30px] leading-tight font-semibold tracking-tight">{title}</h1>
         {sub && <p className="mt-1 text-muted">{sub}</p>}
       </div>
-      {children && <div className="flex flex-wrap items-center gap-2">{children}</div>}
+      {children && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div>}
     </header>
   );
 }
@@ -84,7 +84,7 @@ export function Panel({ title, sub, action, children, className = "", flush }: {
 export function Meter({ value, label, tone = "chart-1" }: { value: number; label: string; tone?: "chart-1" | "chart-2" }) {
   return (
     <div role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label} className="h-2 w-full overflow-hidden rounded-full bg-sunken">
-      <div className={`h-full rounded-full ${tone === "chart-1" ? "bg-chart-1" : "bg-chart-2"}`} style={{ width: `${value}%` }} />
+      <div className={`h-full rounded-full transition-[width] duration-500 ${tone === "chart-1" ? "bg-chart-1" : "bg-chart-2"}`} style={{ width: `${value}%` }} />
     </div>
   );
 }
@@ -137,7 +137,7 @@ export function Tabs<T extends string>({ value, onChange, items, label, inset }:
   );
 }
 
-const AVATAR = ["bg-accent text-on-accent", "bg-lime text-on-accent", "bg-coral text-on-accent", "bg-sky text-on-accent", "bg-peach text-on-accent"];
+const AVATAR = ["bg-amber text-on-accent", "bg-lime text-on-accent", "bg-coral text-on-accent", "bg-sky text-on-accent", "bg-peach text-on-accent"];
 /** The photo if there is one, otherwise initials on a colour that always stays the same for that name. */
 export function Avatar({ name, photo, size = 40, className = "" }: { name: string; photo?: string; size?: number; className?: string }) {
   const box = { width: size, height: size, borderRadius: size * 0.32 };
@@ -170,3 +170,9 @@ export function Stitches({ value, label, count = 48, className = "h-8" }: { valu
   );
 }
 export const iconBtn = "inline-grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken text-fg transition-colors hover:bg-primary hover:text-on-primary";
+/** Filter chips that can be switched on and off one by one. */
+export const chip = (on: boolean) => `inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors ${on ? "bg-primary text-on-primary" : "bg-surface text-muted hover:text-fg"}`;
+/** A coloured tile with one big number. */
+export function Tile({ label, value, note, cls }: { label: string; value: ReactNode; note?: ReactNode; cls: string }) {
+  return <div className={`rounded-card p-5 ${cls}`}><p className="font-semibold">{label}</p><p className="figure mt-6 text-[46px]">{value}</p>{note && <p className="mt-2 text-[13px]">{note}</p>}</div>;
+}

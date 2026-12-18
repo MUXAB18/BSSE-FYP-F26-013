@@ -1,10 +1,10 @@
 "use client";
 
-import { BadgeCheck, Briefcase, Building2, ClipboardList, Pencil, Target, User, AtSign, type LucideIcon } from "lucide-react";
+import { BadgeCheck, Briefcase, Building2, ClipboardList, Package, Pencil, Target, User, AtSign, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { btn, Button, Field, Modal, PageHeader, Panel, PhotoPicker, Pill } from "@/components/ui";
-import { org } from "@/lib/demo/catalog";
+import { org, productLine } from "@/lib/demo/catalog";
 import { isOpen } from "@/lib/domain/leads";
 import { isActive } from "@/lib/domain/orders";
 import { num } from "@/lib/format";
@@ -19,7 +19,7 @@ export function Profile() {
   const me = members[0];
   const role = me.role[0].toUpperCase() + me.role.slice(1);
   const next = orders.filter((o) => o.status === "in_production" && promises.has(o.id)).sort((a, b) => a.promisedShipDate!.localeCompare(b.promisedShipDate!)).slice(0, 3);
-  const details: [LucideIcon, string, string][] = [[User, "Full name", me.name], [AtSign, "Email or phone", me.contact], [Briefcase, "Role", role], [Building2, "Organisation", `${org.name}, ${org.city}`]];
+  const details: [LucideIcon, string, string][] = [[User, "Full name", me.name], [AtSign, "Email or phone", me.contact], [Briefcase, "Role", role], [Building2, "Organisation", `${org.name}, ${org.city}`], [Package, "Exports", productLine]];
   const counts: [LucideIcon, string, number, string][] = [[ClipboardList, "Active orders", orders.filter(isActive).length, "/orders"], [Target, "Open leads", leads.filter(isOpen).length, "/leads"]];
   return (
     <>

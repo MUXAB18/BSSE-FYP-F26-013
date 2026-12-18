@@ -24,7 +24,8 @@ const S: Record<string, Omit<StageTemplate, "code" | "ratePerDay">> = {
 const pipe = (...stages: [string, number][]): StageTemplate[] =>
   stages.map(([code, ratePerDay]) => ({ code, ratePerDay, ...S[code] }));
 
-export const templates: ProductTemplate[] = [
+/** Every product the platform knows, for all kinds of exporters. Screens use `templates`, below. */
+const allTemplates: ProductTemplate[] = [
   { id: "fb-machine", name: "Football, machine-stitched", category: "Football", stages: pipe(["MATERIAL", 5000], ["LAMINATION", 1600], ["CUTTING", 1500], ["PRINTING", 1400], ["STITCH_MACHINE", 700], ["BLADDER", 1100], ["QC", 1400], ["PACKING", 1600]) },
   { id: "fb-hand", name: "Football, hand-stitched", category: "Football", stages: pipe(["MATERIAL", 5000], ["LAMINATION", 1600], ["CUTTING", 1500], ["PRINTING", 1400], ["STITCH_HAND", 320], ["BLADDER", 1000], ["QC", 1200], ["PACKING", 1600]) },
   { id: "fb-thermo", name: "Football, thermo-bonded", category: "Football", stages: pipe(["MATERIAL", 5000], ["LAMINATION", 1600], ["CUTTING", 1500], ["PRINTING", 1400], ["BONDING", 600], ["QC", 1000], ["PACKING", 1600]) },
@@ -32,7 +33,12 @@ export const templates: ProductTemplate[] = [
   { id: "garment", name: "Custom garment", category: "Garment", stages: pipe(["MATERIAL", 6000], ["CUTTING", 1800], ["PRINTING", 1200], ["STITCH_MACHINE", 650], ["FINISHING", 1200], ["QC", 1500], ["PACKING", 2000]) },
   { id: "surgical", name: "Surgical instrument", category: "Surgical", stages: pipe(["FORGING", 900], ["GRINDING", 600], ["HEAT", 1500], ["POLISHING", 550], ["FINISHING", 900], ["QC", 700], ["PACKING", 1500]) },
 ];
-export const templateById = (id: string) => templates.find((t) => t.id === id) ?? templates[0];
+export const templateById = (id: string) => allTemplates.find((t) => t.id === id) ?? allTemplates[0];
+
+/** One exporter makes one kind of goods. Change `productLine` and the products, departments and kinds of vendor work follow. */
+const PRODUCT_LINES = { "Sports goods": ["Football", "Gloves"], "Garments": ["Garment"], "Surgical instruments": ["Surgical"] };
+export const productLine: keyof typeof PRODUCT_LINES = "Sports goods";
+export const templates = allTemplates.filter((t) => PRODUCT_LINES[productLine].includes(t.category));
 export const stageName = (code: string) => S[code]?.name ?? code;
 
 export const sections: Section[] = [
@@ -45,6 +51,8 @@ export const sections: Section[] = [
   { id: "s-qc", name: "QC lab", stageCodes: ["QC"], capacityPerDay: 3000 },
   { id: "s-pack", name: "Packing hall", stageCodes: ["PACKING"], capacityPerDay: 3500 },
 ];
+/** Only the departments this exporter needs for its own products. */
+export const ownSections = sections.filter((s) => s.stageCodes.some((c) => templates.some((t) => t.stages.some((x) => x.code === c))));
 export const defaultSection = (code: string) => (sections.find((s) => s.stageCodes.includes(code)) ?? sections[0]).id;
 
 export const vendors: Vendor[] = [

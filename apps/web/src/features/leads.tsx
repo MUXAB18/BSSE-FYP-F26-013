@@ -12,7 +12,7 @@ import { useApp } from "@/lib/store";
 import type { Currency, Lead, LeadStage } from "@/lib/types";
 import { contactError, ContactsPanel, MessagesPanel, QuickActions, TasksPanel } from "./crm-panels";
 
-const grade = { Hot: "bg-accent text-on-accent", Warm: "bg-lime text-on-accent", Cold: "bg-sunken text-muted" };
+const grade = { Hot: "bg-amber text-on-accent", Warm: "bg-lime text-on-accent", Cold: "bg-sunken text-muted" };
 function ScoreDot({ lead }: { lead: Lead }) {
   const s = scoreLead(lead, TODAY);
   return <span title={`${s.grade} lead`} className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold ${grade[s.grade]}`}>{s.score}<span className="sr-only"> points, {s.grade}</span></span>;

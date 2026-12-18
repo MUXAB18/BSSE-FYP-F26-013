@@ -3,7 +3,7 @@ import { splitIntoLots } from "../domain/orders";
 import { addDays, isSunday, num } from "../format";
 import { buyers, leads } from "./crm";
 import type { AppData, Assignee, Currency, Incoterm, Issue, Lot, LotStage, Order, OrderEvent, OrderStatus, Report } from "../types";
-import { defaultSection, members, sections, stageName, templateById, TODAY, vendors } from "./catalog";
+import { defaultSection, members, ownSections, sections, stageName, templateById, TODAY, vendors } from "./catalog";
 
 /** Deterministic string hash, used for opaque tokens and small variations. */
 function hash(s: string) {
@@ -122,7 +122,28 @@ const issues: Issue[] = [
   { id: "i3", orderId: "o36", kind: "machine", severity: "low", description: "Polishing wheel replaced, back to normal speed", delayDays: 0, reportedBy: "Metal shop", reportedAt: "2027-02-08T11:30", status: "resolved" },
 ];
 
+/** The completed order the app starts with. */
+const finished: Spec = { n: 24, buyer: "b-cascade", po: "CTS-89977", tpl: "fb-machine", desc: "Training ball, size 5, machine-stitched", qty: 4000, lot: 1000, price: 430, cur: "USD", inc: "FOB", terms: "100% advance", status: "closed", confirmed: "2026-11-16", promised: "2027-01-08", front: 99, spread: 0, paid: [1] };
+
+/** What the app starts with: one running order, one completed order and only the people linked to them. */
 export function buildDemoData(): AppData {
+  const d = buildFullData();
+  const orderIds = ["o31", "o24"], buyerIds = ["b-nord", "b-cascade"], leadIds = ["l1", "l2"], vendorIds = ["v-rehman", "v-noor", "v-ittefaq"];
+  const ours = (x: { orderId: string }) => orderIds.includes(x.orderId);
+  return {
+    ...d, sections: ownSections, orders: [...d.orders.filter((o) => o.id === "o31"), makeOrder(finished)], leads: d.leads.filter((l) => leadIds.includes(l.id)), vendors: d.vendors.filter((v) => vendorIds.includes(v.id)),
+    // The full set talks about Cascade's jersey order, which is not here.
+    buyers: d.buyers.filter((b) => buyerIds.includes(b.id)).map((b) => (b.id !== "b-cascade" ? b : {
+      ...b, crm: { ...b.crm, contacts: b.crm.contacts.map((c) => (c.id === "c4" ? { ...c, title: "Buyer, sports goods" } : c)), tasks: [{ id: "t6", text: "Ask about the next ball order", due: "2027-02-15", done: false }], messages: [{ id: "m6", at: "2027-02-04T19:10", from: "them" as const, channel: "Email" as const, text: "The training balls arrived and the count is right. Thank you." }] },
+    })),
+    issues: d.issues.filter(ours), reports: d.reports.filter(ours), notifications: d.notifications.filter((n) => n.id === "n1" || n.id === "n2"),
+    // Output that fits a single 5,000-piece order.
+    dailyOutput: d.dailyOutput.map((x) => ({ ...x, qty: Math.round((x.qty * 0.18) / 10) * 10 })),
+  };
+}
+
+/** The larger set behind it: every order status, risk and payment term. The tests use this one. */
+export function buildFullData(): AppData {
   const orders = specs.map(makeOrder);
   const byId = (id: string) => orders.find((o) => o.id === id)!;
   const reports: Report[] = [

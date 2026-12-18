@@ -173,7 +173,7 @@ Details: [DELIVERY_PROMISE_ENGINE.md](DELIVERY_PROMISE_ENGINE.md).
 | F-DPE-04 | Learn stage throughput from history (per exporter, vendor and product) | S | todo | Falls back to template defaults while history is short. |
 | F-DPE-05 | Monte Carlo simulation for confidence intervals | S | todo | 1,000 runs in < 1 s per order. |
 | F-DPE-06 | "What-if": effect of moving lots to vendor X or adding a shift | C | todo | |
-| F-DPE-07 | Quote helper: "Can we accept 3,000 more balls by 15 March?" before confirming a new order | C | todo | |
+| F-DPE-07 | Quote helper: "Can we accept 3,000 more balls by 15 March?" before confirming a new order | C | doing | |
 | F-DPE-08 | Backtest report (accuracy of past promises) for the defence | S | todo | |
 
 ## 10. Payment tracking (`F-PAY`)
@@ -224,7 +224,7 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-ADM-01 | Platform admin console: orgs, verification queue, usage, impersonation (audited) | M | todo | |
 | F-ADM-02 | Audit log viewer per org | S | todo | |
 | F-ADM-03 | Usage metering (orders, events, LLM tokens per org) | S | todo | |
-| F-ADM-04 | Seed and demo data generator plus a production **simulator** (fake workers updating) | M | todo | Needed for the defence demo. |
+| F-ADM-04 | Seed and demo data generator plus a production **simulator** (fake workers updating) | M | doing | Needed for the defence demo. |
 | F-ADM-05 | Feature flags per org | C | todo | |
 
 ## 13a. Leads and customer data (`F-CRM`)
@@ -237,6 +237,19 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-CRM-02 | Explainable lead score (0–100) | S | doing | Rule-based. The parts shown always add up to the score. |
 | F-CRM-03 | Turn a quoted lead into a customer (buyer) | S | doing | Happens once. People, tasks and messages carry over. |
 | F-CRM-04 | Customer profile: company data, people, tasks, message log, orders, money owed, CSV export | S | doing | Totals are kept separate per currency. |
+
+### Proposed additions (December 2026)
+
+> Built in `apps/web` on the same demo store. Priorities need the team's agreement.
+
+| ID | Feature | Pri | Status | Acceptance criteria |
+|---|---|---|---|---|
+| F-TEN-04 | Each exporter has one product line (sports goods, garments or surgical instruments) | S | doing | Products, departments and vendor work outside that line are not shown. In the demo it is `productLine` in `catalog.ts`; later it is chosen at sign-up. |
+| F-DSH-06 | Calendar of ship dates, payments, lead follow-ups and customer tasks | C | doing | Each kind can be switched off. Exports an `.ics` file. |
+| F-DSH-07 | Insights: order value per customer, rejects per stage, queues, lead steps, product mix | C | doing | Currencies are never added together. Exports CSV. |
+| F-DSH-08 | Customisable dashboard, accent, theme and spacing | C | doing | Choices survive a reload. Risk colours do not change with the accent. |
+| F-DSH-09 | Saved order views (filters, sorting and layout) | C | doing | Views can be added and removed. |
+| F-ORD-14 | Issue list: report, filter and resolve | S | doing | An open issue moves the expected delivery date at once; resolving it moves it back. |
 
 ## 14. Won't do this year
 

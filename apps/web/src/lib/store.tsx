@@ -1,6 +1,6 @@
 "use client";
 
-import { createContext, useContext, useMemo, useReducer, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useReducer, useState, type ReactNode } from "react";
 import { stageName, templateById, TODAY } from "./demo/catalog";
 import { buildDemoData, makeLots } from "./demo/data";
 import { activeLoad, computePromise, type Promise_ } from "./domain/dpe";
@@ -8,8 +8,9 @@ import { allLotsDone, applyProgress, canTransition, isActive, splitIntoLots } fr
 import { canConvert } from "./domain/leads";
 import { buildMilestones } from "./domain/payments";
 import { validateReport } from "./domain/reports";
+import { nextStep } from "./domain/simulate";
 import { num } from "./format";
-import type { AppData, Assignee, Buyer, Contact, CrmMessage, CrmRecord, CrmTask, Currency, Incoterm, Lead, LeadStage, Member, Order, OrderStatus, Report, Vendor } from "./types";
+import type { AppData, Assignee, Buyer, Contact, CrmMessage, CrmRecord, CrmTask, Currency, Incoterm, Issue, Lead, LeadStage, Member, Order, OrderStatus, Report, Vendor } from "./types";
 
 /**
  * In-memory stand-in for the API. Screens only use useApp(), so swapping this provider for
@@ -23,7 +24,7 @@ export interface CrmRef { kind: "lead" | "buyer"; id: string; }
 export type Action =
   | { type: "createOrder"; id: string; order: NewOrder }
   | { type: "setStatus"; orderId: string; to: OrderStatus; reason?: string }
-  | { type: "progress"; orderId: string; lotId: string; code: string; done: number; rejected: number }
+  | { type: "progress"; orderId: string; lotId: string; code: string; done: number; rejected: number; actor?: string }
   | { type: "assign"; orderId: string; code: string; lotIds: string[]; assignee: Assignee }
   | { type: "approveReport"; reportId: string }
   | { type: "rejectReport"; reportId: string; reason: string }
@@ -41,6 +42,7 @@ export type Action =
   | { type: "addVendor"; vendor: Vendor }
   | { type: "inviteMember"; member: Member }
   | { type: "updateMember"; memberId: string; patch: Partial<Pick<Member, "name" | "contact" | "photo">> }
+  | { type: "addIssue"; issue: Issue }
   | { type: "resolveIssue"; issueId: string }
   | { type: "readNotifications" };
 
@@ -103,7 +105,7 @@ export function reduce(s: AppData, a: Action): AppData {
       if (next.status === "confirmed") next = log({ ...next, status: "in_production" }, "order.status_changed", STATUS_TEXT.in_production);
       const stage = r.lot.stages.find((x) => x.code === a.code)!;
       next = log(next, r.completed ? "lot.stage_completed" : "lot.stage_progress",
-        r.completed ? `${label} finished, ${num(stage.qtyDone)} good` : `${label}, +${num(a.done)} done${a.rejected ? `, ${a.rejected} rejected` : ""}`);
+        r.completed ? `${label} finished, ${num(stage.qtyDone)} good` : `${label}, +${num(a.done)} done${a.rejected ? `, ${a.rejected} rejected` : ""}`, a.actor);
       if (allLotsDone(next)) next = log({ ...next, status: "ready_to_ship" }, "order.status_changed", "All lots packed, ready to ship");
 
       let out = editOrder(s, order.id, () => next);
@@ -185,6 +187,12 @@ export function reduce(s: AppData, a: Action): AppData {
         leads: a.patch.name ? s.leads.map((l) => (l.owner === old ? { ...l, owner: a.patch.name! } : l)) : s.leads,
       };
     }
+    case "addIssue": {
+      const i = a.issue;
+      const next = editOrder(s, i.orderId, (o) => log(o, "issue.reported", `Issue reported: ${i.description}`));
+      const code = s.orders.find((o) => o.id === i.orderId)?.code ?? "";
+      return { ...next, issues: [i, ...s.issues], notifications: [{ id: `n-${i.id}`, title: "New issue", body: `${code}, ${i.description}`, href: "/issues", at: i.reportedAt, read: false }, ...s.notifications] };
+    }
     case "resolveIssue":
       return { ...s, issues: s.issues.map((i) => (i.id === a.issueId ? { ...i, status: "resolved" } : i)) };
     case "readNotifications":
@@ -198,11 +206,29 @@ interface AppValue extends AppData {
   promises: Map<string, Promise_>;
   buyerName: (id: string) => string;
   assigneeName: (a: Assignee) => string;
+  /** Demo only: the simulated factory, which records progress every few seconds (F-ADM-04). */
+  live: boolean;
+  setLive: (on: boolean) => void;
+  liveUpdate: { text: string; href: string } | null;
 }
 const Ctx = createContext<AppValue | null>(null);
 
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduce, undefined, buildDemoData);
+  const [live, setLive] = useState(false);
+  const [liveUpdate, setLiveUpdate] = useState<AppValue["liveUpdate"]>(null);
+  // Every update changes the state, which schedules the next one.
+  useEffect(() => {
+    if (!live) return;
+    const t = setTimeout(() => {
+      const step = nextStep(state.orders, state.dailyOutput.at(-1)!.qty);
+      if (!step) { setLive(false); return; }
+      const who = (step.assignee.type === "vendor" ? state.vendors : state.sections).find((x) => x.id === step.assignee.id)?.name ?? "Factory";
+      setLiveUpdate({ text: `${who} finished ${num(step.done)} on ${step.code}, lot ${step.lotNo}`, href: `/orders/${step.orderId}` });
+      dispatch({ type: "progress", orderId: step.orderId, lotId: step.lotId, code: step.stage, done: step.done, rejected: 0, actor: who });
+    }, 2500);
+    return () => clearTimeout(t);
+  }, [live, state]);
   const value = useMemo<AppValue>(() => {
     const load = activeLoad(state.orders);
     const promises = new Map(
@@ -210,11 +236,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         .map((o) => [o.id, computePromise(o, templateById(o.templateId), { ...state, load, today: TODAY })]),
     );
     return {
-      ...state, dispatch, promises,
+      ...state, dispatch, promises, live, setLive, liveUpdate,
       buyerName: (id) => state.buyers.find((b) => b.id === id)?.name ?? "Unknown buyer",
       assigneeName: (a) => (a.type === "vendor" ? state.vendors : state.sections).find((x) => x.id === a.id)?.name ?? "Unassigned",
     };
-  }, [state]);
+  }, [state, live, liveUpdate]);
   return <Ctx value={value}>{children}</Ctx>;
 }
 export function useApp() {

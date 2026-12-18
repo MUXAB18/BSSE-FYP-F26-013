@@ -18,9 +18,15 @@ const SAMPLE = "Hi Usman, please book PO NB-88120: 3,500 pcs hand stitched match
 export function NewOrder() {
   const { buyers, dispatch } = useApp();
   const router = useRouter();
-  const asked = useSearchParams().get("buyer");
-  const [mode, setMode] = useState<"form" | "paste">("form");
-  const [f, setF] = useState<Form>({ ...EMPTY, buyerId: buyers.some((b) => b.id === asked) ? asked! : "" });
+  const params = useSearchParams();
+  const asked = params.get("buyer");
+  const [mode, setMode] = useState<"form" | "paste">(() => (params.get("paste") ? "paste" : "form"));
+  const [f, setF] = useState<Form>(() => ({
+    ...EMPTY, buyerId: buyers.some((b) => b.id === asked) ? asked! : "",
+    // Values handed over by the order planner.
+    templateId: templates.find((t) => t.id === params.get("template"))?.id ?? EMPTY.templateId, quantity: params.get("quantity") ?? "",
+    lotSize: params.get("lot") ?? EMPTY.lotSize, requestedShipDate: /^\d{4}-\d\d-\d\d$/.test(params.get("date") ?? "") ? params.get("date")! : "",
+  }));
   const [errors, setErrors] = useState<Partial<Record<keyof Form, string>>>({});
   const [text, setText] = useState("");
   const [check, setCheck] = useState<Set<string>>(new Set());
@@ -38,6 +44,8 @@ export function NewOrder() {
 
   const read = () => {
     const d = extractOrder(text, TODAY);
+    // A product outside this exporter's line cannot be ordered here.
+    if (d.templateId && !templates.some((t) => t.id === d.templateId!.value)) delete d.templateId;
     const next: Form = { ...f };
     const low = new Set<string>();
     const take = (k: keyof Form, x?: { value: string | number; confidence: string }) => { if (x) { next[k] = String(x.value); if (x.confidence === "low") low.add(k); } };
