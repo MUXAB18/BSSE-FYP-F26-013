@@ -1,26 +1,86 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* Collapsed sidebar. The choice is kept in localStorage and set before first paint. */
+@custom-variant mini { @media (width >= 64rem) { [data-nav="mini"] & { @slot; } } }
+
+/* Exporter web look, docs/DESIGN.md §5.6. *-ink variants are for small text (WCAG AA). */
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --bg: #f3f0ea; --surface: #ffffff; --sunken: #f5f2ec; --border: #e8e3d9; --field: #8a857b;
+  --text: #1f2227; --muted: #69655d;
+  --primary: #22252b; --primary-hover: #3a3e46; --on-primary: #ffd23f; --primary-soft: #ece8e0;
+  --accent: #ffcb21; --accent-soft: #fff0bd; --on-accent: #1f2227;
+  --ok: #1f8a4c; --ok-ink: #17683a; --ok-soft: #e0f5cf;
+  --warn: #b76e00; --warn-ink: #7d4b00; --warn-soft: #fff0bd;
+  --danger: #d2463b; --danger-ink: #a12a21; --danger-soft: #fddcd9;
+  --info: #2563eb; --info-ink: #1d4fb8; --info-soft: #d9ebfc;
+  --lime: #cbf472; --coral: #ff9088; --peach: #ffd3a3; --sky: #aed6fb;
+  --chart-1: #4a86e0; --chart-2: #dda800; --chart-track: #e3ddd1;
+  --wash-a: #effca6; --wash-b: #fdf1da; --wash-c: #fddfdc;
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  --bg: #15171b; --surface: #1e2025; --sunken: #292c32; --border: #373b43; --field: #7d818a;
+  --text: #f1efe9; --muted: #b0aca3;
+  --primary: #ffcb21; --primary-hover: #ffd95c; --on-primary: #1f2227; --primary-soft: #34373f;
+  --accent: #ffcb21; --accent-soft: #40350f; --on-accent: #1f2227;
+  --ok: #4acb7f; --ok-ink: #8bdf9f; --ok-soft: #203821;
+  --warn: #f0a63a; --warn-ink: #f5c368; --warn-soft: #40350f;
+  --danger: #ff7a6e; --danger-ink: #ffa59d; --danger-soft: #45231f;
+  --info: #6ea0ff; --info-ink: #a3c2ff; --info-soft: #1f3048;
+  --lime: #b4dc5c; --coral: #f5857c; --peach: #e8b681; --sky: #8fbfea;
+  --chart-1: #5b8fe0; --chart-2: #c4922a; --chart-track: #373b43;
+  --wash-a: #30351c; --wash-b: #2f2a1e; --wash-c: #352423;
+  color-scheme: dark;
 }
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken);
+  --color-line: var(--border); --color-field: var(--field); --color-fg: var(--text); --color-muted: var(--muted);
+  --color-primary: var(--primary); --color-primary-hover: var(--primary-hover);
+  --color-on-primary: var(--on-primary); --color-primary-soft: var(--primary-soft);
+  --color-accent: var(--accent); --color-accent-soft: var(--accent-soft); --color-on-accent: var(--on-accent);
+  --color-ok: var(--ok); --color-ok-ink: var(--ok-ink); --color-ok-soft: var(--ok-soft);
+  --color-warn: var(--warn); --color-warn-ink: var(--warn-ink); --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger); --color-danger-ink: var(--danger-ink); --color-danger-soft: var(--danger-soft);
+  --color-info: var(--info); --color-info-ink: var(--info-ink); --color-info-soft: var(--info-soft);
+  --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-track: var(--chart-track);
+  --color-lime: var(--lime); --color-coral: var(--coral); --color-peach: var(--peach); --color-sky: var(--sky);
+  --font-sans: var(--font-urbanist), system-ui, sans-serif;
+  --radius-field: 14px; --radius-card: 26px;
+  --shadow-float: 0 12px 32px -8px rgb(34 30 20 / 0.2);
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+@layer base {
+  body { background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; font-weight: 500; line-height: 1.45; }
+  button:not(:disabled), select, summary { cursor: pointer; }
+  :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
+  ::selection { background: var(--accent); color: var(--on-accent); }
+  table { font-variant-numeric: tabular-nums; }
+  dialog { color: inherit; }
+  dialog::backdrop { background: rgb(20 20 22 / 0.5); }
+  h1, h2, h3 { text-wrap: balance; }
+  * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 }
-
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@layer components {
+  .field { width: 100%; min-height: 42px; border: 1px solid var(--field); border-radius: 14px; background: var(--surface); color: var(--text); padding: 8px 14px; }
+  .field::placeholder { color: var(--muted); }
+  .field[aria-invalid="true"] { border-color: var(--danger); }
+  /* Filled, no outline: filters and quick-add boxes that sit among other controls. */
+  .field-soft { border-color: transparent; border-radius: 999px; background-color: var(--sunken); }
+  .th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 10px 12px; white-space: nowrap; }
+  .td { padding: 12px; border-top: 1px solid var(--border); vertical-align: middle; }
+  .figure { font-weight: 400; letter-spacing: -0.035em; line-height: 1; }
+  /* Textures tell segments apart without relying on colour. */
+  .tex-hatch { background-image: repeating-linear-gradient(135deg, var(--muted) 0 1.5px, transparent 1.5px 6px); background-color: var(--sunken); }
+  .tex-dots { background-image: radial-gradient(var(--muted) 1.1px, transparent 1.3px); background-size: 7px 7px; background-color: var(--sunken); }
+  .wash { background: linear-gradient(115deg, var(--wash-a) 0%, var(--wash-b) 48%, var(--wash-c) 100%); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+@media print {
+  body { background: #fff; }
+  .no-print { display: none !important; }
+  @page { size: A4; margin: 10mm; }
 }

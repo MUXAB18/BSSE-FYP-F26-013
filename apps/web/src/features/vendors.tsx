@@ -1,0 +1,63 @@
+"use client";
+
+import { Plus, ShieldAlert, ShieldCheck } from "lucide-react";
+import { useState } from "react";
+import { Button, Field, Modal, PageHeader, Panel, Pill } from "@/components/ui";
+import { stageName, templates, TODAY } from "@/lib/demo/catalog";
+import { activeLoad } from "@/lib/domain/dpe";
+import { currentStageIndex, remaining } from "@/lib/domain/orders";
+import { diffDays, fmtDate, num, plural } from "@/lib/format";
+import { useApp } from "@/lib/store";
+
+const OUT = [...new Set(templates.flatMap((t) => t.stages.filter((s) => s.outsourceable).map((s) => s.code)))];
+const APP = { joined: ["ok", "Uses the app"], invited: ["info", "Invited"], offline: ["muted", "You update for them"] } as const;
+
+export function Vendors() {
+  const { vendors, orders } = useApp();
+  const [add, setAdd] = useState(false);
+  const load = activeLoad(orders);
+  const holding = (id: string) => orders.filter((o) => o.status === "in_production").reduce((t, o) => t + o.lots.reduce((n, l) => { const s = l.stages[currentStageIndex(l)]; return s?.assignee.id === id ? n + remaining(s) : n; }, 0), 0);
+  return (
+    <>
+      <PageHeader title="Vendors" sub="Private to you. Buyers see an alias unless you choose to share the name."><Button variant="primary" onClick={() => setAdd(true)}><Plus size={16} aria-hidden />Add vendor</Button></PageHeader>
+      <Panel flush><div className="overflow-x-auto"><table className="w-full min-w-[1020px]">
+        <thead><tr><th className="th pl-5!">Vendor</th><th className="th">Work</th><th className="th text-right!">Holding now</th><th className="th text-right!">Capacity / day</th><th className="th text-right!">Speed</th><th className="th text-right!">On time</th><th className="th text-right!">Rejects</th><th className="th pr-5!">Compliance</th></tr></thead>
+        <tbody>{vendors.map((v) => { const [tone, label] = APP[v.appStatus]; return (
+          <tr key={v.id}><td className="td pl-5!"><span className="block font-medium">{v.name}</span><span className="block text-[13px] text-muted">{v.area}, {v.phone}</span><span className="mt-1 block"><Pill tone={tone}>{label}</Pill></span></td>
+            <td className="td">{v.capabilities.map(stageName).join(", ")}</td><td className="td text-right">{num(holding(v.id))}<span className="block text-[13px] text-muted">{plural(load.get(`vendor:${v.id}`) ?? 0, "order")}</span></td><td className="td text-right">{num(v.capacityPerDay)}</td>
+            <td className={`td text-right font-medium ${v.rateRatio < 0.75 ? "text-danger-ink" : v.rateRatio < 0.9 ? "text-warn-ink" : ""}`}>{Math.round(v.rateRatio * 100)}%</td><td className="td text-right">{v.onTimePct === null ? "–" : `${v.onTimePct}%`}</td><td className="td text-right">{v.rejectPct === null ? "–" : `${v.rejectPct}%`}</td>
+            <td className="td pr-5!">{v.attestations.length ? <ul className="space-y-1">{v.attestations.map((a) => { const d = diffDays(TODAY, a.validUntil); return <li key={a.kind} className="flex items-center gap-1.5 text-[13px] whitespace-nowrap">{d < 30 ? <ShieldAlert size={14} className={d < 0 ? "text-danger" : "text-warn"} aria-hidden /> : <ShieldCheck size={14} className="text-ok" aria-hidden />}{a.kind}, {d < 0 ? "expired" : "until"} {fmtDate(a.validUntil)}</li>; })}</ul> : <span className="text-muted">None on file</span>}</td></tr>); })}</tbody>
+      </table></div></Panel>
+      {add && <AddVendor onClose={() => setAdd(false)} />}
+    </>
+  );
+}
+
+function AddVendor({ onClose }: { onClose: () => void }) {
+  const { dispatch } = useApp();
+  const [f, setF] = useState({ name: "", area: "", phone: "", capacity: "", invite: true });
+  const [caps, setCaps] = useState<string[]>([]);
+  const [er, setEr] = useState<Record<string, string>>({});
+  return (
+    <Modal title="Add vendor" onClose={onClose}>
+      <form noValidate className="space-y-4" onSubmit={(e) => {
+        e.preventDefault();
+        const cap = Number(f.capacity); const x: Record<string, string> = {};
+        if (!f.name.trim()) x.name = "Enter the vendor’s name.";
+        if (!Number.isInteger(cap) || cap < 1) x.capacity = "Enter pieces per day, 1 or more.";
+        if (!caps.length) x.caps = "Choose at least one kind of work.";
+        if (f.invite && !/^\+?[\d\s-]{10,}$/.test(f.phone.trim())) x.phone = "Enter a phone number to send the invite to.";
+        setEr(x); if (Object.keys(x).length) return;
+        dispatch({ type: "addVendor", vendor: { id: `v-${crypto.randomUUID()}`, name: f.name.trim(), area: f.area.trim() || "Sialkot", phone: f.phone.trim() || "No phone", capabilities: caps, capacityPerDay: cap, rateRatio: 1, onTimePct: null, rejectPct: null, appStatus: f.invite ? "invited" : "offline", attestations: [] } });
+        onClose();
+      }}>
+        <Field label="Name" error={er.name}>{(p) => <input {...p} autoFocus value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />}</Field>
+        <div className="grid grid-cols-2 gap-3"><Field label="Area">{(p) => <input {...p} value={f.area} onChange={(e) => setF({ ...f, area: e.target.value })} />}</Field><Field label="Pieces per day" error={er.capacity}>{(p) => <input {...p} inputMode="numeric" value={f.capacity} onChange={(e) => setF({ ...f, capacity: e.target.value })} />}</Field></div>
+        <Field label="Phone" error={er.phone}>{(p) => <input {...p} type="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />}</Field>
+        <fieldset aria-describedby={er.caps ? "caps-e" : undefined}><legend className="mb-1.5 text-[13px] font-medium">Work they do</legend><div className="grid grid-cols-2 gap-x-3">{OUT.map((c) => <label key={c} className="flex min-h-8 items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" checked={caps.includes(c)} onChange={() => setCaps(caps.includes(c) ? caps.filter((x) => x !== c) : [...caps, c])} />{stageName(c)}</label>)}</div>{er.caps && <p id="caps-e" className="mt-1 text-[13px] text-danger-ink">{er.caps}</p>}</fieldset>
+        <label className="flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" checked={f.invite} onChange={(e) => setF({ ...f, invite: e.target.checked })} />Mark as invited to the worker app</label>
+        <Button type="submit" variant="primary">Add vendor</Button>
+      </form>
+    </Modal>
+  );
+}

@@ -1,29 +1,23 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import { Urbanist } from "next/font/google";
 import "./globals.css";
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
-
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
+const urbanist = Urbanist({ variable: "--font-urbanist", subsets: ["latin"] });
+// Applies the saved theme and sidebar width before first paint. Light and full width are the defaults.
+const THEME_SCRIPT = `try{if(localStorage.getItem("exora-theme")==="dark")document.documentElement.dataset.theme="dark";if(localStorage.getItem("exora-nav")==="mini")document.documentElement.dataset.nav="mini"}catch{}`;
 
 export const metadata: Metadata = {
-  title: "Exora",
+  title: { default: "Exora", template: "%s · Exora" },
   description: "Order tracking, automation and traceability for Sialkot exporters.",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html
-      lang="en"
-      className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
-    >
-      <body className="min-h-full flex flex-col">{children}</body>
+    <html lang="en" className={`${urbanist.variable} h-full antialiased`} suppressHydrationWarning>
+      <body className="min-h-full">
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {children}
+      </body>
     </html>
   );
 }
