@@ -967,6 +967,9 @@ model WorkflowExecution {
   input          Json            @default("{}")
   output         Json?
   error          String?
+  /// The engine's working state (which node is ready, running or done, which connections fired). Written only inside the
+  /// transaction that holds this row's lock, so it always agrees with `node_executions`.
+  state          Json?
   startedBy      String?         @map("started_by") @db.Uuid
   revision       Int             @default(1)
   createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz()
@@ -1112,6 +1115,7 @@ model AutomationJob {
   @@index([serializationKey, status])
   @@index([orgId, executionId])
   @@index([completedAt])
+  @@index([kind, status, createdAt])
   @@map("automation_jobs")
 }
 
@@ -1245,4 +1249,29 @@ model ApprovalDecision {
 
   @@unique([approvalId, decidedBy])
   @@map("approval_decisions")
+}
+
+/// One running (or recently running) worker process. Written by the worker itself; read by the inspection services.
+/// A row whose heartbeat stopped is a crashed or paused worker. The job lease, not this row, decides who owns a job.
+/// Not under row-level security: workers serve every company.
+model AutomationWorker {
+  id              String    @id
+  host            String
+  pid             Int
+  /// STARTING, RUNNING, DRAINING (finishing its jobs before exit), STOPPED (clean exit), CRASHED (heartbeat lost; set by a sweep).
+  status          String
+  concurrency     Int
+  inFlight        Int       @default(0) @map("in_flight")
+  claimedTotal    BigInt    @default(0) @map("claimed_total")
+  succeededTotal  BigInt    @default(0) @map("succeeded_total")
+  failedTotal     BigInt    @default(0) @map("failed_total")
+  kinds           String[]
+  version         String?
+  startedAt       DateTime  @default(now()) @map("started_at") @db.Timestamptz()
+  lastHeartbeatAt DateTime  @default(now()) @map("last_heartbeat_at") @db.Timestamptz()
+  stoppedAt       DateTime? @map("stopped_at") @db.Timestamptz()
+  lastError       String?   @map("last_error")
+
+  @@index([status, lastHeartbeatAt])
+  @@map("automation_workers")
 }

@@ -20,6 +20,8 @@
     "db:seed": "npm run db:seed --workspace=@exora/db",
     "test:server": "npm test --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/workflow --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
     "typecheck:server": "npm run typecheck --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/workflow --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
-    "postinstall": "npm run db:generate --workspace=@exora/db"
+    "postinstall": "npm run db:generate --workspace=@exora/db",
+    "dev:flow-worker": "npm run flow --workspace=@exora/worker",
+    "flow:status": "npm run flow:status --workspace=@exora/worker --silent"
   }
 }

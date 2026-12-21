@@ -75,3 +75,29 @@ export function commonObject(all: Schema[]): Schema {
   }
   return t.object(fields);
 }
+
+/**
+ * Run-time check of a real value against a schema: the second half of type safety. `incompatible` proves at design time
+ * that connections fit; this proves at run time that what a handler returned (or what a trigger delivered) is what
+ * its definition promised. Returns readable problems, empty when the value conforms. Extra object fields are allowed.
+ */
+export function conforms(schema: Schema, value: unknown, path = "value"): string[] {
+  if (schema.kind === "any") return [];
+  if (value === null || value === undefined) return [`${path} is missing`];
+  switch (schema.kind) {
+    case "string": return typeof value === "string" ? [] : [`${path} must be text`];
+    case "number": return typeof value === "number" && Number.isFinite(value) ? [] : [`${path} must be a number`];
+    case "boolean": return typeof value === "boolean" ? [] : [`${path} must be true or false`];
+    case "datetime": return typeof value === "string" && /^\d{4}-\d{2}-\d{2}(T|$)/.test(value) && !Number.isNaN(Date.parse(value)) ? [] : [`${path} must be a date`];
+    case "array": return Array.isArray(value) ? value.flatMap((v, i) => conforms(schema.items, v, `${path}[${i}]`)) : [`${path} must be a list`];
+    case "object": {
+      if (typeof value !== "object" || Array.isArray(value)) return [`${path} must be an object`];
+      const o = value as Record<string, unknown>, problems: string[] = [];
+      for (const [k, f] of Object.entries(schema.fields)) {
+        if (o[k] === undefined || o[k] === null) { if (f.required) problems.push(`${path}.${k} is missing`); continue; }
+        problems.push(...conforms(f.schema, o[k], `${path}.${k}`));
+      }
+      return problems;
+    }
+  }
+}

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import type { PrismaClient } from "./generated/client";
+import { Prisma, type PrismaClient } from "./generated/client";
 
 /**
  * Database support for the job queue: atomic claim, fenced completion and lease recovery. This is the storage
@@ -11,7 +11,7 @@ import type { PrismaClient } from "./generated/client";
  */
 export interface ClaimedJob { id: string; orgId: string; executionId: string; nodeExecutionId: string | null; kind: string; payload: unknown; attempts: number; maxAttempts: number; leaseToken: string }
 
-export async function claimJobs(prisma: PrismaClient, opts: { workerId: string; limit?: number; leaseMs?: number; queue?: string }): Promise<ClaimedJob[]> {
+export async function claimJobs(prisma: PrismaClient, opts: { workerId: string; limit?: number; leaseMs?: number; queue?: string; /** Only claim these kinds of job. A worker must never take a job it has no handler for. */ kinds?: readonly string[] }): Promise<ClaimedJob[]> {
   const token = randomUUID();
   type Row = { id: string; org_id: string; execution_id: string; node_execution_id: string | null; kind: string; payload: unknown; attempts: number; max_attempts: number };
   let rows: Row[];
@@ -26,7 +26,7 @@ export async function claimJobs(prisma: PrismaClient, opts: { workerId: string; 
                  row_number() OVER (PARTITION BY c.org_id, c.serialization_key ORDER BY c.priority DESC, c.available_at, c.created_at) AS rn
           FROM (
             SELECT * FROM automation_jobs c
-            WHERE c.queue = ${opts.queue ?? "flow"} AND c.status IN ('QUEUED','RETRYING') AND c.available_at <= now() AND c.attempts < c.max_attempts
+            WHERE c.queue = ${opts.queue ?? "flow"} ${opts.kinds ? Prisma.sql`AND c.kind = ANY(${[...opts.kinds]}::text[])` : Prisma.empty} AND c.status IN ('QUEUED','RETRYING') AND c.available_at <= now() AND c.attempts < c.max_attempts
               AND (c.serialization_key IS NULL OR NOT EXISTS (SELECT 1 FROM automation_jobs r WHERE r.org_id = c.org_id AND r.serialization_key = c.serialization_key AND r.status = 'RUNNING'))
             ORDER BY c.priority DESC, c.available_at, c.created_at
             LIMIT ${opts.limit ?? 1}

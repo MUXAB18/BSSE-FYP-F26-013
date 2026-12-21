@@ -12,3 +12,5 @@ export * from "./store";
 export * from "./versions";
 export * from "./canonical";
 export { rejectionRateDefinition, rejectionRateImplementation, registerQualityNodes, REJECTION_RATE } from "./nodes/rejection-rate";
+export * from "./redact";
+export * from "./handler";

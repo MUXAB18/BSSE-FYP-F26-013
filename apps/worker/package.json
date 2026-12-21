@@ -7,7 +7,10 @@
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "flow": "tsx src/flow-main.ts",
+    "flow:dev": "tsx watch src/flow-main.ts",
+    "flow:status": "tsx src/flow-status.ts"
   },
   "dependencies": {
     "@exora/db": "*",
@@ -15,7 +18,8 @@
     "@exora/shared": "*",
     "bullmq": "^6.9.0",
     "ioredis": "^6.2.0",
-    "nodemailer": "^8.0.11"
+    "nodemailer": "^8.0.11",
+    "@exora/workflow": "*"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",

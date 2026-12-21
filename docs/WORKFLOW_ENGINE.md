@@ -59,3 +59,92 @@ No `eval`, no code. Reads `trigger` (the payload of the trigger that fired) and 
 ## Tenant isolation
 
 Every store call is scoped to one company (`store.forOrg(orgId)`). An id from another company is "not found", for reads and writes alike. The Postgres store runs each call in a transaction that sets `app.org_id` (row-level security, ADR-021) and also names `orgId` in every query. The same contract tests run against the in-memory and the Postgres store. The Postgres tests need `TEST_DATABASE_URL` (see TESTING.md).
+
+---
+
+# Execution engine (Chunk 04)
+
+Code: `packages/workflow/src/runtime/` (import as `@exora/workflow/runtime`). Decision: ADR-025. It runs published versions from the database and keeps every result there. It contains no business logic: business effects live in node handlers registered by the modules that own them.
+
+## How an execution runs
+
+```
+start()  ─►  workflow_executions + one node_executions row per node + first jobs   (one transaction)
+worker   ─►  claimJobs (SKIP LOCKED, lease)  ─►  runJob:
+               prepare  [lock execution]  check lease, definition, config, inputs, permission, limits; mark RUNNING
+               execute  [no lock]         handler runs with a timeout, a heartbeat and a cancel signal
+               finish   [lock execution]  check lease again; validate output; persist; update dependants; queue next jobs
+sweep()  ─►  requeue lost jobs, give up on poisoned ones, re-create lost jobs, expire approvals, time out late executions
+```
+
+* **State lives in Postgres.** `workflow_executions.state` holds the interpreter's state (which nodes are ready, running, done, and which connections fired). The same transaction updates `node_executions`, so they cannot disagree (the tests assert it after every scenario). Nothing is kept only in a worker's memory.
+* **One writer at a time per execution.** Every change first takes `SELECT … FOR UPDATE` on the execution row. Lock order is always execution, then job, so workers do not deadlock. Handlers run *outside* any transaction.
+* **Control nodes run inside the transaction** (Branch, Join, End, Approval request, Wait scheduling). Only handler nodes go through the queue.
+* **The plan is the version's frozen plan.** An execution is pinned to the version it started on (a database trigger forbids changing it); publishing a new version never affects a running execution.
+* **Fixed time.** `now()` in expressions is the execution's start time, stored in the row, so a retry or a replay sees the same value.
+
+### Node steps and where each happens
+
+| Step | Where | On failure |
+|---|---|---|
+| Load definition (and version compatibility) | prepare | node fails, `permanent` |
+| Validate configuration | prepare | node fails, `permanent` |
+| Resolve input bindings, check them against the input schema | prepare | node fails, `permanent` |
+| Check permission (the publisher's role, from memberships) | prepare | node fails, `permanent`, handler never runs |
+| Check limits (per-execution parallelism, total attempts, deadline) | prepare | parallel limit: job handed back untouched; others fail |
+| Mark RUNNING, record redacted input, open a job attempt | prepare | |
+| Run the handler | execute | see retry rules |
+| Validate output (type and output handle) | finish | node fails, `permanent` |
+| Persist output, apply to the interpreter, queue what became ready | finish | |
+| Log | every transaction | |
+
+### Status mapping
+
+The interpreter's states map onto the existing database statuses (and the transition trigger checks every step): ready → `QUEUED`, running → `RUNNING` (or `RETRYING` while waiting for a retry), waiting → `WAITING_APPROVAL`, succeeded → `COMPLETED`, failed → `FAILED` (or `TIMED_OUT`), and **skipped or cancelled → `CANCELLED`** (a skipped node has `error_kind = 'skipped'`; there is no separate skipped status). The execution is `WAITING_APPROVAL` only while it has a waiting node and nothing else able to run.
+
+### Failure and retry
+
+* `PermanentError`: no retry. The node fails; an `on_error` connection handles it, otherwise the execution fails and unstarted nodes are cancelled.
+* `RetryableError`, an unexpected exception or a timeout: retried while attempts remain (`definition.retry.maxAttempts` counts the first try), with fixed or exponential backoff capped at `maxMs`. Each retry is a `retry.scheduled` log with the delay. When attempts run out the node fails and the job is **dead-lettered** (`dead_letter_jobs`, reason `attempts_exhausted`).
+* `AmbiguousError`, and a timeout or a worker crash on a node whose definition says `external` or `write` with `onAmbiguous: "hold"` (the default): the node is **not repeated**. It fails as `ambiguous` and is dead-lettered for a person to check. Nodes with no side effect are simply run again.
+* A job that used all its attempts on dead workers (`maxAttempts` is the retry policy plus 2 spare attempts for lost leases) is failed as `ambiguous` by `sweep`.
+
+### Handler context
+
+`NodeContext` gives a handler: execution, workflow, version, tenant, correlation id, trigger kind/node/payload, a frozen copy of earlier outputs, the current node and attempt, `shadow`, the fixed `now`, an `AbortSignal`, an idempotency key (same on every retry), `permissions` (who it runs as, and `has()`), and `log()`. There is no database handle, no client and no other object.
+
+### Reading results
+
+`getExecution(orgId, id)` returns the execution, every node in plan order (status, attempt, redacted input, output, error and error kind, times), the whole log timeline, approvals with decisions, jobs with each attempt's outcome, and dead letters. `listExecutions`, `listDeadLetters` and `resolveDeadLetter` complete the read side.
+
+### Logged events
+
+`execution.started`, `node.started`, `node.completed`, `branch.selected`, `node.skipped`, `approval.requested`, `approval.expired`, `retry.scheduled`, `node.failed`, `node.recovered`, `node.ambiguous`, `node.result_discarded`, `handler.<level>` (what a handler logged), `execution.completed`, `execution.failed`, `execution.cancelled`, `execution.timed_out`. Logs are append-only; every `data` object passes through the redactor.
+
+## Guarantees
+
+1. **Durable.** A worker or the whole process can die at any point; the database holds everything needed to continue (tested by killing a worker after prepare and after the handler, and by finishing an execution on a different engine instance).
+2. **No duplicate executions.** The same `(workflow, idempotency key)` is one execution, also when starts race (database unique key).
+3. **No duplicate node runs from competing workers.** A job goes to one worker (`SKIP LOCKED`); its result is accepted only from the holder of the current lease (fencing token, checked inside the locked transaction). A stale worker's result is dropped and logged as `node.result_discarded`.
+4. **Irreversible effects are not repeated after a crash** (hold for a person), unless the definition says `onAmbiguous: "retry"`.
+5. **Safe transitions.** Every status change goes through the database transition triggers. Finished executions ignore late events. The interpreter is idempotent per event.
+6. **Deterministic readiness.** Dependencies resolve from the plan; ready nodes run in a stable order.
+7. **Bounded parallelism per execution** (`maxParallel`, default 4), bounded attempts, timeouts on every node and on the whole execution (default 7 days).
+8. **Cancellation** stops queued work at once, tells a running handler to stop (heartbeat, at most one heartbeat interval later) and discards whatever it returns.
+9. **Version pinning.** Executions finish on the version they started on.
+10. **Tenant isolation.** Every query names `org_id`, every transaction sets the row-level-security variable, and cross-company reads, cancels, approvals and starts are refused (tested).
+11. **Secrets are redacted** in logs, node inputs and the stored trigger payload.
+
+## Limitations (read before relying on it)
+
+* **At-least-once for side-effect-free nodes, at-most-once-or-held for effectful ones.** There is no exactly-once. A handler that writes outside the database must use `ctx.idempotencyKey` with a provider that honours it.
+* **Handlers are not cancelled forcibly.** The engine stops waiting and discards the result, but JavaScript cannot kill a running function. A handler must watch `ctx.signal`. Until it does, it may keep using a worker slot.
+* **Repeat (loop) nodes do not run.** They validate and plan, and `start` refuses them with `unsupported`.
+* **Redaction is pattern based.** It masks sensitive-looking keys, bindings that read from sensitive-looking paths, and token-shaped text. A secret placed in an innocently named field by a handler can still be stored. Triggers and handlers must not carry secrets. The raw trigger payload and node outputs are kept in `state` because later nodes need them.
+* **`sweep` visits companies one by one** (row-level security needs the company set). Fine for hundreds of companies; a very large installation would want a privileged role or an index of due work.
+* **Per-execution parallelism limit is enforced at claim time.** An over-limit job is handed back and retried after 25 ms, which wastes a claim under heavy fan-out. There is no global concurrency cap beyond the worker's own `concurrency`.
+* **The approval timeout `escalate` only takes the `timeout` connection if one exists**, otherwise it rejects; there is no automatic re-assignment.
+* **No scheduler, event matcher or webhook receiver here.** Something must call `start()` (those arrive in the next chunks). The worker loop is not yet wired into `apps/worker`.
+* **Wait nodes are job timers**, accurate to the worker's polling interval, not to the millisecond.
+* **Dead letters can be inspected and marked resolved, not re-run.** Re-running means starting a new execution.
+* **Execution rows are kept 90 days** (`expires_at`); no retention job exists yet.

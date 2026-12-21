@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { advance, begin, checkImplementations, compilePlan, PermanentError, REJECTION_RATE, resolveInputs, type NodeContext } from "./index";
 import { qualityGraph, testRegistry } from "./testkit";
 
-const ctx = (): NodeContext & { logs: string[] } => { const logs: string[] = []; return { orgId: "o", executionId: "e", nodeId: "rate", attempt: 1, shadow: false, now: new Date("2026-12-21T00:00:00Z"), signal: new AbortController().signal, idempotencyKey: "e:rate", log: (_l, m) => { logs.push(m); }, logs }; };
+const ctx = (): NodeContext & { logs: string[] } => { const logs: string[] = []; return { orgId: "o", executionId: "e", workflowId: "w", workflowVersion: 1, correlationId: "c", trigger: { kind: "MANUAL", nodeId: "start", payload: {} }, outputs: {}, permissions: { userId: null, has: () => false }, nodeId: "rate", attempt: 1, shadow: false, now: new Date("2026-12-21T00:00:00Z"), signal: new AbortController().signal, idempotencyKey: "e:rate", log: (_l, m) => { logs.push(m); }, logs }; };
 
 describe("example node: quality.rejection_rate (definition + implementation + registration)", () => {
   const { defs, impls } = testRegistry();

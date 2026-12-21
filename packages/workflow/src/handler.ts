@@ -10,6 +10,17 @@ export type LogLevel = "debug" | "info" | "warn" | "error";
 export interface NodeContext {
   orgId: string;
   executionId: string;
+  workflowId: string;
+  /** The published version number this execution is pinned to. */
+  workflowVersion: number;
+  /** Same for every node of one execution (and carried onto outgoing messages) so everything it caused can be traced. */
+  correlationId: string;
+  /** What started this execution. `payload` is what expressions see as `trigger`. */
+  trigger: { kind: string; nodeId: string; payload: Readonly<Record<string, unknown>> | null };
+  /** Outputs of the nodes that have finished so far, by node id. A frozen copy: changing it changes nothing. */
+  outputs: Readonly<Record<string, unknown>>;
+  /** Who the execution runs as. A handler asks `permissions.has(...)` before touching anything the person may not. */
+  permissions: { userId: string | null; has(permission: string): boolean };
   nodeId: string;
   /** 1 on the first try. */
   attempt: number;

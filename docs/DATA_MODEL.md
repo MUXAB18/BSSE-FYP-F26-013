@@ -229,6 +229,6 @@ stateDiagram-v2
 
 Definitions: `workflows` → `workflow_versions` (draft or published, frozen once published) → `workflow_nodes`, `workflow_connections`; `automation_triggers` → `event_subscriptions`, `automation_schedules`.
 Events: `automation_events` (copied from `outbox`, unique `(org_id, dedupe_key)`), `event_deliveries` (unique `(event_id, trigger_id)`).
-Runs: `workflow_executions` (unique `(org_id, workflow_id, idempotency_key)`) → `node_executions`, `execution_logs` (append-only), `execution_artifacts`, `automation_approvals` → `approval_decisions` (append-only).
+Runs: `workflow_executions` (unique `(org_id, workflow_id, idempotency_key)`; `state` JSON is the engine's working state, written in the same transaction as the node rows, ADR-025) → `node_executions`, `execution_logs` (append-only), `execution_artifacts`, `automation_approvals` → `approval_decisions` (append-only).
 Queue: `automation_jobs` (unique `(org_id, idempotency_key)`, claimed with SKIP LOCKED, one RUNNING per serialization key) → `job_attempts`, `dead_letter_jobs`. Schedules: `schedule_executions` (unique `(schedule_id, fire_at)`).
 All have `org_id` and RLS except jobs, attempts, schedules and schedule executions (claimed across companies; ids and times only). Rollback: `down.sql` in the migration folder. Status moves: `packages/shared/src/flow.ts`.
