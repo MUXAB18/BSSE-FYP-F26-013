@@ -69,6 +69,9 @@ gantt
 
 ## P1: Foundation and infrastructure (mid Month 2 – mid Month 3)
 
+> Automation engine, step 1 (December 2026): `packages/workflow` exists with the expression language, graph validation, plan compiler and the execution state machine, tested including seeded duplicate and replay simulation. No database tables, queue, worker or API yet (ADR-022).
+> Automation engine, step 2 (December 2026): database foundation migrated (19 tables, RLS, state-machine triggers, job claiming in `packages/db/src/jobs.ts`; ADR-023). The engine loop, API and worker roles are not built yet.
+
 **Goal:** A "walking skeleton": every app, the database, the queue and CI/CD running end to end in the cloud, with auth and tenancy in place.
 
 **Build**
@@ -92,7 +95,7 @@ gantt
 
 **Exit gate:** a user signs up on web, invites a worker, and the worker logs in on the phone. A test event flows API → outbox → queue → worker log. CI is green.
 
-**Status:** doing. Backend slice started December 2026: `packages/shared`, `packages/domain`, `packages/db` (tenancy, customers, reports, deliveries, outbox; two migrations), `apps/api` (reports, deliveries, channels), `apps/worker` (outbox relay, send-delivery job, fake providers, memory and BullMQ queues), `infra/docker-compose.yml`. Linked accounts and automations built in the API and worker (fake connectors; live adapters tested only against stand-ins; see docs/INTEGRATIONS.md). Auth done in the API (sign-up, login, rotating refresh tokens, sessions, invites, RBAC, audit log; not the web screens, Google sign-in, worker phone OTP and PIN, or emailed invites). Not started: `packages/config`, `packages/api-client`, OpenAPI, CI, staging, mobile and web shell work. Redis and BullMQ are written but not yet run against a real Redis.
+**Status:** doing. Backend slice started December 2026: `packages/shared`, `packages/domain`, `packages/db` (tenancy, customers, reports, deliveries, outbox; two migrations), `apps/api` (reports, deliveries, channels), `apps/worker` (outbox relay, send-delivery job, fake providers, memory and BullMQ queues), `infra/docker-compose.yml`. Linked accounts and automations built in the API and worker (fake connectors; live adapters tested only against stand-ins; see docs/INTEGRATIONS.md). Auth done in the API (sign-up, login, rotating refresh tokens, sessions, invites, RBAC, audit log; not the web screens, Google sign-in, worker phone OTP and PIN, or emailed invites). Not started: `packages/config`, `packages/api-client`, OpenAPI, CI, staging, mobile and web shell work. Redis and BullMQ are written but not yet run against a real Redis. 21 Dec 2026 (branch `feat/F-ORD-domain-tables-rls`): orders, lines, stages, lots, lot stages and append-only progress events added to the database with row-level security (ADR-021). No API endpoints or web wiring for them yet.
 
 ---
 

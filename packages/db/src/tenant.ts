@@ -1,7 +1,10 @@
 import type { PrismaClient } from "./generated/client";
 
 /** Models that carry an org_id column. Every query on them is scoped to one organisation. */
-const TENANT_MODELS = new Set(["Customer", "ChannelPreference", "Report", "ReportDelivery", "Outbox", "Invite", "Membership", "Connection", "Automation", "AutomationRun", "ConnectionUsage"]);
+const TENANT_MODELS = new Set(["Customer", "ChannelPreference", "Report", "ReportDelivery", "Outbox", "Invite", "Membership", "Connection", "Automation", "AutomationRun", "ConnectionUsage", "Section", "Vendor", "Order", "OrderLine", "OrderStage", "Lot", "LotStage", "ProgressEvent", "Workflow", "WorkflowVersion", "WorkflowNode", "WorkflowConnection", "AutomationTrigger", "EventSubscription", "AutomationEvent", "EventDelivery", "WorkflowExecution", "NodeExecution", "ExecutionLog", "ExecutionArtifact", "AutomationJob", "JobAttempt", "DeadLetterJob", "AutomationSchedule", "ScheduleExecution", "AutomationApproval", "ApprovalDecision"]);
+/** Tables that also have row-level security in the database. Their queries run in a transaction that first sets `app.org_id`. */
+const RLS_MODELS = new Set(["Section", "Vendor", "Order", "OrderLine", "OrderStage", "Lot", "LotStage", "ProgressEvent", "Workflow", "WorkflowVersion", "WorkflowNode", "WorkflowConnection", "AutomationTrigger", "EventSubscription", "AutomationEvent", "EventDelivery", "WorkflowExecution", "NodeExecution", "ExecutionLog", "ExecutionArtifact", "DeadLetterJob", "AutomationApproval", "ApprovalDecision"]);
+const delegate = (model: string) => model.charAt(0).toLowerCase() + model.slice(1);
 const FILTERED = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy", "update", "updateMany", "updateManyAndReturn", "delete", "deleteMany"]);
 
 /**
@@ -24,7 +27,12 @@ export function tenantClient(prisma: PrismaClient, orgId: string) {
           else if (operation === "createMany" || operation === "createManyAndReturn") a.data = Array.isArray(a.data) ? a.data.map(stamp) : stamp(a.data);
           else if (operation === "upsert") { a.where = { ...(a.where as object), orgId }; a.create = stamp(a.create); }
           else throw new Error(`tenantClient cannot scope ${model}.${operation}`);
-          return query(a);
+          if (!RLS_MODELS.has(model)) return query(a);
+          // Same query, same arguments, but inside a transaction that tells Postgres which organisation this is.
+          return prisma.$transaction(async (tx) => {
+            await tx.$executeRaw`SELECT set_config('app.org_id', ${orgId}, true)`;
+            return (tx as unknown as Record<string, Record<string, (x: unknown) => Promise<unknown>>>)[delegate(model)][operation](a);
+          });
         },
       },
     },

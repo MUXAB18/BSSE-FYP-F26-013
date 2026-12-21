@@ -76,10 +76,15 @@ model Organisation {
   country   String   @default("Pakistan")
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
-  memberships  Membership[]
-  customers    Customer[]
-  connections  Connection[]
-  automations  Automation[]
+  memberships Membership[]
+  customers   Customer[]
+  connections Connection[]
+  automations Automation[]
+  sections    Section[]
+  vendors     Vendor[]
+  orders      Order[]
+  workflows   Workflow[]
+  flowEvents  AutomationEvent[]
 
   @@map("organisations")
 }
@@ -95,6 +100,12 @@ model User {
 
   memberships Membership[]
   sessions    Session[]
+
+  ownedWorkflows    Workflow[]          @relation("WorkflowOwner")
+  publishedVersions WorkflowVersion[]   @relation("VersionPublisher")
+  runAsVersions     WorkflowVersion[]   @relation("VersionRunAs")
+  startedExecutions WorkflowExecution[] @relation("ExecutionStarter")
+  approvalDecisions ApprovalDecision[]
 
   @@map("users")
 }
@@ -126,6 +137,7 @@ model Customer {
   org      Organisation        @relation(fields: [orgId], references: [id])
   channels ChannelPreference[]
   reports  Report[]
+  orders   Order[]
 
   @@index([orgId])
   @@map("customers")
@@ -297,23 +309,23 @@ enum ConnectionStatus {
 /// A linked outside account (WhatsApp number, Facebook Page, Sheet, n8n webhook...). The secret is AES-256-GCM
 /// encrypted and is never returned by the API; `meta` holds only non-secret display data.
 model Connection {
-  id            String           @id @default(uuid()) @db.Uuid
-  orgId         String           @map("org_id") @db.Uuid
+  id            String             @id @default(uuid()) @db.Uuid
+  orgId         String             @map("org_id") @db.Uuid
   provider      ConnectionProvider
   label         String
-  externalId    String?          @map("external_id")
-  status        ConnectionStatus @default(connected)
-  secretEnc     String?          @map("secret_enc")
-  meta          Json             @default("{}")
+  externalId    String?            @map("external_id")
+  status        ConnectionStatus   @default(connected)
+  secretEnc     String?            @map("secret_enc")
+  meta          Json               @default("{}")
   scopes        String[]
-  expiresAt     DateTime?        @map("expires_at") @db.Timestamptz()
-  lastCheckedAt DateTime?        @map("last_checked_at") @db.Timestamptz()
-  lastError     String?          @map("last_error")
-  createdBy     String?          @map("created_by") @db.Uuid
-  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz()
-  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz()
+  expiresAt     DateTime?          @map("expires_at") @db.Timestamptz()
+  lastCheckedAt DateTime?          @map("last_checked_at") @db.Timestamptz()
+  lastError     String?            @map("last_error")
+  createdBy     String?            @map("created_by") @db.Uuid
+  createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz()
 
-  org Organisation @relation(fields: [orgId], references: [id])
+  org   Organisation      @relation(fields: [orgId], references: [id])
   usage ConnectionUsage[]
 
   @@unique([orgId, provider, externalId])
@@ -375,4 +387,853 @@ model ConnectionUsage {
   @@unique([connectionId, key])
   @@index([connectionId, day])
   @@map("connection_usage")
+}
+
+// ------------------------------------------------------------------ orders and production (docs/DATA_MODEL.md 2.3)
+// Every table below carries org_id and has row-level security (migration 20261221160000_orders_production).
+
+enum OrderStatus {
+  draft
+  confirmed
+  in_production
+  ready_to_ship
+  shipped
+  closed
+  on_hold
+  cancelled
+}
+
+enum Incoterm {
+  EXW
+  FOB
+  CIF
+  CFR
+  DAP
+  DDP
+}
+
+enum LotStatus {
+  planned
+  in_progress
+  done
+  cancelled
+}
+
+enum LotStageStatus {
+  pending
+  in_progress
+  done
+  skipped
+}
+
+enum StageType {
+  process
+  qc_checkpoint
+  transfer
+  packing
+  shipment
+}
+
+enum AssigneeType {
+  section
+  vendor
+}
+
+enum VendorStatus {
+  invited
+  active
+  inactive
+}
+
+/// What happened. Quantities only ever change by adding one of these (AGENTS.md rule 5).
+enum ProgressKind {
+  start
+  progress
+  reject
+  rework
+  complete
+  transfer_out
+  transfer_in
+  late_entry
+}
+
+/// An in-house department.
+model Section {
+  id             String   @id @default(uuid()) @db.Uuid
+  orgId          String   @map("org_id") @db.Uuid
+  name           String
+  stageCodes     String[] @map("stage_codes")
+  /// Pieces per day, keyed by stage code.
+  capacityPerDay Json     @default("{}") @map("capacity_per_day")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  org       Organisation @relation(fields: [orgId], references: [id])
+  lotStages LotStage[]
+
+  @@index([orgId])
+  @@map("sections")
+}
+
+/// An outside workshop, stitching centre or middleman group. The real name never reaches a buyer (AGENTS.md rule 2).
+model Vendor {
+  id             String       @id @default(uuid()) @db.Uuid
+  orgId          String       @map("org_id") @db.Uuid
+  legalName      String       @map("legal_name")
+  displayName    String       @map("display_name")
+  area           String?
+  capabilities   String[]
+  capacityPerDay Json         @default("{}") @map("capacity_per_day")
+  contactPhone   String?      @map("contact_phone")
+  status         VendorStatus @default(invited)
+  createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+
+  org       Organisation @relation(fields: [orgId], references: [id])
+  lotStages LotStage[]
+
+  @@index([orgId])
+  @@map("vendors")
+}
+
+model Order {
+  id                String      @id @default(uuid()) @db.Uuid
+  orgId             String      @map("org_id") @db.Uuid
+  customerId        String      @map("customer_id") @db.Uuid
+  /// Human code such as EX-2027-0042, unique per organisation.
+  code              String
+  buyerPoNo         String?     @map("buyer_po_no")
+  status            OrderStatus @default(draft)
+  incoterm          Incoterm?
+  requestedShipDate DateTime?   @map("requested_ship_date") @db.Date
+  promisedShipDate  DateTime?   @map("promised_ship_date") @db.Date
+  currency          String      @default("USD") @db.Char(3)
+  totalAmountMinor  BigInt      @default(0) @map("total_amount_minor")
+  notes             String?
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz()
+
+  org      Organisation @relation(fields: [orgId], references: [id])
+  customer Customer     @relation(fields: [customerId], references: [id])
+  lines    OrderLine[]
+
+  @@unique([orgId, code])
+  @@index([orgId, status])
+  @@map("orders")
+}
+
+model OrderLine {
+  id             String   @id @default(uuid()) @db.Uuid
+  orgId          String   @map("org_id") @db.Uuid
+  orderId        String   @map("order_id") @db.Uuid
+  /// Code of the product template the stages were copied from.
+  templateCode   String?  @map("template_code")
+  sku            String?
+  description    String
+  attributes     Json     @default("{}")
+  quantity       Int
+  unitPriceMinor BigInt   @default(0) @map("unit_price_minor")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  order  Order        @relation(fields: [orderId], references: [id])
+  stages OrderStage[]
+  lots   Lot[]
+
+  @@index([orgId, orderId])
+  @@map("order_lines")
+}
+
+/// The stage pipeline of one order line, copied from the template when the order is confirmed.
+model OrderStage {
+  id                String    @id @default(uuid()) @db.Uuid
+  orgId             String    @map("org_id") @db.Uuid
+  orderLineId       String    @map("order_line_id") @db.Uuid
+  seq               Int
+  code              String
+  nameEn            String    @map("name_en")
+  nameUr            String?   @map("name_ur")
+  type              StageType @default(process)
+  plannedRatePerDay Decimal?  @map("planned_rate_per_day") @db.Decimal(12, 2)
+
+  orderLine OrderLine  @relation(fields: [orderLineId], references: [id])
+  lotStages LotStage[]
+
+  @@unique([orderLineId, seq])
+  @@index([orgId])
+  @@map("order_stages")
+}
+
+/// A chunk of an order line that moves through the stages together.
+model Lot {
+  id          String    @id @default(uuid()) @db.Uuid
+  orgId       String    @map("org_id") @db.Uuid
+  orderLineId String    @map("order_line_id") @db.Uuid
+  lotNo       Int       @map("lot_no")
+  quantity    Int
+  /// Random, carries no data. Printed as the QR code on the job card.
+  qrToken     String    @unique @map("qr_token")
+  status      LotStatus @default(planned)
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  orderLine OrderLine  @relation(fields: [orderLineId], references: [id])
+  stages    LotStage[]
+
+  @@unique([orderLineId, lotNo])
+  @@index([orgId])
+  @@map("lots")
+}
+
+/// Running totals for one lot at one stage. They are derived from progress_events, never edited by hand.
+model LotStage {
+  id           String         @id @default(uuid()) @db.Uuid
+  orgId        String         @map("org_id") @db.Uuid
+  lotId        String         @map("lot_id") @db.Uuid
+  orderStageId String         @map("order_stage_id") @db.Uuid
+  status       LotStageStatus @default(pending)
+  qtyIn        Int            @default(0) @map("qty_in")
+  qtyDone      Int            @default(0) @map("qty_done")
+  qtyRejected  Int            @default(0) @map("qty_rejected")
+  qtyRework    Int            @default(0) @map("qty_rework")
+  startedAt    DateTime?      @map("started_at") @db.Timestamptz()
+  completedAt  DateTime?      @map("completed_at") @db.Timestamptz()
+  assigneeType AssigneeType?  @map("assignee_type")
+  sectionId    String?        @map("section_id") @db.Uuid
+  vendorId     String?        @map("vendor_id") @db.Uuid
+
+  lot        Lot             @relation(fields: [lotId], references: [id])
+  orderStage OrderStage      @relation(fields: [orderStageId], references: [id])
+  section    Section?        @relation(fields: [sectionId], references: [id])
+  vendor     Vendor?         @relation(fields: [vendorId], references: [id])
+  events     ProgressEvent[]
+
+  @@unique([lotId, orderStageId])
+  @@index([orgId, status])
+  @@map("lot_stages")
+}
+
+/// Append-only source of truth for quantities. A database trigger refuses UPDATE and DELETE. A retry carrying the
+/// same idempotency key is ignored, so a phone that syncs twice never counts twice.
+model ProgressEvent {
+  id             String       @id @default(uuid()) @db.Uuid
+  orgId          String       @map("org_id") @db.Uuid
+  lotStageId     String       @map("lot_stage_id") @db.Uuid
+  kind           ProgressKind
+  qty            Int          @default(0)
+  actorUserId    String?      @map("actor_user_id") @db.Uuid
+  deviceId       String?      @map("device_id")
+  idempotencyKey String       @map("idempotency_key")
+  /// Device clock. Can be wrong or far in the past on an offline phone.
+  occurredAt     DateTime     @map("occurred_at") @db.Timestamptz()
+  /// Server clock, set when the row is stored.
+  receivedAt     DateTime     @default(now()) @map("received_at") @db.Timestamptz()
+  photoFileIds   String[]     @map("photo_file_ids")
+  note           String?
+
+  lotStage LotStage @relation(fields: [lotStageId], references: [id])
+
+  @@unique([orgId, idempotencyKey])
+  @@index([lotStageId, receivedAt])
+  @@map("progress_events")
+}
+
+// ============================================================================
+// Automation engine foundation (ADR-022). Definitions, executions, queue, events, schedules, approvals.
+// Every table has org_id. Children point at their parent through (org_id, id), so the database itself refuses a
+// row that belongs to one company but points at another company's parent. Credentials are not duplicated here:
+// nodes refer to a `Connection` (AES-256-GCM, ADR-019) by id. Admin actions go to the existing `AuditLog`.
+// The hand-written part of the migration adds checks, state-transition triggers, append-only triggers and RLS.
+// ============================================================================
+
+enum WorkflowStatus {
+  DRAFT
+  ACTIVE
+  PAUSED
+  ARCHIVED
+}
+
+enum VersionStatus {
+  DRAFT
+  PUBLISHED
+  ARCHIVED
+}
+
+enum TriggerKind {
+  EVENT
+  SCHEDULE
+  MANUAL
+  WEBHOOK
+}
+
+enum ExecutionStatus {
+  PENDING
+  QUEUED
+  RUNNING
+  WAITING_APPROVAL
+  RETRYING
+  COMPLETED
+  FAILED
+  CANCELLED
+  TIMED_OUT
+}
+
+enum JobStatus {
+  QUEUED
+  RUNNING
+  RETRYING
+  COMPLETED
+  DEAD
+  CANCELLED
+}
+
+enum AttemptOutcome {
+  SUCCESS
+  RETRYABLE_ERROR
+  PERMANENT_ERROR
+  LEASE_EXPIRED
+  AMBIGUOUS
+}
+
+enum LogLevel {
+  DEBUG
+  INFO
+  WARN
+  ERROR
+}
+
+enum EventStatus {
+  RECEIVED
+  MATCHED
+  PROCESSED
+  FAILED
+  IGNORED
+}
+
+enum EventDeliveryStatus {
+  PENDING
+  DELIVERED
+  FAILED
+  SKIPPED
+}
+
+enum MisfirePolicy {
+  SKIP
+  FIRE_ONCE
+  FIRE_ALL
+}
+
+enum ScheduleRunStatus {
+  FIRED
+  SKIPPED
+  MISSED
+  FAILED
+}
+
+enum ApprovalStatus {
+  PENDING
+  APPROVED
+  REJECTED
+  EXPIRED
+  CANCELLED
+}
+
+enum ApprovalOutcome {
+  APPROVED
+  REJECTED
+}
+
+/// A workflow as the owner sees it. The graph itself lives in immutable `WorkflowVersion` rows.
+model Workflow {
+  id              String         @id @default(uuid()) @db.Uuid
+  orgId           String         @map("org_id") @db.Uuid
+  name            String
+  description     String?
+  status          WorkflowStatus @default(DRAFT)
+  ownerId         String         @map("owner_id") @db.Uuid
+  /// The version new executions start on. Changing it never touches executions already running.
+  activeVersionId String?        @map("active_version_id") @db.Uuid
+  /// Optimistic lock: updates say `where revision = n` and bump it.
+  revision        Int            @default(1)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime       @updatedAt @map("updated_at") @db.Timestamptz()
+  archivedAt      DateTime?      @map("archived_at") @db.Timestamptz()
+
+  org           Organisation         @relation(fields: [orgId], references: [id])
+  owner         User                 @relation("WorkflowOwner", fields: [ownerId], references: [id])
+  activeVersion WorkflowVersion?     @relation("ActiveVersion", fields: [orgId, activeVersionId], references: [orgId, id], onDelete: Restrict, onUpdate: NoAction)
+  versions      WorkflowVersion[]    @relation("VersionOf")
+  executions    WorkflowExecution[]
+  schedules     AutomationSchedule[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, name])
+  @@index([orgId, status])
+  @@map("workflows")
+}
+
+/// One saved state of a workflow. Draft versions can change; published ones cannot (trigger in the migration).
+model WorkflowVersion {
+  id          String        @id @default(uuid()) @db.Uuid
+  orgId       String        @map("org_id") @db.Uuid
+  workflowId  String        @map("workflow_id") @db.Uuid
+  versionNo   Int           @map("version_no")
+  status      VersionStatus @default(DRAFT)
+  /// Hash of the compiled plan. The same graph always gives the same hash.
+  planHash    String?       @map("plan_hash")
+  /// The compiled execution plan (derived from the nodes and connections below, kept so a run never recompiles).
+  plan        Json?
+  changeNote  String?       @map("change_note")
+  /// Whose permissions executions of this version run with. Re-checked at every node by the service layer.
+  runAsUserId String?       @map("run_as_user_id") @db.Uuid
+  publishedBy String?       @map("published_by") @db.Uuid
+  publishedAt DateTime?     @map("published_at") @db.Timestamptz()
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  workflow    Workflow             @relation("VersionOf", fields: [orgId, workflowId], references: [orgId, id], onDelete: Cascade)
+  runAs       User?                @relation("VersionRunAs", fields: [runAsUserId], references: [id], onDelete: SetNull)
+  publisher   User?                @relation("VersionPublisher", fields: [publishedBy], references: [id], onDelete: SetNull)
+  nodes       WorkflowNode[]
+  connections WorkflowConnection[]
+  triggers    AutomationTrigger[]
+  executions  WorkflowExecution[]
+  activeFor   Workflow[]           @relation("ActiveVersion")
+
+  @@unique([orgId, id])
+  @@unique([workflowId, versionNo])
+  @@index([orgId, workflowId, status])
+  @@map("workflow_versions")
+}
+
+/// A box in a version's graph. `config` is the flexible part; everything the engine filters on is a column.
+model WorkflowNode {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  /// Stable name inside the version, also the name used in expressions: nodes.<key>.output.
+  nodeKey   String   @map("node_key")
+  type      String
+  name      String?
+  config    Json     @default("{}")
+  /// Canvas position and similar. Never read by the engine.
+  ui        Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  version  WorkflowVersion      @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Cascade)
+  outgoing WorkflowConnection[] @relation("From")
+  incoming WorkflowConnection[] @relation("To")
+
+  @@unique([versionId, nodeKey])
+  @@index([orgId, type])
+  @@map("workflow_nodes")
+}
+
+/// An arrow between two nodes of the same version.
+model WorkflowConnection {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  versionId String   @map("version_id") @db.Uuid
+  fromKey   String   @map("from_key")
+  toKey     String   @map("to_key")
+  port      String   @default("default")
+  condition String?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  version WorkflowVersion @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Cascade)
+  from    WorkflowNode    @relation("From", fields: [versionId, fromKey], references: [versionId, nodeKey], onDelete: Cascade)
+  to      WorkflowNode    @relation("To", fields: [versionId, toKey], references: [versionId, nodeKey], onDelete: Cascade)
+
+  @@unique([versionId, fromKey, port, toKey])
+  @@index([versionId, toKey])
+  @@map("workflow_connections")
+}
+
+/// How a version starts. Created when the version is published, removed or disabled when it is replaced.
+model AutomationTrigger {
+  id               String      @id @default(uuid()) @db.Uuid
+  orgId            String      @map("org_id") @db.Uuid
+  versionId        String      @map("version_id") @db.Uuid
+  kind             TriggerKind
+  /// Optional expression over the event payload. The trigger only fires when it is true.
+  filter           String?
+  config           Json        @default("{}")
+  /// For WEBHOOK triggers: SHA-256 of the secret URL token. The token itself is never stored.
+  webhookTokenHash String?     @unique @map("webhook_token_hash")
+  enabled          Boolean     @default(true)
+  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+
+  version       WorkflowVersion      @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Cascade)
+  subscriptions EventSubscription[]
+  deliveries    EventDelivery[]
+  schedules     AutomationSchedule[]
+
+  @@unique([orgId, id])
+  @@index([orgId, versionId])
+  @@index([orgId, kind, enabled])
+  @@map("automation_triggers")
+}
+
+/// "This trigger wants events of this type". The matcher looks these up by (org, topic).
+model EventSubscription {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  triggerId String   @map("trigger_id") @db.Uuid
+  topic     String
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  trigger AutomationTrigger @relation(fields: [orgId, triggerId], references: [orgId, id], onDelete: Cascade)
+
+  @@unique([triggerId, topic])
+  @@index([orgId, topic, active])
+  @@map("event_subscriptions")
+}
+
+/// A business event, copied from the outbox so it can be matched, replayed and audited after the outbox is pruned.
+model AutomationEvent {
+  id             String      @id @default(uuid()) @db.Uuid
+  orgId          String      @map("org_id") @db.Uuid
+  /// Dotted lower-case name, e.g. lot.stage_completed.
+  eventType      String      @map("event_type")
+  sourceEntity   String      @map("source_entity")
+  sourceEntityId String      @map("source_entity_id")
+  /// Allow-listed fields only (AGENTS.md rule 2): no vendor names, no worker data.
+  payload        Json        @default("{}")
+  correlationId  String?     @map("correlation_id")
+  /// Stable per source fact, e.g. "outbox:1234". The same fact arriving twice becomes one row.
+  dedupeKey      String      @map("dedupe_key")
+  /// The outbox row it came from, when it came from one. No foreign key: the outbox is pruned.
+  outboxId       BigInt?     @unique @map("outbox_id")
+  status         EventStatus @default(RECEIVED)
+  attempts       Int         @default(0)
+  lastError      String?     @map("last_error")
+  occurredAt     DateTime    @default(now()) @map("occurred_at") @db.Timestamptz()
+  receivedAt     DateTime    @default(now()) @map("received_at") @db.Timestamptz()
+  processedAt    DateTime?   @map("processed_at") @db.Timestamptz()
+
+  org        Organisation    @relation(fields: [orgId], references: [id])
+  deliveries EventDelivery[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, dedupeKey])
+  @@index([orgId, status, receivedAt])
+  @@index([orgId, eventType, occurredAt])
+  @@index([orgId, correlationId])
+  @@index([orgId, sourceEntity, sourceEntityId])
+  @@map("automation_events")
+}
+
+/// One event matched to one trigger. Unique per pair, which is what stops a replayed event starting a workflow twice.
+model EventDelivery {
+  id          String              @id @default(uuid()) @db.Uuid
+  orgId       String              @map("org_id") @db.Uuid
+  eventId     String              @map("event_id") @db.Uuid
+  triggerId   String              @map("trigger_id") @db.Uuid
+  executionId String?             @unique @map("execution_id") @db.Uuid
+  status      EventDeliveryStatus @default(PENDING)
+  attempts    Int                 @default(0)
+  lastError   String?             @map("last_error")
+  createdAt   DateTime            @default(now()) @map("created_at") @db.Timestamptz()
+  deliveredAt DateTime?           @map("delivered_at") @db.Timestamptz()
+
+  event     AutomationEvent    @relation(fields: [orgId, eventId], references: [orgId, id], onDelete: Cascade)
+  trigger   AutomationTrigger  @relation(fields: [orgId, triggerId], references: [orgId, id], onDelete: Cascade)
+  execution WorkflowExecution? @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Restrict, onUpdate: NoAction)
+
+  @@unique([eventId, triggerId])
+  @@index([orgId, status])
+  @@map("event_deliveries")
+}
+
+/// One run of one workflow version.
+model WorkflowExecution {
+  id             String          @id @default(uuid()) @db.Uuid
+  orgId          String          @map("org_id") @db.Uuid
+  workflowId     String          @map("workflow_id") @db.Uuid
+  versionId      String          @map("version_id") @db.Uuid
+  status         ExecutionStatus @default(PENDING)
+  triggerKind    TriggerKind     @map("trigger_kind")
+  /// Same value for the same cause (for example the event id), so starting twice makes one execution.
+  idempotencyKey String          @map("idempotency_key")
+  correlationId  String?         @map("correlation_id")
+  /// Rehearsal run: everything except real outside effects (decision D12).
+  shadow         Boolean         @default(false)
+  priority       Int             @default(0)
+  input          Json            @default("{}")
+  output         Json?
+  error          String?
+  startedBy      String?         @map("started_by") @db.Uuid
+  revision       Int             @default(1)
+  createdAt      DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  queuedAt       DateTime?       @map("queued_at") @db.Timestamptz()
+  startedAt      DateTime?       @map("started_at") @db.Timestamptz()
+  finishedAt     DateTime?       @map("finished_at") @db.Timestamptz()
+  /// After this the whole execution times out.
+  deadlineAt     DateTime?       @map("deadline_at") @db.Timestamptz()
+  /// Set when it finishes. A retention job may delete the execution and its children after this date.
+  expiresAt      DateTime?       @map("expires_at") @db.Timestamptz()
+
+  workflow    Workflow             @relation(fields: [orgId, workflowId], references: [orgId, id], onDelete: Restrict)
+  version     WorkflowVersion      @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Restrict)
+  starter     User?                @relation("ExecutionStarter", fields: [startedBy], references: [id], onDelete: SetNull)
+  nodes       NodeExecution[]
+  logs        ExecutionLog[]
+  artifacts   ExecutionArtifact[]
+  jobs        AutomationJob[]
+  approvals   AutomationApproval[]
+  deliveries  EventDelivery[]
+  deadLetters DeadLetterJob[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, workflowId, idempotencyKey])
+  @@index([orgId, status, createdAt])
+  @@index([orgId, workflowId, createdAt])
+  @@index([orgId, correlationId])
+  @@index([status, deadlineAt])
+  @@index([expiresAt])
+  @@map("workflow_executions")
+}
+
+/// One node's state inside one execution.
+model NodeExecution {
+  id          String          @id @default(uuid()) @db.Uuid
+  orgId       String          @map("org_id") @db.Uuid
+  executionId String          @map("execution_id") @db.Uuid
+  nodeKey     String          @map("node_key")
+  nodeType    String          @map("node_type")
+  status      ExecutionStatus @default(PENDING)
+  attempt     Int             @default(0)
+  /// Small values only. Anything large goes to ExecutionArtifact.
+  input       Json?
+  output      Json?
+  error       String?
+  /// "retryable", "permanent" or "ambiguous" (D7).
+  errorKind   String?         @map("error_kind")
+  createdAt   DateTime        @default(now()) @map("created_at") @db.Timestamptz()
+  startedAt   DateTime?       @map("started_at") @db.Timestamptz()
+  finishedAt  DateTime?       @map("finished_at") @db.Timestamptz()
+
+  execution WorkflowExecution   @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Cascade)
+  jobs      AutomationJob[]
+  logs      ExecutionLog[]
+  artifacts ExecutionArtifact[]
+  approval  AutomationApproval?
+
+  @@unique([orgId, id])
+  @@unique([executionId, nodeKey])
+  @@index([orgId, status])
+  @@map("node_executions")
+}
+
+/// Append-only timeline of an execution. Corrections are new rows.
+model ExecutionLog {
+  id              BigInt   @id @default(autoincrement())
+  orgId           String   @map("org_id") @db.Uuid
+  executionId     String   @map("execution_id") @db.Uuid
+  nodeExecutionId String?  @map("node_execution_id") @db.Uuid
+  level           LogLevel @default(INFO)
+  message         String
+  /// Never holds secrets. Writers pass values through the redactor first.
+  data            Json     @default("{}")
+  at              DateTime @default(now()) @db.Timestamptz()
+
+  execution     WorkflowExecution @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Cascade)
+  nodeExecution NodeExecution?    @relation(fields: [orgId, nodeExecutionId], references: [orgId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([executionId, id])
+  @@index([orgId, at])
+  @@map("execution_logs")
+}
+
+/// A larger value produced during an execution (a drafted report, a fact pack, a verification result).
+model ExecutionArtifact {
+  id              String    @id @default(uuid()) @db.Uuid
+  orgId           String    @map("org_id") @db.Uuid
+  executionId     String    @map("execution_id") @db.Uuid
+  nodeExecutionId String?   @map("node_execution_id") @db.Uuid
+  key             String
+  kind            String    @default("json")
+  value           Json
+  sizeBytes       Int       @default(0) @map("size_bytes")
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  expiresAt       DateTime? @map("expires_at") @db.Timestamptz()
+
+  execution     WorkflowExecution @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Cascade)
+  nodeExecution NodeExecution?    @relation(fields: [orgId, nodeExecutionId], references: [orgId, id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([executionId, key])
+  @@index([expiresAt])
+  @@map("execution_artifacts")
+}
+
+/// The persistent queue. Workers claim rows with FOR UPDATE SKIP LOCKED (see src/jobs.ts).
+/// Not under row-level security: a worker has to claim across companies. It holds ids and timings, no business data.
+model AutomationJob {
+  id               String    @id @default(uuid()) @db.Uuid
+  orgId            String    @map("org_id") @db.Uuid
+  executionId      String    @map("execution_id") @db.Uuid
+  nodeExecutionId  String?   @map("node_execution_id") @db.Uuid
+  queue            String    @default("flow")
+  kind             String    @default("run_node")
+  payload          Json      @default("{}")
+  status           JobStatus @default(QUEUED)
+  /// Higher runs first.
+  priority         Int       @default(0)
+  availableAt      DateTime  @default(now()) @map("available_at") @db.Timestamptz()
+  /// Claim ownership. A result is only accepted from the holder of the current token (fencing).
+  leaseToken       String?   @map("lease_token") @db.Uuid
+  leasedBy         String?   @map("leased_by")
+  leasedUntil      DateTime? @map("leased_until") @db.Timestamptz()
+  attempts         Int       @default(0)
+  maxAttempts      Int       @default(5) @map("max_attempts")
+  lastError        String?   @map("last_error")
+  idempotencyKey   String    @map("idempotency_key")
+  /// Jobs sharing a key never run at the same time (optional per-aggregate ordering).
+  serializationKey String?   @map("serialization_key")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+  startedAt        DateTime? @map("started_at") @db.Timestamptz()
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz()
+
+  execution     WorkflowExecution @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Cascade)
+  nodeExecution NodeExecution?    @relation(fields: [orgId, nodeExecutionId], references: [orgId, id], onDelete: Cascade, onUpdate: NoAction)
+  attemptLog    JobAttempt[]
+  deadLetter    DeadLetterJob?
+
+  @@unique([orgId, id])
+  @@unique([orgId, idempotencyKey])
+  @@index([queue, status, priority(sort: Desc), availableAt])
+  @@index([status, leasedUntil])
+  @@index([serializationKey, status])
+  @@index([orgId, executionId])
+  @@index([completedAt])
+  @@map("automation_jobs")
+}
+
+/// One try at a job: who ran it, how long, how it ended. Append-only history.
+model JobAttempt {
+  id         String          @id @default(uuid()) @db.Uuid
+  orgId      String          @map("org_id") @db.Uuid
+  jobId      String          @map("job_id") @db.Uuid
+  attemptNo  Int             @map("attempt_no")
+  workerId   String?         @map("worker_id")
+  outcome    AttemptOutcome?
+  error      String?
+  startedAt  DateTime        @default(now()) @map("started_at") @db.Timestamptz()
+  finishedAt DateTime?       @map("finished_at") @db.Timestamptz()
+
+  job AutomationJob @relation(fields: [orgId, jobId], references: [orgId, id], onDelete: Cascade)
+
+  @@unique([jobId, attemptNo])
+  @@index([orgId, startedAt])
+  @@map("job_attempts")
+}
+
+/// A job that ran out of attempts. Stays until a person requeues or dismisses it.
+model DeadLetterJob {
+  id          String    @id @default(uuid()) @db.Uuid
+  orgId       String    @map("org_id") @db.Uuid
+  jobId       String    @unique @map("job_id") @db.Uuid
+  executionId String    @map("execution_id") @db.Uuid
+  reason      String
+  error       String?
+  /// A copy of the job as it was, so the original can be cleaned up.
+  snapshot    Json      @default("{}")
+  diedAt      DateTime  @default(now()) @map("died_at") @db.Timestamptz()
+  resolvedAt  DateTime? @map("resolved_at") @db.Timestamptz()
+  resolution  String?
+
+  job       AutomationJob     @relation(fields: [orgId, jobId], references: [orgId, id], onDelete: Cascade)
+  execution WorkflowExecution @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Cascade)
+
+  @@unique([orgId, jobId])
+  @@index([orgId, resolvedAt, diedAt])
+  @@map("dead_letter_jobs")
+}
+
+/// A cron schedule belonging to a SCHEDULE trigger. Claimed across companies by the scheduler, so no row-level security.
+model AutomationSchedule {
+  id          String        @id @default(uuid()) @db.Uuid
+  orgId       String        @map("org_id") @db.Uuid
+  workflowId  String        @map("workflow_id") @db.Uuid
+  triggerId   String        @map("trigger_id") @db.Uuid
+  cron        String
+  timezone    String        @default("Asia/Karachi")
+  misfire     MisfirePolicy @default(FIRE_ONCE)
+  enabled     Boolean       @default(true)
+  nextFireAt  DateTime?     @map("next_fire_at") @db.Timestamptz()
+  lastFiredAt DateTime?     @map("last_fired_at") @db.Timestamptz()
+  createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
+
+  workflow Workflow            @relation(fields: [orgId, workflowId], references: [orgId, id], onDelete: Cascade)
+  trigger  AutomationTrigger   @relation(fields: [orgId, triggerId], references: [orgId, id], onDelete: Cascade)
+  runs     ScheduleExecution[]
+
+  @@unique([orgId, id])
+  @@index([enabled, nextFireAt])
+  @@map("automation_schedules")
+}
+
+/// One firing of a schedule. Unique per (schedule, time), so two schedulers cannot both fire the same tick.
+model ScheduleExecution {
+  id          String            @id @default(uuid()) @db.Uuid
+  orgId       String            @map("org_id") @db.Uuid
+  scheduleId  String            @map("schedule_id") @db.Uuid
+  fireAt      DateTime          @map("fire_at") @db.Timestamptz()
+  status      ScheduleRunStatus @default(FIRED)
+  executionId String?           @map("execution_id") @db.Uuid
+  note        String?
+  createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz()
+
+  schedule AutomationSchedule @relation(fields: [orgId, scheduleId], references: [orgId, id], onDelete: Cascade)
+
+  @@unique([scheduleId, fireAt])
+  @@index([orgId, createdAt])
+  @@map("schedule_executions")
+}
+
+/// A human decision an execution is waiting for. For report workflows `subject*` points at the Report in pending_approval.
+model AutomationApproval {
+  id              String         @id @default(uuid()) @db.Uuid
+  orgId           String         @map("org_id") @db.Uuid
+  executionId     String         @map("execution_id") @db.Uuid
+  nodeExecutionId String         @unique @map("node_execution_id") @db.Uuid
+  status          ApprovalStatus @default(PENDING)
+  title           String
+  summary         String?
+  subjectEntity   String?        @map("subject_entity")
+  subjectId       String?        @map("subject_id")
+  /// Who may decide: anyone with this role, or one named person.
+  assigneeRole    Role?          @map("assignee_role")
+  assigneeUserId  String?        @map("assignee_user_id") @db.Uuid
+  requiredCount   Int            @default(1) @map("required_count")
+  dueAt           DateTime?      @map("due_at") @db.Timestamptz()
+  /// "reject" or "escalate". There is no auto-approve (D8).
+  onTimeout       String         @default("reject") @map("on_timeout")
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  decidedAt       DateTime?      @map("decided_at") @db.Timestamptz()
+
+  execution     WorkflowExecution  @relation(fields: [orgId, executionId], references: [orgId, id], onDelete: Cascade)
+  nodeExecution NodeExecution      @relation(fields: [orgId, nodeExecutionId], references: [orgId, id], onDelete: Cascade)
+  decisions     ApprovalDecision[]
+
+  @@unique([orgId, id])
+  @@unique([orgId, nodeExecutionId])
+  @@index([orgId, status, dueAt])
+  @@index([status, dueAt])
+  @@map("automation_approvals")
+}
+
+/// One person's answer. Append-only; a person answers once per approval.
+model ApprovalDecision {
+  id         String          @id @default(uuid()) @db.Uuid
+  orgId      String          @map("org_id") @db.Uuid
+  approvalId String          @map("approval_id") @db.Uuid
+  decidedBy  String          @map("decided_by") @db.Uuid
+  outcome    ApprovalOutcome
+  comment    String?
+  at         DateTime        @default(now()) @db.Timestamptz()
+
+  approval AutomationApproval @relation(fields: [orgId, approvalId], references: [orgId, id], onDelete: Cascade)
+  decider  User               @relation(fields: [decidedBy], references: [id], onDelete: Restrict)
+
+  @@unique([approvalId, decidedBy])
+  @@map("approval_decisions")
 }

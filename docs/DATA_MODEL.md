@@ -5,6 +5,8 @@
 > Conventions: `snake_case` tables and columns, `uuid` PKs (UUIDv7 for time ordering), `created_at` / `updated_at` timestamptz, money stored as `amount_minor bigint` + `currency char(3)`.
 > Related: [ARCHITECTURE.md](ARCHITECTURE.md) · [API.md](API.md) · [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md)
 
+> **Implemented so far (migration `20261221160000_orders_production`):** `sections`, `vendors`, `orders`, `order_lines`, `order_stages`, `lots`, `lot_stages`, `progress_events`, with RLS (ADR-021). Differences from the sketch below: `orders.customer_id` points at `customers` (no `buyer_links` yet), `order_lines.template_code` replaces the template FK, `progress_events` is unique on `(org_id, idempotency_key)`, and `task`, `files` and `trace_events` are not built.
+
 ---
 
 ## 1. Core ERD
@@ -221,3 +223,12 @@ stateDiagram-v2
 - 6 vendors (stitching ×3, printing, packing, lamination)
 - 12 orders in mixed states, with 6 months of synthetic progress history (so the DPE has data to learn from)
 - payment milestones covering every status
+
+
+## Automation engine tables (Chunk 02, migration `20261221170000_automation_foundation`)
+
+Definitions: `workflows` → `workflow_versions` (draft or published, frozen once published) → `workflow_nodes`, `workflow_connections`; `automation_triggers` → `event_subscriptions`, `automation_schedules`.
+Events: `automation_events` (copied from `outbox`, unique `(org_id, dedupe_key)`), `event_deliveries` (unique `(event_id, trigger_id)`).
+Runs: `workflow_executions` (unique `(org_id, workflow_id, idempotency_key)`) → `node_executions`, `execution_logs` (append-only), `execution_artifacts`, `automation_approvals` → `approval_decisions` (append-only).
+Queue: `automation_jobs` (unique `(org_id, idempotency_key)`, claimed with SKIP LOCKED, one RUNNING per serialization key) → `job_attempts`, `dead_letter_jobs`. Schedules: `schedule_executions` (unique `(schedule_id, fire_at)`).
+All have `org_id` and RLS except jobs, attempts, schedules and schedule executions (claimed across companies; ids and times only). Rollback: `down.sql` in the migration folder. Status moves: `packages/shared/src/flow.ts`.
