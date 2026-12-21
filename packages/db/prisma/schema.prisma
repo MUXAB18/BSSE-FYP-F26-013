@@ -284,6 +284,7 @@ enum ConnectionProvider {
   telegram_bot
   email_smtp
   google_sheets
+  gmail
   webhook
 }
 

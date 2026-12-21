@@ -3,7 +3,7 @@ const uuid = z.string().uuid();
 
 /* ---------- Connections: what can be linked, and what each one needs ---------- */
 
-export const PROVIDERS = ["whatsapp_cloud", "facebook_page", "instagram", "telegram_bot", "email_smtp", "google_sheets", "webhook"] as const;
+export const PROVIDERS = ["whatsapp_cloud", "facebook_page", "instagram", "telegram_bot", "email_smtp", "gmail", "google_sheets", "webhook"] as const;
 export const providerSchema = z.enum(PROVIDERS);
 export type Provider = z.infer<typeof providerSchema>;
 export const CAPABILITIES = ["send_message", "post_page", "append_row", "call_webhook"] as const;
@@ -23,6 +23,8 @@ export interface ProviderInfo {
 }
 
 export const PROVIDER_CATALOG: Record<Provider, ProviderInfo> = {
+  gmail: { id: "gmail", name: "Gmail", group: "Messaging", auth: "oauth", can: ["send_message"], build: "needs-your-app-registration",
+    fields: [], prerequisites: ["A Google Cloud project (yours) with the Gmail API on and an OAuth client", "The gmail.send permission is a sensitive scope: until Google verifies the app, only test users you list can connect", "Gmail allows about 500 emails a day per personal account, 2000 on Google Workspace"] },
   telegram_bot: { id: "telegram_bot", name: "Telegram bot", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready",
     fields: [{ key: "botToken", label: "Bot token", secret: true, hint: "From @BotFather after /newbot" }, { key: "chatId", label: "Default chat id", secret: false, hint: "Your group or channel id" }],
     prerequisites: ["Create a bot with @BotFather (free, two minutes)", "Add the bot to the group or channel it should write to"] },

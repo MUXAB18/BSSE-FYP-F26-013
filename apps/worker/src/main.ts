@@ -1,7 +1,8 @@
-import { createClient } from "@exora/db";
+import { createClient, parseKey } from "@exora/db";
 import { fakeConnectors } from "./connectors/fake";
 import { liveConnectors } from "./connectors/live";
 import { fakeProviders } from "./providers/fake";
+import { linkedProviders } from "./providers/linked";
 import { BullQueue } from "./queue/bullmq";
 import { MemoryQueue } from "./queue/memory";
 import type { QueuePort } from "./queue/types";
@@ -15,7 +16,7 @@ const prisma = createClient();
 const redis = process.env.REDIS_URL;
 const queue: QueuePort = redis ? new BullQueue(redis) : new MemoryQueue(1000);
 // Stand-in for the provider's delivery webhook: tell the notify queue the message arrived.
-const providers = fakeProviders(async (_m, providerId) => { await queue.add({ queue: "notify", name: "delivery-receipt", data: { providerMessageId: providerId }, jobId: `receipt-${providerId}` }); });
+const fake = fakeProviders(async (_m, providerId) => { await queue.add({ queue: "notify", name: "delivery-receipt", data: { providerMessageId: providerId }, jobId: `receipt-${providerId}` }); });
 // Linked accounts (WhatsApp, Telegram, Facebook, Sheets, webhooks). Fake unless you say CONNECTORS=live, so a dev machine cannot message real people by accident.
 if (!process.env.ENCRYPTION_KEY) throw new Error("ENCRYPTION_KEY is not set. Generate one with: openssl rand -base64 32");
 const live = process.env.CONNECTORS === "live";
@@ -24,6 +25,8 @@ const connectors = live ? liveConnectors({
   ...(process.env.META_APP_ID && process.env.META_APP_SECRET ? { meta: { appId: process.env.META_APP_ID, appSecret: process.env.META_APP_SECRET } } : {}),
   ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? { google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET } } : {}),
 }) : fakeConnectors();
+// Live: report emails and WhatsApp go out through the organisation's own linked accounts. Anything else stays fake.
+const providers = live ? linkedProviders(prisma, connectors, parseKey(process.env.ENCRYPTION_KEY), fake) : fake;
 registerHandlers(prisma, queue, providers, { trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track", encryptionKey: process.env.ENCRYPTION_KEY }, connectors);
 console.log(`worker started: queue=${redis ? "bullmq" : "memory"} providers=fake connectors=${live ? "LIVE" : "fake"}`);
 

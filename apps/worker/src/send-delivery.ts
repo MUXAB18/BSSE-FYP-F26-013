@@ -20,13 +20,13 @@ export async function sendDelivery(prisma: PrismaClient, providers: Providers, c
   if (!d.recipient) { await fail(prisma, cfg, d.id, `No ${NOUN[d.channel]} on file`, d.attempts + 1); return "failed"; }
 
   try {
-    const { id: providerId } = await providers[d.channel].send({ channel: d.channel, to: d.recipient, text: d.text, idempotencyKey: d.id });
+    const { id: providerId } = await providers[d.channel].send({ channel: d.channel, to: d.recipient, text: d.text, idempotencyKey: d.id, orgId: d.orgId });
     const r = await prisma.reportDelivery.updateMany({ where: { id, status: "queued" }, data: { status: "sent", attempts: { increment: 1 }, providerMessageId: providerId, sentAt: new Date(), error: null } });
     return r.count ? "sent" : "skipped";
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e);
     await prisma.reportDelivery.update({ where: { id }, data: { attempts: { increment: 1 }, error: message } });
-    if (job.attempt < job.maxAttempts) throw e;
+    if (job.attempt < job.maxAttempts && !(e as { permanent?: boolean }).permanent) throw e;   // a permanent failure (no account connected) is not retried
     await fail(prisma, cfg, id, message, undefined);
     return "failed";
   }

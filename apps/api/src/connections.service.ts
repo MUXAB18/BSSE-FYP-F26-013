@@ -22,7 +22,9 @@ const SOCIAL_SCOPES: Partial<Record<Provider, string>> = {
   facebook_page: "pages_show_list,pages_manage_posts,pages_messaging,pages_read_engagement",
   instagram: "instagram_basic,instagram_content_publish,instagram_manage_messages,pages_show_list",
   google_sheets: "https://www.googleapis.com/auth/spreadsheets",
+  gmail: "https://www.googleapis.com/auth/gmail.send,openid,email",
 };
+const isGoogle = (p: Provider) => p === "google_sheets" || p === "gmail";
 
 @Injectable()
 export class ConnectionsService {
@@ -38,7 +40,7 @@ export class ConnectionsService {
   /** Which sign-in providers this server is set up for. The screen uses it to say "needs setup" instead of failing later. */
   oauthReady(): Record<string, boolean> {
     const o = this.config.oauth;
-    return { facebook_page: !!(o?.fake || o?.meta), instagram: !!(o?.fake || o?.meta), google_sheets: !!(o?.fake || o?.google) };
+    return { facebook_page: !!(o?.fake || o?.meta), instagram: !!(o?.fake || o?.meta), google_sheets: !!(o?.fake || o?.google), gmail: !!(o?.fake || o?.google) };
   }
 
   /** Pasted credentials. Checked here, encrypted, and verified later by the worker (no outside call inside a request). */
@@ -93,11 +95,11 @@ export class ConnectionsService {
     if (info.auth !== "oauth") throw new BadRequestException("This one uses pasted credentials");
     const state = await signState(this.config.jwtSecret, { orgId: a.orgId, userId: a.userId, provider });
     if (o?.fake) return { authorizeUrl: `${o.redirectUri}?code=fake-code-${randomUUID().slice(0, 8)}&state=${encodeURIComponent(state)}`, fake: true };
-    const family = provider === "google_sheets" ? o?.google : o?.meta;
-    if (!o || !family) throw new ConflictException(`Not set up on this server yet: ${provider === "google_sheets" ? "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET" : "META_APP_ID and META_APP_SECRET"} are missing. See docs/INTEGRATIONS.md.`);
-    const q = new URLSearchParams({ client_id: "appId" in family ? family.appId : family.clientId, redirect_uri: o.redirectUri, response_type: "code", state, scope: SOCIAL_SCOPES[provider]!.split(",").join(provider === "google_sheets" ? " " : ",") });
-    if (provider === "google_sheets") { q.set("access_type", "offline"); q.set("prompt", "consent"); }
-    return { authorizeUrl: `${provider === "google_sheets" ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://www.facebook.com/v21.0/dialog/oauth"}?${q}`, fake: false };
+    const family = isGoogle(provider) ? o?.google : o?.meta;
+    if (!o || !family) throw new ConflictException(`Not set up on this server yet: ${isGoogle(provider) ? "GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET" : "META_APP_ID and META_APP_SECRET"} are missing. See docs/INTEGRATIONS.md.`);
+    const q = new URLSearchParams({ client_id: "appId" in family ? family.appId : family.clientId, redirect_uri: o.redirectUri, response_type: "code", state, scope: SOCIAL_SCOPES[provider]!.split(",").join(isGoogle(provider) ? " " : ",") });
+    if (isGoogle(provider)) { q.set("access_type", "offline"); q.set("prompt", "consent"); }
+    return { authorizeUrl: `${isGoogle(provider) ? "https://accounts.google.com/o/oauth2/v2/auth" : "https://www.facebook.com/v21.0/dialog/oauth"}?${q}`, fake: false };
   }
 
   /** The browser comes back here. We keep only the one-time code, encrypted, and the worker swaps it for tokens. */

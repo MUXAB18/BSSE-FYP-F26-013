@@ -19,6 +19,7 @@ How Musab Industries links its own accounts (WhatsApp, Facebook, Instagram, Tele
   - The same event cannot run a rule twice; an interrupted run resumes after its last finished step; each step carries a key a provider can use to avoid acting twice.
   - Webhook targets must be public HTTPS. Local and private addresses, and names that resolve to them, are refused (SSRF).
   - Calls go out only from the worker, never inside an HTTP request. Nothing is live unless `CONNECTORS=live`.
+- **Email to clients:** with `CONNECTORS=live`, approved-report emails and WhatsApp messages leave through the organisation's own linked account (Gmail first, then SMTP; WhatsApp Cloud). With none linked the message fails at once with "Connect Gmail on the Connections page", it is not retried, and a failed WhatsApp still falls back to email. Gmail gives no delivery receipt, so these emails stay at *sent*.
 - **n8n, Zapier, Make** (free route to "anything else"): *Out*: a `webhook` connection plus a "call webhook" step posts signed JSON (header `x-exora-signature: sha256=<HMAC>`). *In*: an automation triggered by "something called your hook URL" gets a private URL; POST JSON to it and the rule runs. Self-hosting n8n community edition costs nothing.
 
 ## 2. What is built and how far it is proven
@@ -28,7 +29,7 @@ How Musab Industries links its own accounts (WhatsApp, Facebook, Instagram, Tele
 | Encrypted connections, catalog, sign-in (OAuth) state handling, health checks | built | API and worker tests against a real Postgres |
 | Automation engine (conditions, templates, idempotency, retry, resume, tenant isolation) | built | worker tests, real Postgres, fake connectors |
 | Inbound hook URL, rate limited | built | API tests |
-| Telegram, WhatsApp Cloud, Facebook Page post, Instagram post, Google Sheets append, SMTP, outbound webhook | **written to each provider's documented API** | **only against local stand-in servers** (`apps/worker/test/live.test.ts`). Never run against the real services. Expect small fixes on first contact. |
+| Telegram, WhatsApp Cloud, Facebook Page post, Instagram post, Google Sheets append, **Gmail send**, SMTP, outbound webhook | **written to each provider's documented API** | **only against local stand-in servers** (`apps/worker/test/live.test.ts`). Never run against the real services. Expect small fixes on first contact. |
 | Facebook, Instagram, Google sign-in | built up to the provider hop | the real authorize URLs are built and checked, the token exchange is tested against a stand-in |
 | Web screens (Connections, Automations, Sheets) | built on the **demo store** | browser-checked; they are not wired to the API yet |
 | Receiving messages (WhatsApp, Messenger, Instagram DMs), delivery receipts from WhatsApp | **not built** | needs your public HTTPS webhook URL registered with Meta |
@@ -48,7 +49,7 @@ None of this blocks the code; each item unlocks one real connection. In order of
    - a **privacy policy URL** and **data deletion URL** (required for app review)
    - **App review** for `pages_manage_posts`, `pages_messaging`, `instagram_content_publish`, `instagram_manage_messages` (days to weeks). Until approved, only people with a role on your Meta app can connect: you and your team can still use it.
    - WhatsApp rule you cannot code around: a message to a customer who has not written in the last 24 hours must be an **approved template**. Free-text sends will be refused by Meta outside that window.
-5. **Google (Sheets).** A Google Cloud project, the Sheets API on, an OAuth consent screen, and an OAuth client (id and secret). Unverified apps are limited to 100 listed test users, enough for your own team.
+5. **Google (Sheets and Gmail).** A Google Cloud project, the Sheets API and Gmail API on, an OAuth consent screen (the `gmail.send` scope is "sensitive": until Google verifies the app only listed test users can connect, enough for your team; Gmail allows about 500 emails a day on a personal account), and an OAuth client (id and secret). Unverified apps are limited to 100 listed test users, enough for your own team.
 6. **Redis** (installing on your Mac; hosted Redis for production) and Postgres hosting.
 
 Then send me the **names of the settings you filled in, never the values**: the keys go in `.env` (see `.env.example`), not in chat or git.

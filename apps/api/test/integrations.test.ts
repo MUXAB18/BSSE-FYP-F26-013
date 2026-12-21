@@ -130,6 +130,9 @@ describe("sign-in providers (OAuth)", () => {
     expect(fb.host).toBe("www.facebook.com"); expect(fb.searchParams.get("client_id")).toBe("999"); expect(fb.searchParams.get("scope")).toContain("pages_manage_posts");
     const g = new URL((await real.inject({ method: "POST", url: "/v1/connections/oauth/google_sheets/start", headers: h })).json().authorizeUrl);
     expect(g.host).toBe("accounts.google.com"); expect(g.searchParams.get("access_type")).toBe("offline");
+    const gm = new URL((await real.inject({ method: "POST", url: "/v1/connections/oauth/gmail/start", headers: h })).json().authorizeUrl);
+    expect(gm.searchParams.get("scope")).toBe("https://www.googleapis.com/auth/gmail.send openid email");
+    expect(gm.searchParams.get("client_id")).toBe("gid");
     await real.close();
   });
 });

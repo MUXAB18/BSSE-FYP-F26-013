@@ -260,7 +260,7 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 
 | ID | Feature | Pri | Status | Acceptance criteria |
 |---|---|---|---|---|
-| F-INT-01 | Link accounts: WhatsApp Cloud, Facebook Page, Instagram, Telegram, email (SMTP), Google Sheets, webhook | M | doing | Credentials are encrypted and never shown again. A background job verifies them. Disconnecting forgets the secret at once. Real providers verified only against stand-ins. |
+| F-INT-01 | Link accounts: WhatsApp Cloud, Facebook Page, Instagram, Telegram, Gmail, email (SMTP), Google Sheets, webhook | M | doing | Credentials are encrypted and never shown again. A background job verifies them. Disconnecting forgets the secret at once. Real providers verified only against stand-ins. |
 | F-INT-02 | Automation rules: event, conditions, ordered steps (send, post, add row, call webhook) | M | doing | A rule with a made-up field, a step the account cannot do, or another organisation's account is refused. A missing value stops the step. The same event never runs a rule twice. |
 | F-INT-03 | Inbound hook URL so n8n, Zapier, Make or a form can start a rule | S | doing | Token shown once, only its hash stored, rotatable, rate limited. |
 | F-INT-04 | Sheets: rows added by rules (in-app sheet with CSV, Google Sheets when connected) | S | doing | A row is added once per event. |

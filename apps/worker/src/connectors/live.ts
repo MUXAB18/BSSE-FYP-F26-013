@@ -10,7 +10,7 @@ import { PermanentError, type Connectors, type ConnectionCtx, type Exchanged, ty
  * Base URLs are settings so the tests can point them at a stand-in. Nothing here runs unless CONNECTORS=live.
  */
 export interface LiveOptions {
-  telegramBase?: string; graphBase?: string; sheetsBase?: string; googleTokenBase?: string;
+  telegramBase?: string; graphBase?: string; sheetsBase?: string; googleTokenBase?: string; gmailBase?: string; userinfoUrl?: string;
   meta?: { appId: string; appSecret: string }; google?: { clientId: string; clientSecret: string }; redirectUri?: string;
   /** Tests only: allow the webhook adapter to reach 127.0.0.1. Never set this in production. */
   allowPrivateWebhooks?: boolean;
@@ -34,7 +34,7 @@ async function call(f: typeof fetch, url: string, init: RequestInit & { json?: u
 export function liveConnectors(o: LiveOptions = {}): Connectors {
   const f = o.fetch ?? fetch;
   const tg = o.telegramBase ?? "https://api.telegram.org", graph = o.graphBase ?? "https://graph.facebook.com/v21.0";
-  const sheets = o.sheetsBase ?? "https://sheets.googleapis.com/v4", gtoken = o.googleTokenBase ?? "https://oauth2.googleapis.com";
+  const sheets = o.sheetsBase ?? "https://sheets.googleapis.com/v4", gmail = o.gmailBase ?? "https://gmail.googleapis.com/gmail/v1", userinfo = o.userinfoUrl ?? "https://openidconnect.googleapis.com/v1/userinfo", gtoken = o.googleTokenBase ?? "https://oauth2.googleapis.com";
   const mailer = (s: Secret) => o.smtp?.(s) ?? nodemailer.createTransport({ host: s.host, port: Number(s.port), secure: Number(s.port) === 465, auth: { user: s.user, pass: s.pass }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
   const need = (s: Secret, k: string) => { const v = s[k]; if (!v) throw new PermanentError(`This connection has no ${k}. Reconnect it.`); return v; };
 
@@ -68,18 +68,26 @@ export function liveConnectors(o: LiveOptions = {}): Connectors {
         case "facebook_page": { const r = await gget(need(c.secret, "pageId"), need(c.secret, "pageToken"), { fields: "name" }); return { meta: { pageName: r.name } }; }
         case "instagram": { const r = await gget(need(c.secret, "igId"), need(c.secret, "pageToken"), { fields: "username" }); return { meta: { username: r.username } }; }
         case "google_sheets": { await googleToken(c); return {}; }
+        case "gmail": { await googleToken(c); return { meta: { email: c.secret.email } }; }
         case "webhook": { await safeWebhook(need(c.secret, "url")); return {}; }
         case "email_smtp": try { await mailer(c.secret).verify(); return {}; } catch (e) { throw new PermanentError(`The mail server refused the sign-in: ${(e as Error).message}`.slice(0, 300)); }
       }
     },
 
     async exchange(provider, code): Promise<Exchanged> {
-      if (provider === "google_sheets") {
+      if (provider === "google_sheets" || provider === "gmail") {
         if (!o.google || !o.redirectUri) throw new PermanentError("Google sign-in is not set up on this server");
         const r = await call(f, `${gtoken}/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ code, client_id: o.google.clientId, client_secret: o.google.clientSecret, redirect_uri: o.redirectUri, grant_type: "authorization_code" }) });
         if (!r.refresh_token) throw new PermanentError("Google did not return a refresh token. Remove the app from your Google account permissions and connect again.");
         const expiresAt = new Date(Date.now() + Number(r.expires_in ?? 3600) * 1000);
-        return { secret: { accessToken: String(r.access_token), refreshToken: String(r.refresh_token), expiresAt: String(expiresAt.getTime()) }, meta: {}, externalId: `google-${String(r.refresh_token).slice(0, 8)}`, label: "Google Sheets", expiresAt };
+        const base = { accessToken: String(r.access_token), refreshToken: String(r.refresh_token), expiresAt: String(expiresAt.getTime()) };
+        if (provider === "gmail") {
+          // Whose mailbox is this? Messages go out from that address, and it is what the owner recognises.
+          const me = await call(f, userinfo, { headers: { authorization: `Bearer ${base.accessToken}` } });
+          if (!me.email) throw new PermanentError("Google did not tell us the email address. Allow the email permission and try again.");
+          return { secret: { ...base, email: String(me.email) }, meta: { email: String(me.email) }, externalId: String(me.email), label: `Gmail: ${me.email}`, expiresAt };
+        }
+        return { secret: base, meta: {}, externalId: `google-${String(r.refresh_token).slice(0, 8)}`, label: "Google Sheets", expiresAt };
       }
       if (!o.meta || !o.redirectUri) throw new PermanentError("Meta sign-in is not set up on this server");
       const short = await call(f, `${graph}/oauth/access_token?${new URLSearchParams({ client_id: o.meta.appId, client_secret: o.meta.appSecret, redirect_uri: o.redirectUri, code })}`);
@@ -103,6 +111,14 @@ export function liveConnectors(o: LiveOptions = {}): Connectors {
         const to = m.to.replace(/[^\d]/g, ""); if (to.length < 8) throw new PermanentError("Not a valid phone number");
         const r = await call(f, `${graph}/${need(c.secret, "phoneNumberId")}/messages`, { method: "POST", headers: { authorization: `Bearer ${need(c.secret, "accessToken")}` }, json: { messaging_product: "whatsapp", to, type: "text", text: { body: m.text, preview_url: true } } });
         return { id: String(r.messages?.[0]?.id) };
+      }
+      if (c.provider === "gmail") {
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to)) throw new PermanentError("Not a valid email address");
+        const token = await googleToken(c), subject = m.text.split("\n")[0]!.slice(0, 90);
+        // Plain text, UTF-8, with the subject encoded so Urdu or accented names survive.
+        const mime = [`To: ${m.to}`, `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", `X-Exora-Key: ${m.key}`, "", Buffer.from(m.text).toString("base64")].join("\r\n");
+        const r = await call(f, `${gmail}/users/me/messages/send`, { method: "POST", headers: { authorization: `Bearer ${token}` }, json: { raw: Buffer.from(mime).toString("base64url") } });
+        return { id: String(r.id) };
       }
       if (c.provider === "email_smtp") {
         if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to)) throw new PermanentError("Not a valid email address");

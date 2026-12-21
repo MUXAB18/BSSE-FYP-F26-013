@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, Link2, Link2Off, Send, ShieldCheck, TriangleAlert } from "lucide-react";
+import { Check, Link2, Link2Off, Mail, Send, ShieldCheck, Table2, TriangleAlert } from "lucide-react";
 import { useState } from "react";
 import { Button, Field, Modal, PageHeader, Panel, Pill } from "@/components/ui";
 import { credentialProblems, PROVIDERS, provider, type ProviderInfo } from "@/lib/domain/flows";
@@ -11,7 +11,7 @@ const DETAIL: Record<string, string> = { facebook_page: "Musab Industries Page",
 
 export function Connections() {
   const { links, dispatch } = useApp();
-  const [flow, setFlow] = useState<"facebook" | "google" | "telegram" | null>(null);
+  const [flow, setFlow] = useState<"facebook" | "gmail" | "sheets" | "telegram" | null>(null);
   const [adding, setAdding] = useState<ProviderInfo | null>(null);
   const has = (id: string) => links.accounts.some((a) => a.provider === id);
   const big = "flex w-full items-center gap-4 rounded-card bg-surface p-5 text-left shadow-sm transition hover:shadow-float focus-visible:outline-2";
@@ -32,9 +32,13 @@ export function Connections() {
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#1877F2] text-xl font-bold text-white" aria-hidden>f</span>
           <span><span className="block text-[17px] font-semibold">Continue with Facebook</span><span className="block text-[14px] text-muted">Facebook Page, Instagram and WhatsApp, all in one login</span></span>
         </button>
-        <button type="button" className={big} onClick={() => setFlow("google")}>
-          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-sunken text-xl font-bold" aria-hidden>G</span>
-          <span><span className="block text-[17px] font-semibold">Continue with Google</span><span className="block text-[14px] text-muted">Send updates into your Google Sheets</span></span>
+        <button type="button" className={big} onClick={() => setFlow("gmail")}>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#EA4335] text-white" aria-hidden><Mail size={22} /></span>
+          <span><span className="block text-[17px] font-semibold">Continue with Gmail</span><span className="block text-[14px] text-muted">Send reports and emails to your clients from your own address</span></span>
+        </button>
+        <button type="button" className={big} onClick={() => setFlow("sheets")}>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#0F9D58] text-white" aria-hidden><Table2 size={22} /></span>
+          <span><span className="block text-[17px] font-semibold">Continue with Google Sheets</span><span className="block text-[14px] text-muted">Add a row to your sheet for every update</span></span>
         </button>
         <button type="button" className={big} onClick={() => setFlow("telegram")}>
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#27A7E7] text-white" aria-hidden><Send size={22} /></span>
@@ -42,15 +46,15 @@ export function Connections() {
         </button>
       </div>
       <details className="mt-6 rounded-card bg-surface p-5">
-        <summary className="cursor-pointer text-[15px] font-semibold">More options (email, n8n, Zapier)</summary>
+        <summary className="cursor-pointer text-[15px] font-semibold">More options (Outlook or company email, n8n, Zapier)</summary>
         <p className="mt-2 text-[14px] text-muted">For people who already use these tools.</p>
         <div className="mt-3 flex flex-wrap gap-2">
-          {PROVIDERS.filter((p) => p.id === "email_smtp" || p.id === "webhook").map((p) => <Button key={p.id} onClick={() => setAdding(p)}><Link2 size={15} aria-hidden />{p.id === "webhook" ? "n8n, Zapier or Make" : "Email"}{has(p.id) ? " (add another)" : ""}</Button>)}
+          {PROVIDERS.filter((p) => p.id === "email_smtp" || p.id === "webhook").map((p) => <Button key={p.id} onClick={() => setAdding(p)}><Link2 size={15} aria-hidden />{p.id === "webhook" ? "n8n, Zapier or Make" : "Other email (Outlook, company mail)"}{has(p.id) ? " (add another)" : ""}</Button>)}
         </div>
       </details>
       <p className="mt-5 flex gap-2 text-[13px] text-muted"><ShieldCheck size={16} className="shrink-0" aria-hidden />You never copy keys or codes. Logins are stored encrypted, and you can disconnect any time. Customer names show in messages only where you put them; suppliers, workers and prices never do. This demo links nothing for real.</p>
       {flow === "facebook" && <FacebookFlow onClose={() => setFlow(null)} />}
-      {flow === "google" && <GoogleFlow onClose={() => setFlow(null)} />}
+      {(flow === "gmail" || flow === "sheets") && <GoogleFlow kind={flow} onClose={() => setFlow(null)} />}
       {flow === "telegram" && <TelegramFlow onClose={() => setFlow(null)} />}
       {adding && <Connect info={adding} onClose={() => setAdding(null)} />}
     </>
@@ -75,12 +79,14 @@ function FacebookFlow({ onClose }: { onClose: () => void }) {
   );
 }
 
-function GoogleFlow({ onClose }: { onClose: () => void }) {
+function GoogleFlow({ kind, onClose }: { kind: "gmail" | "sheets"; onClose: () => void }) {
   const { dispatch } = useApp();
+  const mail = kind === "gmail";
   return (
-    <Modal title="Continue with Google" onClose={onClose}>
-      <p className="mb-4 text-[14px] text-muted">A Google window opens. Log in and allow Exora to add rows to your Sheets. Exora cannot read your other files.</p>
-      <div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { dispatch({ type: "linkAccount", provider: "google_sheets", label: "", detail: "musab@gmail.com" }); onClose(); }}>Pretend to log in with Google</Button></div>
+    <Modal title={mail ? "Continue with Gmail" : "Continue with Google Sheets"} onClose={onClose}>
+      <p className="mb-2 text-[14px] text-muted">A Google window opens. Log in and press Allow.</p>
+      <p className="mb-4 text-[14px] text-muted">{mail ? "Exora can then send emails from your address, such as your report emails to clients. It cannot read your inbox." : "Exora can then add rows to your Sheets. It cannot read your other files."}</p>
+      <div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { dispatch({ type: "linkAccount", provider: mail ? "gmail" : "google_sheets", label: "", detail: mail ? "musab@gmail.com" : "Musab Industries sheets" }); onClose(); }}>Pretend to log in with Google</Button></div>
     </Modal>
   );
 }

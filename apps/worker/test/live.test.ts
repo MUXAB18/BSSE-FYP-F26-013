@@ -26,7 +26,7 @@ const ctx = (provider: ConnectionCtx["provider"], secret: Record<string, string>
   const saved: unknown[] = [];
   return { id: "c1", orgId: "o1", provider, externalId: "x", meta: {}, secret, persist: async (s) => { saved.push(s); }, saved };
 };
-const live = (extra = {}) => liveConnectors({ telegramBase: base, graphBase: `${base}/graph`, sheetsBase: `${base}/sheets`, googleTokenBase: base, allowPrivateWebhooks: true, redirectUri: "https://api.test/cb", meta: { appId: "A", appSecret: "S" }, google: { clientId: "G", clientSecret: "GS" }, ...extra });
+const live = (extra = {}) => liveConnectors({ gmailBase: `${base}/gmail`, userinfoUrl: `${base}/userinfo`, telegramBase: base, graphBase: `${base}/graph`, sheetsBase: `${base}/sheets`, googleTokenBase: base, allowPrivateWebhooks: true, redirectUri: "https://api.test/cb", meta: { appId: "A", appSecret: "S" }, google: { clientId: "G", clientSecret: "GS" }, ...extra });
 
 describe("Telegram", () => {
   it("checks with getMe and sends with sendMessage", async () => {
@@ -138,6 +138,28 @@ describe("outbound webhook (n8n, Zapier, Make)", () => {
     for (const url of ["https://127.0.0.1/x", "https://localhost/x", "http://example.com/x", "https://10.0.0.8/x", "https://169.254.169.254/latest/meta-data"])
       await expect(strict.callWebhook(ctx("webhook", { url }), { topic: "t", payload: {}, key: "k" }), url).rejects.toBeInstanceOf(PermanentError);
     expect(seen).toHaveLength(0);
+  });
+});
+
+describe("Gmail", () => {
+  it("signs in, learns the mailbox address, and sends a MIME message from that account", async () => {
+    respond = (s) => s.path === "/token" ? [200, { access_token: "ACC", refresh_token: "REF", expires_in: 3600 }] : s.path === "/userinfo" ? [200, { email: "musab@gmail.com" }] : [200, { id: "gm-1" }];
+    const x = await live().exchange("gmail", "gcode");
+    expect(x).toMatchObject({ externalId: "musab@gmail.com", label: "Gmail: musab@gmail.com", secret: { email: "musab@gmail.com", refreshToken: "REF" } });
+    seen = [];
+    const r = await live().send(ctx("gmail", x.secret), { to: "buyer@nordball.example", text: "Lot 3 is packed ✓\n\nTrack it here.", key: "k" });
+    expect(r.id).toBe("gm-1");
+    expect(seen[0]).toMatchObject({ method: "POST", path: "/gmail/users/me/messages/send" });
+    expect(seen[0]!.headers.authorization).toBe("Bearer ACC");
+    const mime = Buffer.from(JSON.parse(seen[0]!.body).raw, "base64url").toString();
+    expect(mime).toContain("To: buyer@nordball.example");
+    expect(mime).toContain(`Subject: =?UTF-8?B?${Buffer.from("Lot 3 is packed ✓").toString("base64")}?=`);
+    expect(Buffer.from(mime.split("\r\n\r\n")[1]!, "base64").toString()).toContain("Track it here.");
+  });
+  it("refuses a bad address and a sign-in with no email", async () => {
+    await expect(live().send(ctx("gmail", { accessToken: "A", expiresAt: String(Date.now() + 3600_000) }), { to: "nope", text: "x", key: "k" })).rejects.toBeInstanceOf(PermanentError);
+    respond = (s) => s.path === "/token" ? [200, { access_token: "A", refresh_token: "R" }] : [200, {}];
+    await expect(live().exchange("gmail", "c")).rejects.toThrow(/email address/);
   });
 });
 
