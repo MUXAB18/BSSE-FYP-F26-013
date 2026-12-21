@@ -139,6 +139,7 @@ export class WorkerRuntime {
     const timedOut = await Promise.race([Promise.allSettled([...this.inflight]).then(() => false), new Promise<boolean>((r) => { timer = setTimeout(() => r(true), o.timeoutMs ?? 30_000); })]);
     clearTimeout(timer);
     const abandoned = this.inflight.size;
+    await this.beat();                                                         // final counters, while the row still says DRAINING
     this.state = "stopped";
     await stopWorker(this.prisma, this.workerId, abandoned ? `stopped with ${abandoned} job(s) still running; their leases will expire` : undefined).catch((e) => this.bad("stop", e));
     this.log("info", "worker stopped", { drained: !timedOut, abandoned });

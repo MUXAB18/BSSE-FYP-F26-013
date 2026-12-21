@@ -84,3 +84,15 @@ Everything Exora automates can run at zero cost. Each provider in the catalog ca
 - **`FREE_ONLY`** (default on): the API refuses to connect a `may-cost` provider (today only WhatsApp Cloud) and says why in plain words. Set `FREE_ONLY=false` to allow it once you have checked Meta's current price list. The catalog lists the blocked ones in `blocked`.
 - **Daily cap**: the worker takes a place in a per-account daily count (`connection_usage`) before every send or post. The same step key counts once, so a retry never uses a second place. A Postgres advisory lock per account stops two workers both taking the last place. Past the cap the step fails at once with "Daily limit reached for this account", it is not retried, and the count restarts the next UTC day.
 - **Free hosting for the rest of the stack** (not enforced by code): Postgres and Redis on a free tier, n8n self-hosted, Gmail and Google Sheets on a personal Google account. Free tiers sleep or have row limits, so check each before relying on them.
+
+## Activepieces (report flows)
+
+Activepieces needs no new code in this repo for the first report flows: it is a webhook target, like n8n above.
+
+1. In Activepieces create a flow with the **Catch Webhook** trigger and copy its URL.
+2. In Connections add a **webhook** connection with that URL and a signing secret.
+3. In Automations add `when a report was approved → call webhook` (and `delivery failed` for the alert flow).
+4. The flow receives JSON with only the fields in the event's allow-list (`report.id`, `report.kind`, `customer.name`, `trackingUrl`, … see `packages/shared/src/automation.ts`). Verify `x-exora-signature` in a first Code step: HMAC-SHA256 of the raw body with the signing secret, hex, compared in constant time. Reject the run if it does not match.
+5. Then add the steps you want (Telegram, Gmail, Sheets, …). Do not paste secrets into flow text; use Activepieces connections.
+
+Status: the sending side is proven against a local stand-in server (`apps/worker/test/live.test.ts`). **No real Activepieces flow has been run yet**: this session had no Activepieces tools.

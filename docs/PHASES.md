@@ -73,6 +73,7 @@ gantt
 > Automation engine, step 2 (December 2026): database foundation migrated (19 tables, RLS, state-machine triggers, job claiming in `packages/db/src/jobs.ts`; ADR-023). The engine loop, API and worker roles are not built yet.
 > Automation engine, step 3 (December 2026): typed node registry, graph validation, planner, versioning with a Postgres store and tenant-isolation tests (`docs/WORKFLOW_ENGINE.md`, ADR-024). Still no job runtime and no visual editor.
 > Automation engine, step 4 (December 2026): execution engine and worker loop on Postgres (`docs/WORKFLOW_ENGINE.md` → Execution engine, ADR-025). Retries, timeouts, cancellation, approvals, crash recovery and dead letters tested end to end. Not yet: loops, triggers/scheduler, API endpoints, wiring into `apps/worker`.
+> Automation engine, step 5 (December 2026): durable job queue, worker registry and the runnable `flow` worker process; kill -9 recovery and restart persistence proven with real processes (`docs/WORKERS.md`, ADR-027). Parked for now: ADR-026 puts Activepieces on the live report automations.
 
 **Goal:** A "walking skeleton": every app, the database, the queue and CI/CD running end to end in the cloud, with auth and tenancy in place.
 

@@ -148,3 +148,7 @@ The interpreter's states map onto the existing database statuses (and the transi
 * **Wait nodes are job timers**, accurate to the worker's polling interval, not to the millisecond.
 * **Dead letters can be inspected and marked resolved, not re-run.** Re-running means starting a new execution.
 * **Execution rows are kept 90 days** (`expires_at`); no retention job exists yet.
+
+## Queue and workers (Chunk 05)
+
+The engine's steps now run on a durable queue with a registered, health-checked worker process. Guarantees, failure table, macOS start/stop commands and settings are in [WORKERS.md](WORKERS.md); the decision is ADR-027. The worker loop `WorkflowWorker` from Chunk 04 is kept for tests; the program uses `WorkerRuntime`.
