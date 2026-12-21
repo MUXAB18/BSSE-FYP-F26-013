@@ -10,6 +10,7 @@ const app = await createApp(prisma, {
   jwtSecret,
   trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track",
   webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3001",
+  freeOnly: process.env.FREE_ONLY !== "false",
   apiBaseUrl: process.env.API_BASE_URL ?? "http://localhost:4000",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
   oauth: {

@@ -64,3 +64,23 @@ Then send me the **names of the settings you filled in, never the values**: the 
 | `OAUTH_REDIRECT_URI`, `API_BASE_URL` | api, worker | public addresses, must match what you register with Meta and Google |
 | `META_APP_ID`, `META_APP_SECRET` | api (id), worker (both) | Facebook and Instagram sign-in |
 | `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api (id), worker (both) | Google Sheets sign-in |
+
+
+## Free to run (free-only mode)
+
+Everything Exora automates can run at zero cost. Each provider in the catalog carries `cost` (`free`, `limits`, or `may-cost`), a plain `costNote`, and where the provider caps sending, a `dailyLimit` that Exora keeps **below** the provider's own cap so the account is never blocked.
+
+| Provider | Cost | Exora stops at |
+|---|---|---|
+| Telegram bot | Free | no cap needed |
+| Gmail | Free, about 500 a day on a personal account | 400 a day |
+| Email (SMTP) | Free with your own mailbox, caps vary | 200 a day |
+| Facebook Page | Free | none |
+| Instagram | Free, about 100 API posts a day | 50 a day |
+| Google Sheets | Free | none |
+| Webhook (n8n self-hosted, Zapier or Make free plans) | Free | none |
+| WhatsApp Cloud | **May cost**: Meta can charge per conversation | switched off |
+
+- **`FREE_ONLY`** (default on): the API refuses to connect a `may-cost` provider (today only WhatsApp Cloud) and says why in plain words. Set `FREE_ONLY=false` to allow it once you have checked Meta's current price list. The catalog lists the blocked ones in `blocked`.
+- **Daily cap**: the worker takes a place in a per-account daily count (`connection_usage`) before every send or post. The same step key counts once, so a retry never uses a second place. A Postgres advisory lock per account stops two workers both taking the last place. Past the cap the step fails at once with "Daily limit reached for this account", it is not retried, and the count restarts the next UTC day.
+- **Free hosting for the rest of the stack** (not enforced by code): Postgres and Redis on a free tier, n8n self-hosted, Gmail and Google Sheets on a personal Google account. Free tiers sleep or have row limits, so check each before relying on them.

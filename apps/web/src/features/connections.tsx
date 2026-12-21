@@ -13,11 +13,13 @@ export function Connections() {
   const { links, dispatch } = useApp();
   const [flow, setFlow] = useState<"facebook" | "gmail" | "sheets" | "telegram" | null>(null);
   const [adding, setAdding] = useState<ProviderInfo | null>(null);
+  const limitLine = PROVIDERS.filter((p) => p.dailyLimit).map((p) => `${p.name.split(" ")[0]} ${p.dailyLimit} a day`).join(", ");
   const has = (id: string) => links.accounts.some((a) => a.provider === id);
   const big = "flex w-full items-center gap-4 rounded-card bg-surface p-5 text-left shadow-sm transition hover:shadow-float focus-visible:outline-2";
   return (
     <>
       <PageHeader title="Connect your accounts" sub="Log in once. After that your reports, alerts and posts go out by themselves." />
+      <p className="mb-5 flex items-start gap-2 rounded-card bg-ok-soft px-4 py-3 text-[14px] text-ok-ink"><Check size={16} className="mt-0.5 shrink-0" aria-hidden /><span><b>Everything here is free to use.</b> Exora keeps daily sending under each service&apos;s free limit ({limitLine}) so your accounts never get blocked.</span></p>
       {links.accounts.length > 0 && (
         <Panel title="Connected" className="mb-5">
           <ul className="divide-y divide-line">{links.accounts.map((a) => (
@@ -30,7 +32,7 @@ export function Connections() {
       <div className="grid gap-4 md:grid-cols-2">
         <button type="button" className={big} onClick={() => setFlow("facebook")}>
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#1877F2] text-xl font-bold text-white" aria-hidden>f</span>
-          <span><span className="block text-[17px] font-semibold">Continue with Facebook</span><span className="block text-[14px] text-muted">Facebook Page, Instagram and WhatsApp, all in one login</span></span>
+          <span><span className="block text-[17px] font-semibold">Continue with Facebook</span><span className="block text-[14px] text-muted">Facebook Page and Instagram in one login (WhatsApp is optional)</span></span>
         </button>
         <button type="button" className={big} onClick={() => setFlow("gmail")}>
           <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#EA4335] text-white" aria-hidden><Mail size={22} /></span>
@@ -63,8 +65,8 @@ export function Connections() {
 
 function FacebookFlow({ onClose }: { onClose: () => void }) {
   const { links, dispatch } = useApp();
-  const options = [["facebook_page", "Facebook Page", "Post updates on your Page"], ["instagram", "Instagram", "Post on your business Instagram"], ["whatsapp_cloud", "WhatsApp", "Message your customers"]] as const;
-  const [pick, setPick] = useState<string[]>(options.map((o) => o[0]).filter((id) => !links.accounts.some((a) => a.provider === id)));
+  const options = [["facebook_page", "Facebook Page", "Post updates on your Page"], ["instagram", "Instagram", "Post on your business Instagram"], ["whatsapp_cloud", "WhatsApp (optional, Meta may charge)", "Message your customers. Meta can charge for some messages, so it is off unless you tick it"]] as const;
+  const [pick, setPick] = useState<string[]>(options.map((o) => o[0]).filter((id) => id !== "whatsapp_cloud" && !links.accounts.some((a) => a.provider === id)));
   return (
     <Modal title="Continue with Facebook" onClose={onClose}>
       <p className="mb-3 text-[14px] text-muted">A Facebook window opens. Log in, tick the Page you want to use, and press Continue. That is all.</p>

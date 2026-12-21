@@ -266,6 +266,7 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-INT-04 | Sheets: rows added by rules (in-app sheet with CSV, Google Sheets when connected) | S | doing | A row is added once per event. |
 | F-INT-05 | Receive customer messages (WhatsApp, Messenger, Instagram) into the CRM | C | todo | Needs a public webhook registered with Meta. Not started. |
 | F-INT-06 | Connections and Automations screens wired to the API | M | todo | The screens use the demo store today. |
+| F-INT-07 | Free-only mode: cost labels, daily caps kept under each provider's own limit, paid providers (WhatsApp) off by default | M | done | `FREE_ONLY` on by default. A send past the daily cap fails at once, is not retried, and a retried step counts once. |
 
 ### Proposed additions (December 2026)
 

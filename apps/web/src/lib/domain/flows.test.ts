@@ -15,6 +15,7 @@ describe("the demo copy agrees with the backend", () => {
     expect(PROVIDERS.map((p) => p.id).sort()).toEqual(Object.keys(PROVIDER_CATALOG).sort());
     for (const p of PROVIDERS) {
       const b = PROVIDER_CATALOG[p.id];
+      expect([p.cost, p.costNote, p.dailyLimit]).toEqual([b.cost, b.costNote, b.dailyLimit]);
       expect({ can: p.can, auth: p.auth, build: p.build, fields: p.fields, prerequisites: p.prerequisites, name: p.name }).toEqual({ can: b.can, auth: b.auth, build: b.build, fields: b.fields, prerequisites: b.prerequisites, name: b.name });
     }
   });

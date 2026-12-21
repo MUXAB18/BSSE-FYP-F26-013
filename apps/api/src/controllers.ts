@@ -78,7 +78,7 @@ type Reply = { redirect(url: string, code?: number): unknown };
 export class ConnectionsController {
   constructor(@Inject(ConnectionsService) private readonly s: ConnectionsService) {}
   /** What can be linked and what each needs. Static; shown to anyone who builds automations. */
-  @Get("catalog") @Requires("automations.manage") catalog() { return { providers: Object.values(PROVIDER_CATALOG), oauthReady: this.s.oauthReady(), events: EVENT_CATALOG }; }
+  @Get("catalog") @Requires("automations.manage") catalog() { return { providers: Object.values(PROVIDER_CATALOG), oauthReady: this.s.oauthReady(), blocked: this.s.blocked(), events: EVENT_CATALOG }; }
   @Get() @Requires("automations.manage") list(@Auth() a: Org) { return this.s.list(a.orgId); }
   @Post() @Requires("integrations.manage") connect(@Auth() a: Org, @Body() b: unknown) { return this.s.connect(a, connectBody.parse(b)); }
   @Post(":id/check") @Requires("integrations.manage") @HttpCode(202) async check(@Auth() a: Org, @Param("id") id: string) { await this.s.recheck(a, uuid.parse(id)); return { queued: true }; }

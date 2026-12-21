@@ -1,7 +1,7 @@
 import type { PrismaClient } from "./generated/client";
 
 /** Models that carry an org_id column. Every query on them is scoped to one organisation. */
-const TENANT_MODELS = new Set(["Customer", "ChannelPreference", "Report", "ReportDelivery", "Outbox", "Invite", "Membership", "Connection", "Automation", "AutomationRun"]);
+const TENANT_MODELS = new Set(["Customer", "ChannelPreference", "Report", "ReportDelivery", "Outbox", "Invite", "Membership", "Connection", "Automation", "AutomationRun", "ConnectionUsage"]);
 const FILTERED = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy", "update", "updateMany", "updateManyAndReturn", "delete", "deleteMany"]);
 
 /**

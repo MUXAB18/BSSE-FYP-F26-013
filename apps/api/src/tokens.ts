@@ -12,6 +12,8 @@ export interface ApiConfig {
   encryptionKey: string;
   /** Where outside providers send people back after they approve. Absent providers answer "not set up yet". */
   oauth?: OAuthConfig;
+  /** Free-only mode: accounts whose provider can charge money (WhatsApp Cloud) cannot be connected. Set FREE_ONLY=false to allow them. */
+  freeOnly?: boolean;
 }
 export interface OAuthConfig {
   redirectUri: string;

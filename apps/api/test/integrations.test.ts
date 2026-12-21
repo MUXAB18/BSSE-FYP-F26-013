@@ -85,6 +85,28 @@ describe("connecting accounts", () => {
   });
 });
 
+describe("free-only mode", () => {
+  it("switches off providers that can charge money, says why, and lists them in the catalog", async () => {
+    const { createApp } = await import("../src/app");
+    const free = await createApp(prisma, { ...config, freeOnly: true });
+    const o = await A.signup("Musab");
+    const h = { authorization: `Bearer ${o.token}`, "x-org-id": o.orgId };
+    const wa = await free.inject({ method: "POST", url: "/v1/connections", headers: h, payload: { provider: "whatsapp_cloud", label: "WA", credentials: { accessToken: "x".repeat(40), phoneNumberId: "123456789" } } });
+    expect(wa.statusCode).toBe(409);
+    expect(wa.json().title).toMatch(/can cost money.*FREE_ONLY=false/);
+    expect((await free.inject({ method: "POST", url: "/v1/connections", headers: h, payload: { provider: "telegram_bot", label: "T", credentials: { botToken: "123456789:AAH-abcdefghijklmnopqrstuvwxyz012345" } } })).statusCode).toBe(201);
+    expect((await free.inject({ method: "GET", url: "/v1/connections/catalog", headers: h })).json().blocked).toEqual(["whatsapp_cloud"]);
+    await free.close();
+  });
+  it("every provider says what it costs, and capped ones carry a limit below the provider's own", async () => {
+    const { PROVIDER_CATALOG } = await import("@exora/shared");
+    for (const p of Object.values(PROVIDER_CATALOG)) { expect(["free", "limits", "may-cost"]).toContain(p.cost); expect(p.costNote.length).toBeGreaterThan(10); }
+    expect(PROVIDER_CATALOG.gmail.dailyLimit).toBeLessThan(500);
+    expect(PROVIDER_CATALOG.instagram.dailyLimit).toBeLessThan(100);
+    expect(PROVIDER_CATALOG.telegram_bot.dailyLimit).toBeUndefined();
+  });
+});
+
 describe("sign-in providers (OAuth)", () => {
   const callback = (q: Record<string, string>) => rig.app.inject({ method: "GET", url: `/v1/connections/oauth/callback?${new URLSearchParams(q)}` });
   it("runs the round trip: signed state, one-time code kept encrypted, exchange queued", async () => {

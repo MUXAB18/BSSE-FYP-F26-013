@@ -314,6 +314,7 @@ model Connection {
   updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz()
 
   org Organisation @relation(fields: [orgId], references: [id])
+  usage ConnectionUsage[]
 
   @@unique([orgId, provider, externalId])
   @@index([orgId])
@@ -358,4 +359,20 @@ model AutomationRun {
   @@unique([automationId, eventId])
   @@index([orgId, startedAt])
   @@map("automation_runs")
+}
+
+/// One row per send through a linked account, so a daily cap can be enforced and a retry of the same step is counted once.
+model ConnectionUsage {
+  id           BigInt   @id @default(autoincrement())
+  orgId        String   @map("org_id") @db.Uuid
+  connectionId String   @map("connection_id") @db.Uuid
+  key          String
+  day          DateTime @db.Date
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  connection Connection @relation(fields: [connectionId], references: [id], onDelete: Cascade)
+
+  @@unique([connectionId, key])
+  @@index([connectionId, day])
+  @@map("connection_usage")
 }

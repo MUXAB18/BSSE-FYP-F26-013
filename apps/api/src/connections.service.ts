@@ -44,7 +44,16 @@ export class ConnectionsService {
   }
 
   /** Pasted credentials. Checked here, encrypted, and verified later by the worker (no outside call inside a request). */
+  /** In free-only mode a provider that can charge money stays switched off, with the reason. */
+  private assertAllowed(provider: Provider) {
+    const info = PROVIDER_CATALOG[provider];
+    if (this.config.freeOnly && info.cost === "may-cost") throw new ConflictException(`${info.name} can cost money (${info.costNote}) so it is switched off. The owner can allow it with FREE_ONLY=false.`);
+  }
+  /** Providers the catalog should show as unavailable right now. */
+  blocked(): Provider[] { return (Object.values(PROVIDER_CATALOG)).filter((p) => this.config.freeOnly && p.cost === "may-cost").map((p) => p.id as Provider); }
+
   async connect(a: Actor, b: { provider: Provider; label: string; credentials: Record<string, string> }) {
+    this.assertAllowed(b.provider);
     const info = PROVIDER_CATALOG[b.provider];
     if (info.auth !== "credentials") throw new BadRequestException("This one connects by signing in; use the sign-in button");
     const allowed = new Set(info.fields.map((f) => f.key));
@@ -91,6 +100,7 @@ export class ConnectionsService {
 
   /* ---- sign-in (OAuth) providers ---- */
   async oauthStart(a: Actor, provider: Provider) {
+    this.assertAllowed(provider);
     const info = PROVIDER_CATALOG[provider], o = this.config.oauth;
     if (info.auth !== "oauth") throw new BadRequestException("This one uses pasted credentials");
     const state = await signState(this.config.jwtSecret, { orgId: a.orgId, userId: a.userId, provider });

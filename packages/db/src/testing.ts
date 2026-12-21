@@ -7,7 +7,7 @@ export const TEST_DATABASE_URL = process.env.TEST_DATABASE_URL ?? "postgresql://
 export async function resetDb(prisma: PrismaClient) {
   const [{ current_database: name }] = await prisma.$queryRaw<{ current_database: string }[]>`select current_database()`;
   if (!name.endsWith("_test")) throw new Error(`resetDb refused: ${name} is not a test database`);
-  await prisma.$executeRawUnsafe(`TRUNCATE automation_runs, automations, connections, outbox, report_deliveries, reports, channel_preferences, customers, refresh_tokens, sessions, invites, audit_log, memberships, users, organisations RESTART IDENTITY CASCADE`);
+  await prisma.$executeRawUnsafe(`TRUNCATE connection_usage, automation_runs, automations, connections, outbox, report_deliveries, reports, channel_preferences, customers, refresh_tokens, sessions, invites, audit_log, memberships, users, organisations RESTART IDENTITY CASCADE`);
 }
 
 export async function seedOrg(prisma: PrismaClient, name = "Musab Industries") {

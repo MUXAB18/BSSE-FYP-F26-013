@@ -9,28 +9,29 @@ export type Ctx = Record<string, unknown>;
 export type Capability = "send_message" | "post_page" | "append_row" | "call_webhook";
 export interface ProviderInfo {
   id: ProviderId; name: string; group: string; auth: "credentials" | "oauth"; can: Capability[]; build: "ready" | "needs-your-app-registration";
+  cost: "free" | "limits" | "may-cost"; costNote: string; dailyLimit?: number;
   fields: { key: string; label: string; secret: boolean; hint: string }[]; prerequisites: string[];
 }
 export const PROVIDERS: ProviderInfo[] = [
-  { id: "gmail", name: "Gmail", group: "Messaging", auth: "oauth", can: ["send_message"], build: "needs-your-app-registration",
+  { id: "gmail", name: "Gmail", group: "Messaging", auth: "oauth", can: ["send_message"], build: "needs-your-app-registration", cost: "limits", costNote: "Free. Gmail allows about 500 emails a day on a personal account, so Exora stops at 400.", dailyLimit: 400,
     fields: [], prerequisites: ["A Google Cloud project (yours) with the Gmail API on and an OAuth client", "The gmail.send permission is a sensitive scope: until Google verifies the app, only test users you list can connect", "Gmail allows about 500 emails a day per personal account, 2000 on Google Workspace"] },
-  { id: "telegram_bot", name: "Telegram bot", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready",
+  { id: "telegram_bot", name: "Telegram bot", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready", cost: "free", costNote: "Free. Telegram does not charge for bots.",
     fields: [{ key: "botToken", label: "Bot token", secret: true, hint: "From @BotFather after /newbot" }, { key: "chatId", label: "Default chat id", secret: false, hint: "Your group or channel id" }],
     prerequisites: ["Create a bot with @BotFather (free, two minutes)", "Add the bot to the group or channel it should write to"] },
-  { id: "email_smtp", name: "Email (SMTP)", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready",
+  { id: "email_smtp", name: "Email (SMTP)", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready", cost: "limits", costNote: "Free with your own mailbox. Most mailboxes cap daily sending, so Exora stops at 200.", dailyLimit: 200,
     fields: [{ key: "host", label: "SMTP host", secret: false, hint: "smtp.gmail.com" }, { key: "port", label: "Port", secret: false, hint: "587" }, { key: "user", label: "Username", secret: false, hint: "you@musab.example" }, { key: "pass", label: "Password or app password", secret: true, hint: "Gmail needs an app password" }, { key: "from", label: "From address", secret: false, hint: "Musab Industries <orders@musab.example>" }],
     prerequisites: ["A mailbox that allows SMTP sign-in (Gmail: turn on 2-step verification, then create an app password)", "For many emails a day use a sending service and set SPF and DKIM on your domain"] },
-  { id: "webhook", name: "Webhook (n8n, Zapier, Make, any URL)", group: "Automation", auth: "credentials", can: ["call_webhook"], build: "ready",
+  { id: "webhook", name: "Webhook (n8n, Zapier, Make, any URL)", group: "Automation", auth: "credentials", can: ["call_webhook"], build: "ready", cost: "free", costNote: "Free. Self-hosted n8n costs nothing; Zapier and Make have free plans with monthly limits.",
     fields: [{ key: "url", label: "Webhook URL", secret: true, hint: "The Webhook node URL from n8n, Zapier or Make" }, { key: "signingSecret", label: "Signing secret", secret: true, hint: "Optional. We sign every call with it (HMAC SHA-256)" }],
     prerequisites: ["Free option: self-host n8n (community edition) or use any service that gives you a webhook URL", "The URL must be public HTTPS; private and local addresses are refused"] },
-  { id: "whatsapp_cloud", name: "WhatsApp Business (Cloud API)", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready",
+  { id: "whatsapp_cloud", name: "WhatsApp Business (Cloud API)", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready", cost: "may-cost", costNote: "Meta can charge per conversation, mainly for business-started messages with templates. Check Meta's current price list before turning it on.",
     fields: [{ key: "phoneNumberId", label: "Phone number ID", secret: false, hint: "Meta App > WhatsApp > API setup" }, { key: "accessToken", label: "Permanent access token", secret: true, hint: "System user token, not the 24 hour test token" }, { key: "wabaId", label: "WhatsApp Business Account ID", secret: false, hint: "Needed to list approved templates" }],
     prerequisites: ["A Meta developer app with the WhatsApp product, and a verified Meta Business account", "A phone number that is not already on the WhatsApp app", "Messages to a customer who has not written in the last 24 hours must use a template Meta has approved"] },
-  { id: "facebook_page", name: "Facebook Page", group: "Social", auth: "oauth", can: ["post_page", "send_message"], build: "needs-your-app-registration", fields: [],
+  { id: "facebook_page", name: "Facebook Page", group: "Social", auth: "oauth", can: ["post_page", "send_message"], build: "needs-your-app-registration", cost: "free", costNote: "Free. Posting to your own Page costs nothing.", fields: [],
     prerequisites: ["A Meta developer app (yours, registered to Musab Industries)", "App review for pages_manage_posts and pages_messaging before anyone outside your own team can connect", "You must be an admin of the Page"] },
-  { id: "instagram", name: "Instagram professional account", group: "Social", auth: "oauth", can: ["post_page", "send_message"], build: "needs-your-app-registration", fields: [],
+  { id: "instagram", name: "Instagram professional account", group: "Social", auth: "oauth", can: ["post_page", "send_message"], build: "needs-your-app-registration", cost: "limits", costNote: "Free. Instagram allows about 100 API posts a day, so Exora stops at 50.", dailyLimit: 50, fields: [],
     prerequisites: ["A professional (business or creator) Instagram account linked to a Facebook Page", "The same Meta app as Facebook, with instagram_content_publish and instagram_manage_messages approved"] },
-  { id: "google_sheets", name: "Google Sheets", group: "Data", auth: "oauth", can: ["append_row"], build: "needs-your-app-registration", fields: [],
+  { id: "google_sheets", name: "Google Sheets", group: "Data", auth: "oauth", can: ["append_row"], build: "needs-your-app-registration", cost: "free", costNote: "Free. Google Sheets has generous free limits.", fields: [],
     prerequisites: ["A Google Cloud project with the Sheets API on and an OAuth client (yours)", "Until Google verifies the app, only test users you list can connect"] },
 ];
 export const provider = (id: ProviderId) => PROVIDERS.find((p) => p.id === id)!;

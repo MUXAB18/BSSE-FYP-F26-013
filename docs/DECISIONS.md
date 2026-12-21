@@ -112,3 +112,11 @@
 - **Context:** Owners want reports, alerts, posts and sheet rows to go out by themselves on WhatsApp, Facebook, Instagram, email, Sheets and tools like n8n. Providers need the owner's own developer apps and approvals, so the product cannot own those accounts.
 - **Decision:** A `connections` table holds each linked account with its secret AES-256-GCM encrypted and bound to the row id. Credentials are pasted (Telegram, WhatsApp token, SMTP, webhook) or obtained by an OAuth round trip whose one-time code is exchanged by the worker, never inside the request. Rules are zod-validated JSON (`trigger`, `actions`) checked against a catalog of events and fields before saving. The worker consumes outbox events, runs matching rules with one `automation_runs` row per (rule, event), resumes interrupted runs, and calls providers through a `Connectors` port with a fake for dev and tests and a live one gated by `CONNECTORS=live`. n8n, Zapier and Make are reached through a signed outbound webhook and a rate-limited inbound hook URL, which gives users a free way to cover anything not built in.
 - **Consequences:** The live adapters follow each provider's documented API but are tested only against local stand-ins until real accounts exist, so first contact may need fixes. WhatsApp business-initiated messages need approved templates, which are not modelled yet. Hook URLs are bearer secrets; rotate if leaked. Loops are avoided because a step's effect does not itself produce a trigger event; keep it that way when adding events. The web screens still use the demo store.
+
+
+## ADR-020: Free-only mode and daily caps for linked accounts
+
+**Status:** accepted (December 2026).
+**Decision:** every provider is labelled `free`, `limits` or `may-cost`. With `FREE_ONLY` on (the default), a `may-cost` provider cannot be connected. Providers with a provider-side daily cap get a lower Exora cap, enforced by the worker through a `connection_usage` table with a per-account advisory lock, counted once per step key.
+**Why:** a small exporter must be able to run the whole thing without a surprise bill or a blocked Gmail or Instagram account.
+**Consequences:** WhatsApp stays off until the owner opts in; caps are per UTC day, not the provider's own window; the count is a safety margin, not a billing system.
