@@ -1,51 +1,105 @@
 "use client";
 
-import { Check, Link2, Link2Off, ShieldCheck, TriangleAlert } from "lucide-react";
-import Link from "next/link";
+import { Check, Link2, Link2Off, Send, ShieldCheck, TriangleAlert } from "lucide-react";
 import { useState } from "react";
-import { Button, Empty, Field, Modal, PageHeader, Panel, Pill } from "@/components/ui";
-import { credentialProblems, PROVIDERS, type ProviderInfo } from "@/lib/domain/flows";
-import { fmtDateTime } from "@/lib/format";
+import { Button, Field, Modal, PageHeader, Panel, Pill } from "@/components/ui";
+import { credentialProblems, PROVIDERS, provider, type ProviderInfo } from "@/lib/domain/flows";
 import { useApp } from "@/lib/store";
+import type { ProviderId } from "@/lib/types";
 
-const CAN: Record<string, string> = { send_message: "send messages", post_page: "post updates", append_row: "add rows to a sheet", call_webhook: "call n8n, Zapier or Make" };
-const GROUPS = ["Messaging", "Social", "Data", "Automation"];
+const DETAIL: Record<string, string> = { facebook_page: "Musab Industries Page", instagram: "@musab.industries", whatsapp_cloud: "WhatsApp number +92 300 0000000" };
 
 export function Connections() {
   const { links, dispatch } = useApp();
+  const [flow, setFlow] = useState<"facebook" | "google" | "telegram" | null>(null);
   const [adding, setAdding] = useState<ProviderInfo | null>(null);
+  const has = (id: string) => links.accounts.some((a) => a.provider === id);
+  const big = "flex w-full items-center gap-4 rounded-card bg-surface p-5 text-left shadow-sm transition hover:shadow-float focus-visible:outline-2";
   return (
     <>
-      <PageHeader title="Connections" sub="Link your own accounts once. Reports, alerts, posts and sheet rows then go out by themselves. This demo links nothing for real: the live version stores keys encrypted and checks them in the background." />
-      <div role="note" className="mb-5 flex gap-3 rounded-card bg-info-soft px-4 py-3 text-[14px] text-info-ink">
-        <ShieldCheck size={18} className="mt-0.5 shrink-0" aria-hidden />
-        <p>Keys and tokens are encrypted, shown once and never displayed again. Customer names appear in messages only where you put them; vendors, workers and prices can never be used in a message.</p>
+      <PageHeader title="Connect your accounts" sub="Log in once. After that your reports, alerts and posts go out by themselves." />
+      {links.accounts.length > 0 && (
+        <Panel title="Connected" className="mb-5">
+          <ul className="divide-y divide-line">{links.accounts.map((a) => (
+            <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
+              <Pill tone={a.status === "connected" ? "ok" : "warn"} icon={a.status === "connected" ? Check : TriangleAlert}>{a.status === "connected" ? "Connected" : "Needs attention"}</Pill>
+              <span className="min-w-0 flex-1"><span className="font-medium">{provider(a.provider).name}</span><span className="text-muted">, {a.detail}</span></span>
+              <Button variant="ghost" aria-label={`Disconnect ${a.label}`} onClick={() => dispatch({ type: "unlinkAccount", id: a.id })}><Link2Off size={15} aria-hidden />Disconnect</Button>
+            </li>))}</ul>
+        </Panel>)}
+      <div className="grid gap-4 md:grid-cols-2">
+        <button type="button" className={big} onClick={() => setFlow("facebook")}>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#1877F2] text-xl font-bold text-white" aria-hidden>f</span>
+          <span><span className="block text-[17px] font-semibold">Continue with Facebook</span><span className="block text-[14px] text-muted">Facebook Page, Instagram and WhatsApp, all in one login</span></span>
+        </button>
+        <button type="button" className={big} onClick={() => setFlow("google")}>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-sunken text-xl font-bold" aria-hidden>G</span>
+          <span><span className="block text-[17px] font-semibold">Continue with Google</span><span className="block text-[14px] text-muted">Send updates into your Google Sheets</span></span>
+        </button>
+        <button type="button" className={big} onClick={() => setFlow("telegram")}>
+          <span className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-[#27A7E7] text-white" aria-hidden><Send size={22} /></span>
+          <span><span className="block text-[17px] font-semibold">Telegram</span><span className="block text-[14px] text-muted">Get alerts in a Telegram group. Three easy steps</span></span>
+        </button>
       </div>
-      {GROUPS.map((g) => (
-        <section key={g} className="mb-6">
-          <h2 className="mb-3 text-[15px] font-semibold">{g}</h2>
-          <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {PROVIDERS.filter((p) => p.group === g).map((p) => {
-              const mine = links.accounts.filter((a) => a.provider === p.id);
-              return (
-                <Panel key={p.id} title={p.name} sub={`Can ${p.can.map((c) => CAN[c]).join(" and ")}`}>
-                  {mine.length ? (
-                    <ul className="mb-3 space-y-2">{mine.map((a) => (
-                      <li key={a.id} className="flex items-center gap-2 text-[14px]">
-                        <Pill tone={a.status === "connected" ? "ok" : "warn"} icon={a.status === "connected" ? Check : TriangleAlert}>{a.status === "connected" ? "Connected" : "Needs attention"}</Pill>
-                        <span className="min-w-0 flex-1 truncate"><span className="font-medium">{a.label}</span><span className="text-muted">, {a.detail}, {fmtDateTime(a.at)}</span></span>
-                        <Button variant="ghost" aria-label={`Disconnect ${a.label}`} onClick={() => dispatch({ type: "unlinkAccount", id: a.id })}><Link2Off size={15} aria-hidden />Disconnect</Button>
-                      </li>))}</ul>
-                  ) : <p className="mb-3 text-[14px] text-muted">Not connected yet.</p>}
-                  <Button variant={mine.length ? "secondary" : "primary"} onClick={() => setAdding(p)}><Link2 size={15} aria-hidden />{mine.length ? "Add another" : "Connect"}</Button>
-                </Panel>);
-            })}
-          </div>
-        </section>
-      ))}
-      {!links.accounts.length && <Empty title="Nothing connected">Connect an account above, then build automations on the <Link href="/automations" className="underline">Automations</Link> page.</Empty>}
+      <details className="mt-6 rounded-card bg-surface p-5">
+        <summary className="cursor-pointer text-[15px] font-semibold">More options (email, n8n, Zapier)</summary>
+        <p className="mt-2 text-[14px] text-muted">For people who already use these tools.</p>
+        <div className="mt-3 flex flex-wrap gap-2">
+          {PROVIDERS.filter((p) => p.id === "email_smtp" || p.id === "webhook").map((p) => <Button key={p.id} onClick={() => setAdding(p)}><Link2 size={15} aria-hidden />{p.id === "webhook" ? "n8n, Zapier or Make" : "Email"}{has(p.id) ? " (add another)" : ""}</Button>)}
+        </div>
+      </details>
+      <p className="mt-5 flex gap-2 text-[13px] text-muted"><ShieldCheck size={16} className="shrink-0" aria-hidden />You never copy keys or codes. Logins are stored encrypted, and you can disconnect any time. Customer names show in messages only where you put them; suppliers, workers and prices never do. This demo links nothing for real.</p>
+      {flow === "facebook" && <FacebookFlow onClose={() => setFlow(null)} />}
+      {flow === "google" && <GoogleFlow onClose={() => setFlow(null)} />}
+      {flow === "telegram" && <TelegramFlow onClose={() => setFlow(null)} />}
       {adding && <Connect info={adding} onClose={() => setAdding(null)} />}
     </>
+  );
+}
+
+function FacebookFlow({ onClose }: { onClose: () => void }) {
+  const { links, dispatch } = useApp();
+  const options = [["facebook_page", "Facebook Page", "Post updates on your Page"], ["instagram", "Instagram", "Post on your business Instagram"], ["whatsapp_cloud", "WhatsApp", "Message your customers"]] as const;
+  const [pick, setPick] = useState<string[]>(options.map((o) => o[0]).filter((id) => !links.accounts.some((a) => a.provider === id)));
+  return (
+    <Modal title="Continue with Facebook" onClose={onClose}>
+      <p className="mb-3 text-[14px] text-muted">A Facebook window opens. Log in, tick the Page you want to use, and press Continue. That is all.</p>
+      <p className="mb-2 text-[13px] font-medium">What should Exora use?</p>
+      <ul className="mb-4 space-y-2">{options.map(([id, name, why]) => {
+        const done = links.accounts.some((a) => a.provider === id);
+        return (<li key={id}><label className="flex items-start gap-3 rounded-field bg-sunken px-3.5 py-3"><input type="checkbox" className="mt-1 h-4 w-4 accent-[var(--color-primary)]" disabled={done} checked={done || pick.includes(id)} onChange={(e) => setPick(e.target.checked ? [...pick, id] : pick.filter((x) => x !== id))} /><span><span className="block font-medium">{name}{done ? " (already connected)" : ""}</span><span className="block text-[13px] text-muted">{why}</span></span></label></li>);
+      })}</ul>
+      <div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" disabled={!pick.length} onClick={() => { pick.forEach((id) => dispatch({ type: "linkAccount", provider: id as ProviderId, label: "", detail: DETAIL[id]! })); onClose(); }}>Pretend to log in with Facebook</Button></div>
+    </Modal>
+  );
+}
+
+function GoogleFlow({ onClose }: { onClose: () => void }) {
+  const { dispatch } = useApp();
+  return (
+    <Modal title="Continue with Google" onClose={onClose}>
+      <p className="mb-4 text-[14px] text-muted">A Google window opens. Log in and allow Exora to add rows to your Sheets. Exora cannot read your other files.</p>
+      <div className="flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={() => { dispatch({ type: "linkAccount", provider: "google_sheets", label: "", detail: "musab@gmail.com" }); onClose(); }}>Pretend to log in with Google</Button></div>
+    </Modal>
+  );
+}
+
+function TelegramFlow({ onClose }: { onClose: () => void }) {
+  const { dispatch } = useApp();
+  const [token, setToken] = useState(""), [errors, setErrors] = useState<string[]>([]);
+  return (
+    <Modal title="Connect Telegram" onClose={onClose}>
+      <ol className="mb-4 list-decimal space-y-1.5 pl-5 text-[14px]">
+        <li>Open Telegram and search for <b>@BotFather</b>. Send it <b>/newbot</b> and follow the questions.</li>
+        <li>It replies with a long code. Copy it and paste it below.</li>
+        <li>Add your new bot to the group where you want alerts.</li>
+      </ol>
+      <Field label="The code from BotFather">{(p) => <input {...p} type="password" autoComplete="off" placeholder="123456789:AAH..." value={token} onChange={(e) => setToken(e.target.value)} />}</Field>
+      {errors.length > 0 && <ul role="alert" className="mt-2 list-disc pl-5 text-[14px] text-danger-ink">{errors.map((e) => <li key={e}>{e}</li>)}</ul>}
+      <div className="mt-4 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button>
+        <Button variant="primary" onClick={() => { const e = credentialProblems("telegram_bot", { botToken: token }); setErrors(e); if (!e.length) { dispatch({ type: "linkAccount", provider: "telegram_bot", label: "", detail: `bot ${token.split(":")[0]}` }); onClose(); } }}>Connect</Button></div>
+    </Modal>
   );
 }
 
