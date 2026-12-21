@@ -110,3 +110,18 @@ export function buyerView(o: Order, reports: Report[]): BuyerView {
     updates: reports.filter((r) => r.orderId === o.id && r.status === "sent").map((r) => ({ at: r.createdAt, text: r.trigger })).sort((a, b) => b.at.localeCompare(a.at)),
   };
 }
+
+/**
+ * Send-it-yourself links, for when nothing is linked or a customer wants it from your own phone.
+ * No account, key or cost: they just open Gmail, the mail app or WhatsApp with the message filled in.
+ */
+export function manualLinks(channel: Channel, to: string, text: string): { label: string; href: string }[] {
+  const subject = text.split("\n")[0]!.slice(0, 90) || "Update on your order";
+  if (channel === "email" && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) {
+    const q = `to=${encodeURIComponent(to)}&su=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}`;
+    return [{ label: "Open in Gmail", href: `https://mail.google.com/mail/?view=cm&fs=1&${q}` }, { label: "Mail app", href: `mailto:${encodeURIComponent(to)}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(text)}` }];
+  }
+  const digits = to.replace(/\D/g, "");
+  if (channel === "whatsapp" && digits.length >= 8) return [{ label: "Open in WhatsApp", href: `https://wa.me/${digits}?text=${encodeURIComponent(text)}` }];
+  return [];
+}

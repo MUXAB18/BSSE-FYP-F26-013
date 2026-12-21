@@ -4,7 +4,7 @@ import { Check, CircleX, Clock, Copy, ExternalLink, RotateCw, Send } from "lucid
 import Link from "next/link";
 import { useState } from "react";
 import { Button, Empty, PageHeader, Panel, Pill, Tabs, Tile } from "@/components/ui";
-import { addressFor, channelLabel, CHANNELS, trackingUrl, trackingToken } from "@/lib/domain/delivery";
+import { addressFor, channelLabel, CHANNELS, manualLinks, trackingUrl, trackingToken } from "@/lib/domain/delivery";
 import { isActive } from "@/lib/domain/orders";
 import { fmtDateTime, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
@@ -17,7 +17,8 @@ const STATUS: Record<DeliveryStatus, { tone: "ok" | "warn" | "danger" | "info"; 
 };
 
 export function Delivery() {
-  const { delivery, buyers, orders, reports, buyerName, dispatch } = useApp();
+  const { delivery, buyers, orders, reports, buyerName, dispatch, links } = useApp();
+  const mail = links.accounts.find((a) => (a.provider === "gmail" || a.provider === "email_smtp") && a.status === "connected");
   const [tab, setTab] = useState<Tab>("outbox");
   const [filter, setFilter] = useState<DeliveryStatus | "all">("all");
   const [open, setOpen] = useState<string | null>(null);
@@ -31,6 +32,11 @@ export function Delivery() {
       <PageHeader title="Delivery" sub="Approved reports go out on each customer's channels, and failures are retried or fall back to email. This demo uses a fake provider: nothing leaves your computer.">
         <Tabs label="Section" value={tab} onChange={setTab} items={[["outbox", "Outbox"], ["channels", "Channels"], ["links", "Tracking links"]]} />
       </PageHeader>
+      {mail ? (
+        <p className="mb-5 flex items-start gap-2 rounded-card bg-ok-soft px-4 py-3 text-[14px] text-ok-ink"><Check size={16} className="mt-0.5 shrink-0" aria-hidden /><span><b>Emails go out by themselves</b> from {mail.detail}. Approve a report and the client gets it with their tracking link.</span></p>
+      ) : (
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-card bg-warn-soft px-4 py-3 text-[14px] text-warn-ink"><span className="min-w-0 flex-1"><b>Connect Gmail to send reports automatically.</b> Until then you can send any message yourself with the buttons in the outbox.</span><Link href="/connections" className="rounded-full bg-primary px-4 py-2 font-medium text-on-primary">Connect Gmail</Link></div>
+      )}
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile cls="bg-lime text-on-accent" label="Delivered" value={`${rate}%`} note={`${count("delivered")} of ${items.length} messages`} />
         <Tile cls="bg-sky text-on-accent" label="On the way" value={count("queued") + count("sent")} note="queued or sent, not yet confirmed" />
@@ -49,6 +55,7 @@ export function Delivery() {
                   <span className="min-w-0 flex-1 text-muted">{d.to || "No address"}, {buyerName(d.buyerId)}</span>
                   <span className="text-[13px] text-muted">{fmtDateTime(d.at)}</span>
                   {d.status === "failed" && d.to && <Button onClick={() => dispatch({ type: "deliveryRetry", id: d.id })}><RotateCw size={15} aria-hidden />Retry</Button>}
+                  {d.text && manualLinks(d.channel, d.to, d.text).map((l) => <a key={l.label} href={l.href} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 rounded-full border border-line px-3.5 py-2 text-[14px] font-medium hover:bg-sunken"><ExternalLink size={14} aria-hidden />{l.label}</a>)}
                   {d.text && <Button variant="ghost" aria-expanded={open === d.id} onClick={() => setOpen(open === d.id ? null : d.id)}>{open === d.id ? "Hide" : "Read"}</Button>}
                 </div>
                 <p className="text-[13px] text-muted">{r?.trigger}{d.fallbackFor ? `, sent by email because ${channelLabel(d.fallbackFor)} failed` : ""}{d.attempts > 1 ? `, ${plural(d.attempts, "attempt")}` : ""}</p>

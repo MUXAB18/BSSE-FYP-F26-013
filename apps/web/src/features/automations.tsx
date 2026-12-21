@@ -1,6 +1,6 @@
 "use client";
 
-import { Check, CircleX, Download, FlaskConical, Plus, Trash2, Workflow } from "lucide-react";
+import { ArrowRight, Check, CircleX, Download, FlaskConical, Plus, Trash2, Workflow } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { Button, Empty, Field, Modal, PageHeader, Panel, Pill, Tabs } from "@/components/ui";
@@ -16,9 +16,6 @@ const STEP: Record<FlowAction["type"], { label: string; need: Capability }> = {
 };
 const OPS = [["eq", "is"], ["neq", "is not"], ["contains", "contains"], ["gt", "is more than"], ["lt", "is less than"], ["exists", "has a value"]] as const;
 
-const describe = (f: Flow, accounts: LinkedAccount[]) =>
-  `When ${eventInfo(f.event)?.label.toLowerCase() ?? f.event}${f.conditions.length ? `, and ${plural(f.conditions.length, "condition")} hold${f.conditions.length === 1 ? "s" : ""}` : ""}: ${f.actions.map((a) => `${STEP[a.type].label.toLowerCase()} (${accounts.find((x) => x.id === a.accountId)?.label ?? "removed account"})`).join(", then ")}.`;
-
 export function Automations() {
   const { links, dispatch } = useApp();
   const [tab, setTab] = useState<Tab>("flows");
@@ -30,12 +27,13 @@ export function Automations() {
         <Tabs label="Section" value={tab} onChange={setTab} items={[["flows", "Automations"], ["recipes", "Ready-made"], ["log", `Run log${failed ? ` (${failed} failed)` : ""}`], ["sheets", "Sheets"]]} />
       </PageHeader>
 
+      {tab === "flows" && <HowItWorks />}
       {tab === "flows" && (
         <Panel title="Your automations" sub={`${links.flows.filter((f) => f.enabled).length} of ${links.flows.length} switched on`} action={<Button variant="primary" onClick={() => setEdit(blank(links.accounts))}><Plus size={15} aria-hidden />New</Button>}>
           {links.flows.length ? <ul className="divide-y divide-line">{links.flows.map((f) => (
             <li key={f.id} className="flex flex-wrap items-start gap-3 py-3">
               <label className="mt-0.5 inline-flex items-center gap-2"><input type="checkbox" className="h-4 w-4 accent-[var(--color-primary)]" checked={f.enabled} onChange={(e) => dispatch({ type: "toggleFlow", id: f.id, on: e.target.checked })} /><span className="sr-only">Switch {f.name} on</span></label>
-              <div className="min-w-0 flex-1"><p className="font-medium">{f.name}</p><p className="text-[13px] text-muted">{describe(f, links.accounts)}</p></div>
+              <div className="min-w-0 flex-1"><p className="font-medium">{f.name}</p><Route f={f} accounts={links.accounts} /></div>
               <Button onClick={() => dispatch({ type: "testFlow", id: f.id })}><FlaskConical size={15} aria-hidden />Run a test</Button>
               <Button variant="ghost" onClick={() => setEdit(f)}>Edit</Button>
               <Button variant="ghost" aria-label={`Delete ${f.name}`} onClick={() => dispatch({ type: "deleteFlow", id: f.id })}><Trash2 size={15} aria-hidden /></Button>
@@ -43,14 +41,16 @@ export function Automations() {
             : <Empty title="No automations yet">Start from a ready-made one, or press New.</Empty>}
         </Panel>)}
 
+      {tab === "flows" && <WhereReportsGo />}
+
       {tab === "recipes" && (
         <div className="grid gap-4 md:grid-cols-2">{RECIPES.map((r) => {
-          const acc = links.accounts.find((a) => a.provider === r.needs && a.status === "connected");
+          const acc = links.accounts.find((a) => r.needs.includes(a.provider) && a.status === "connected");
           const have = links.flows.some((f) => f.name === r.make("x").name);
           return (
             <Panel key={r.id} title={r.title} sub={r.why}>
               {acc ? <Button variant="primary" disabled={have} onClick={() => dispatch({ type: "addRecipe", recipeId: r.id, accountId: acc.id })}>{have ? "Already added" : "Add this"}</Button>
-                : <p className="text-[14px] text-muted">Needs {provider(r.needs).name}. <Link href="/connections" className="underline">Connect it first</Link>.</p>}
+                : <p className="text-[14px] text-muted">Needs {r.needs.map((n) => provider(n).name).join(" or ")}. <Link href="/connections" className="underline">Connect it first</Link>.</p>}
             </Panel>);
         })}</div>)}
 
@@ -80,7 +80,7 @@ function Sheets() {
     const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([rows.map((r) => r.map(q).join(",")).join("\n")], { type: "text/csv" })); a.download = `${t}.csv`; a.click(); URL.revokeObjectURL(a.href);
   };
   return (
-    <Panel title="Sheets" sub="Rows your automations add. With Google Sheets connected for real, the same rows land in your own spreadsheet." action={tabs.length ? <Button onClick={csv} disabled={!rows.length}><Download size={15} aria-hidden />Download CSV</Button> : undefined}>
+    <Panel title="Sheets" sub="Rows your automations add, kept inside Exora. Download as CSV any time and open it in Excel or Google Sheets. Nothing to connect." action={tabs.length ? <Button onClick={csv} disabled={!rows.length}><Download size={15} aria-hidden />Download CSV</Button> : undefined}>
       {tabs.length > 1 && <div className="mb-3"><Tabs inset label="Sheet" value={t} onChange={setT} items={tabs.map((x) => [x, x] as [string, string])} /></div>}
       {rows.length ? <div className="overflow-x-auto"><table className="w-full text-[14px]"><tbody>{rows.map((r, i) => <tr key={i} className="border-b border-line last:border-0">{r.map((c, j) => <td key={j} className="px-2 py-1.5 whitespace-nowrap">{c}</td>)}</tr>)}</tbody></table></div>
         : <Empty title="This sheet is empty">Approve a report: the &ldquo;Log reports to a sheet&rdquo; automation adds a row.</Empty>}
@@ -149,5 +149,55 @@ function Editor({ flow, onClose }: { flow: Flow; onClose: () => void }) {
       </div>
       <div className="mt-5 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={save}><Workflow size={15} aria-hidden />Save</Button></div>
     </Modal>
+  );
+}
+
+/** "Report approved -> Telegram: Orders team bot", the whole rule as a line a person can read at a glance. */
+function Route({ f, accounts }: { f: Flow; accounts: LinkedAccount[] }) {
+  const chip = "rounded-full bg-sunken px-2.5 py-0.5 text-[12.5px]";
+  return (
+    <div className="mt-1 flex flex-wrap items-center gap-1.5 text-[13px] text-muted">
+      <span className={chip}>{eventInfo(f.event)?.label ?? f.event}</span>
+      {f.conditions.length > 0 && <span className={chip}>only if {plural(f.conditions.length, "condition")} hold{f.conditions.length === 1 ? "s" : ""}</span>}
+      {f.actions.map((a, i) => { const acc = accounts.find((x) => x.id === a.accountId); return (
+        <span key={i} className="inline-flex items-center gap-1.5"><ArrowRight size={13} aria-hidden /><span className={`${chip} ${acc ? "" : "text-danger-ink"}`}>{STEP[a.type].label}{" via "}{acc ? `${provider(acc.provider).name}, ${acc.label}` : "a removed account"}</span></span>); })}
+    </div>
+  );
+}
+
+function HowItWorks() {
+  const steps = [["1", "Something happens", "A report is approved, or a message fails to reach a customer."], ["2", "Exora checks your rule", "It checks your conditions, and fills in the customer's name and tracking link."], ["3", "Exora does the job", "It emails, messages, posts or adds a sheet row. Once only, and it tells you if it could not."]];
+  return (
+    <ol className="mb-5 grid gap-3 md:grid-cols-3" aria-label="How automations work">
+      {steps.map(([n, t, d]) => (
+        <li key={n} className="flex gap-3 rounded-card bg-surface p-4">
+          <span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-primary text-[14px] font-semibold text-on-primary" aria-hidden>{n}</span>
+          <span><span className="block font-semibold">{t}</span><span className="block text-[13px] text-muted">{d}</span></span>
+        </li>))}
+    </ol>
+  );
+}
+
+/** Where reports can go today: which accounts are linked and which automations feed each one. */
+function WhereReportsGo() {
+  const { links } = useApp();
+  const mail = links.accounts.find((a) => a.provider === "gmail" && a.status === "connected") ?? links.accounts.find((a) => a.provider === "email_smtp" && a.status === "connected");
+  const feeds = (id: string) => links.flows.filter((f) => f.enabled && f.actions.some((a) => a.accountId === id)).length;
+  return (
+    <Panel title="Where your reports go" sub="Customers get their report by email from your own account. Your team and tools get the rules below." className="mt-5">
+      <ul className="divide-y divide-line">
+        <li className="flex flex-wrap items-center gap-3 py-2.5">
+          <span className="min-w-0 flex-1"><span className="font-medium">Your clients, by email</span><span className="block text-[13px] text-muted">Sent from {mail ? `${provider(mail.provider).name}: ${mail.detail}` : "your own email account"}, with their tracking link. Set the channel per customer on the Delivery page.</span></span>
+          {mail ? <Pill tone="ok" icon={Check}>Ready</Pill> : <Link href="/connections" className="rounded-full bg-primary px-4 py-2 text-[14px] font-medium text-on-primary">Connect Gmail</Link>}
+        </li>
+        {links.accounts.map((a) => (
+          <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
+            <span className="min-w-0 flex-1"><span className="font-medium">{a.label}</span><span className="block text-[13px] text-muted">{provider(a.provider).name}, {a.detail}</span></span>
+            <span className="text-[13px] text-muted">{plural(feeds(a.id), "rule")} feeding it</span>
+            <Pill tone={a.status === "connected" ? "ok" : "warn"} icon={a.status === "connected" ? Check : CircleX}>{a.status === "connected" ? "Connected" : "Needs attention"}</Pill>
+          </li>))}
+      </ul>
+      <p className="mt-3 text-[13px] text-muted">Missing a channel? <Link href="/connections" className="underline">Connect another account</Link>, then add a ready-made automation for it.</p>
+    </Panel>
   );
 }

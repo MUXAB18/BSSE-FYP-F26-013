@@ -8,7 +8,7 @@ import { allLotsDone, applyProgress, canTransition, isActive, splitIntoLots } fr
 import { canConvert } from "./domain/leads";
 import { planAutomation } from "./domain/crm-ai";
 import { advance, enqueueReport, inFlight } from "./domain/delivery";
-import { contextFor, provider, RECIPES, runFlows, sampleContext } from "./domain/flows";
+import { BUILT_IN, contextFor, provider, RECIPES, runFlows, sampleContext } from "./domain/flows";
 import { buildMilestones } from "./domain/payments";
 import { validateReport } from "./domain/reports";
 import { nextStep } from "./domain/simulate";
@@ -188,6 +188,7 @@ export function reduce(s: AppData, a: Action): AppData {
       return { ...s, links: { ...s.links, accounts: [...s.links.accounts, acc] } };
     }
     case "unlinkAccount":
+      if (BUILT_IN.includes(s.links.accounts.find((x) => x.id === a.id)?.provider as never)) return s;   // built in, cannot be removed
       return { ...s, links: { ...s.links, accounts: s.links.accounts.filter((x) => x.id !== a.id), flows: s.links.flows.map((f) => (f.actions.some((x) => x.accountId === a.id) ? { ...f, enabled: false } : f)) } };
     case "saveFlow": {
       const has = s.links.flows.some((f) => f.id === a.flow.id);

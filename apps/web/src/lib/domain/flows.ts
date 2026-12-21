@@ -12,7 +12,10 @@ export interface ProviderInfo {
   cost: "free" | "limits" | "may-cost"; costNote: string; dailyLimit?: number;
   fields: { key: string; label: string; secret: boolean; hint: string }[]; prerequisites: string[];
 }
+/** Built into Exora itself: always there, nothing to connect, and not part of the backend provider catalog. */
+export const BUILT_IN: ProviderId[] = ["exora_sheets"];
 export const PROVIDERS: ProviderInfo[] = [
+  { id: "exora_sheets", name: "Exora Sheets (built in)", group: "Data", auth: "credentials", can: ["append_row"], build: "ready", cost: "free", costNote: "Free. Built in, nothing to connect. Download any sheet as CSV and open it in Excel or Google Sheets.", fields: [], prerequisites: [] },
   { id: "gmail", name: "Gmail", group: "Messaging", auth: "oauth", can: ["send_message"], build: "needs-your-app-registration", cost: "limits", costNote: "Free. Gmail allows about 500 emails a day on a personal account, so Exora stops at 400.", dailyLimit: 400,
     fields: [], prerequisites: ["A Google Cloud project (yours) with the Gmail API on and an OAuth client", "The gmail.send permission is a sensitive scope: until Google verifies the app, only test users you list can connect", "Gmail allows about 500 emails a day per personal account, 2000 on Google Workspace"] },
   { id: "telegram_bot", name: "Telegram bot", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready", cost: "free", costNote: "Free. Telegram does not charge for bots.",
@@ -152,29 +155,30 @@ export function runFlows(links: LinksState, topic: string, eventKey: string, ctx
 
 // ------------------------------------------------------------ recipes
 
-export interface Recipe { id: string; title: string; why: string; needs: ProviderId; make(accountId: string): Omit<Flow, "id" | "enabled"> }
+export interface Recipe { id: string; title: string; why: string; needs: ProviderId[]; make(accountId: string): Omit<Flow, "id" | "enabled"> }
 export const RECIPES: Recipe[] = [
-  { id: "delay-telegram", title: "Tell the team on Telegram about every delay report", why: "You hear about a late order the moment it is approved, not at the end of the day.", needs: "telegram_bot",
+  { id: "email-client", title: "Email your client when their report is approved", why: "The client gets the update in their own inbox, from your address, with a live tracking link. Use this instead of the Delivery page's automatic email, not as well.", needs: ["gmail", "email_smtp"],
+    make: (a) => ({ name: "Email clients on approval", event: "report.approved", conditions: [], actions: [{ type: "send_message", accountId: a, to: "{{customer.email}}", text: "Update on your order from Musab Industries\n\n{{report.trigger}}\n\nFollow it live: {{trackingUrl}}" }] }) },
+  { id: "delay-telegram", title: "Tell the team on Telegram about every delay report", why: "You hear about a late order the moment it is approved, not at the end of the day.", needs: ["telegram_bot"],
     make: (a) => ({ name: "Delay reports to Telegram", event: "report.approved", conditions: [{ field: "report.kind", op: "eq", value: "delay" }], actions: [{ type: "send_message", accountId: a, to: "", text: "Delay report approved for {{customer.name}}: {{report.trigger}}. Their tracking page: {{trackingUrl}}" }] }) },
-  { id: "log-sheet", title: "Write every approved report into a sheet", why: "A running log your accountant or buyer can open, with no copying.", needs: "google_sheets",
+  { id: "log-sheet", title: "Write every approved report into a sheet", why: "A running log in Exora Sheets (nothing to connect). Download it as CSV and open it in Excel or Google Sheets.", needs: ["exora_sheets", "google_sheets"],
     make: (a) => ({ name: "Log reports to a sheet", event: "report.approved", conditions: [], actions: [{ type: "append_row", accountId: a, tab: "Reports", values: ["{{event.at}}", "{{customer.name}}", "{{report.kind}}", "{{report.trigger}}", "{{trackingUrl}}"] }] }) },
-  { id: "failed-telegram", title: "Alert me on Telegram when a message fails to reach a customer", why: "A wrong number or full inbox is found in minutes, not when the customer complains.", needs: "telegram_bot",
+  { id: "failed-telegram", title: "Alert me on Telegram when a message fails to reach a customer", why: "A wrong number or full inbox is found in minutes, not when the customer complains.", needs: ["telegram_bot"],
     make: (a) => ({ name: "Failed deliveries to Telegram", event: "delivery.failed", conditions: [], actions: [{ type: "send_message", accountId: a, to: "", text: "Could not reach {{customer.name}} by {{delivery.channel}}: {{delivery.error}}" }] }) },
-  { id: "n8n-all", title: "Send every approved report to n8n", why: "Let n8n, Zapier or Make do anything else you can think of: CRM, invoices, Slack, more.", needs: "webhook",
+  { id: "n8n-all", title: "Send every approved report to n8n", why: "Let n8n, Zapier or Make do anything else you can think of: CRM, invoices, Slack, more.", needs: ["webhook"],
     make: (a) => ({ name: "Approved reports to n8n", event: "report.approved", conditions: [], actions: [{ type: "call_webhook", accountId: a }] }) },
-  { id: "facebook-post", title: "Post a news line on your Facebook Page when a report is approved", why: "Your Page shows real progress. Customer names are NOT included, so nothing private goes public.", needs: "facebook_page",
-    make: (a) => ({ name: "Progress posts on Facebook", event: "report.approved", conditions: [{ field: "report.kind", op: "eq", value: "stage" }], actions: [{ type: "post_page", accountId: a, text: "Another stage done in our Sialkot factory: {{report.trigger}}. Made by Musab Industries." }] }) },
 ];
 
+const recipe = (id: string) => RECIPES.find((r) => r.id === id)!;
 export const seedLinks = (at: string): LinksState => ({
   accounts: [
     { id: "acc-tg", provider: "telegram_bot", label: "Orders team bot", status: "connected", detail: "@musab_orders_bot", at },
-    { id: "acc-sheet", provider: "google_sheets", label: "Musab Industries sheet", status: "connected", detail: "Demo sheet", at },
+    { id: "acc-sheet", provider: "exora_sheets", label: "Exora Sheets", status: "connected", detail: "Built in, download as CSV", at },
     { id: "acc-n8n", provider: "webhook", label: "n8n", status: "connected", detail: "n8n.musab.example", at },
   ],
   flows: [
-    { id: "flow-delay", enabled: true, ...RECIPES[0]!.make("acc-tg") },
-    { id: "flow-sheet", enabled: true, ...RECIPES[1]!.make("acc-sheet") },
+    { id: "flow-delay", enabled: true, ...recipe("delay-telegram").make("acc-tg") },
+    { id: "flow-sheet", enabled: true, ...recipe("log-sheet").make("acc-sheet") },
   ],
   runs: [], sheets: { Reports: [] },
 });

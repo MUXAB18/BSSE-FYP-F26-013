@@ -226,7 +226,7 @@ export interface AppData {
   /** Linked accounts and automations (F-INT-01 to F-INT-04). */
   links: LinksState;
 }
-export type ProviderId = "whatsapp_cloud" | "facebook_page" | "instagram" | "telegram_bot" | "email_smtp" | "gmail" | "google_sheets" | "webhook";
+export type ProviderId = "whatsapp_cloud" | "facebook_page" | "instagram" | "telegram_bot" | "email_smtp" | "gmail" | "google_sheets" | "exora_sheets" | "webhook";
 export interface LinkedAccount { id: string; provider: ProviderId; label: string; status: "connected" | "needs_attention"; /** Non-secret display text, never a credential. */ detail: string; at: string; }
 export type FlowCondition = { field: string; op: "eq" | "neq" | "contains" | "gt" | "lt" | "exists"; value?: string };
 export type FlowAction =

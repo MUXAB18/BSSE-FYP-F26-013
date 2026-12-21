@@ -1,3 +1,4 @@
+import { manualLinks } from "./delivery";
 import { describe, expect, it } from "vitest";
 import { buildDemoData, buildFullData, makeLots } from "../demo/data";
 import { templateById, templates, TODAY, vendors, sections } from "../demo/catalog";
@@ -340,5 +341,24 @@ describe("report delivery (F-AI-04, F-NTF-04)", () => {
       for (const v of data.vendors) expect(json).not.toContain(v.name);
       expect(json).not.toMatch(/assignee|unitPrice|milestone|vendor/i);
     }
+  });
+});
+
+describe("send-it-yourself links", () => {
+  it("opens Gmail and the mail app with the message filled in", () => {
+    const l = manualLinks("email", "orders@nordball.example", "Lot 3 is packed\n\nTrack: https://x/y?a=1&b=2");
+    expect(l.map((x) => x.label)).toEqual(["Open in Gmail", "Mail app"]);
+    const u = new URL(l[0]!.href);
+    expect(u.host).toBe("mail.google.com");
+    expect(u.searchParams.get("to")).toBe("orders@nordball.example");
+    expect(u.searchParams.get("su")).toBe("Lot 3 is packed");
+    expect(u.searchParams.get("body")).toContain("a=1&b=2");
+    expect(l[1]!.href.startsWith("mailto:orders%40nordball.example?subject=")).toBe(true);
+  });
+  it("opens WhatsApp for a phone number, and offers nothing when the address is missing or wrong", () => {
+    expect(manualLinks("whatsapp", "+92 300 1234567", "Hi & bye")[0]!.href).toBe("https://wa.me/923001234567?text=Hi%20%26%20bye");
+    expect(manualLinks("whatsapp", "", "x")).toEqual([]);
+    expect(manualLinks("email", "not an email", "x")).toEqual([]);
+    expect(manualLinks("portal", "Customer portal", "x")).toEqual([]);
   });
 });
