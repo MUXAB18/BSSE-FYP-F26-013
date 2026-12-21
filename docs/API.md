@@ -192,6 +192,68 @@ Command result statuses: `applied`, `duplicate` (already applied, success), `lat
 | `/webhooks/whatsapp` | Meta | Verify signature. Delivery status + replies. |
 | `/webhooks/email` | Email provider | Bounces and complaints |
 
+### 2.1 Implemented so far (December 2026)
+
+`apps/api`, all under `/v1`. Every route must be `@Public`, `@UserOnly` or `@Requires(permission)`; one without a rule is refused (deny by default, and a test enforces it). Organisation routes need `Authorization: Bearer <access JWT>` and `X-Org-Id`, and the caller must be an **active member** of that organisation whose role holds the permission (map in `packages/shared/src/permissions.ts`). Not a member, a suspended member, and an unknown organisation all answer the same `403`.
+
+**Auth** (`/auth`)
+
+| Method | Path | Who | Notes |
+|---|---|---|---|
+| POST | `/auth/signup` | public | `{ name, email, password, orgName }`. Creates the user, an organisation and an owner membership, then a session. `409` if the email exists. |
+| POST | `/auth/login` | public | `{ email, password }` returns user, memberships and tokens. Same `401` for a wrong password and an unknown email. `429` after 5 failures for an account (15 min) or 30 for an IP. |
+| POST | `/auth/refresh` | public | `{ refreshToken }`. Rotates: each token works once. A reused token revokes the whole session. |
+| POST | `/auth/logout` | user | Revokes the current session at once. |
+| GET | `/auth/me` | user | User and active memberships |
+| GET, DELETE | `/auth/sessions`, `/auth/sessions/{id}` | user | List and revoke your own devices |
+| POST | `/auth/invites/accept` | public | `{ token, name?, password? }`. A new person sets name and password. An existing account must be signed in as the invited email. |
+
+Access tokens last 15 minutes (HS256, `iss=exora`, `aud=exora-api`) and are also checked against the session on every request, so revoking takes effect immediately. Refresh tokens last 30 days and only their SHA-256 is stored.
+
+**Team** (`/team`, permission `team.manage`)
+
+| Method | Path | Notes |
+|---|---|---|
+| GET | `/team/members` | |
+| GET, POST | `/team/invites` | POST `{ email, role }` returns the invite token and accept link **once**; only a hash is kept. Expires in 7 days. A newer invite replaces an older one for the same address. Owners and platform admins cannot be invited. |
+| DELETE | `/team/invites/{id}` | |
+| PATCH | `/team/members/{id}` | `{ role }`. Nobody changes their own membership; a manager cannot touch an owner; the last owner stays. |
+| DELETE | `/team/members/{id}` | Suspends. Takes effect on the next request. |
+
+**Reports and delivery**
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/reports?status=` | `reports.read` | |
+| POST | `/reports/{id}/approve` | `reports.approve` | Body `{ template? }`. One transaction: status, one delivery per enabled channel, outbox rows. Repeating it returns the same deliveries. `422` if the edit types a number or names a vendor. |
+| POST | `/reports/{id}/reject` | `reports.approve` | Body `{ reason }`. `409` if already decided. |
+| GET | `/deliveries?status=` | `reports.read` | |
+| POST | `/deliveries/{id}/retry` | `reports.approve` | Failed deliveries with an address only |
+| PUT | `/customers/{id}/channels` | `customers.manage` | Body `{ channels: ["email","whatsapp"] }` |
+| GET | `/health` | public | |
+
+**Connections and automations** (`integrations.manage` is owner only; `automations.manage` is owner and manager)
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/connections/catalog` | `automations.manage` | Providers (what each can do, fields, prerequisites), which sign-ins are set up, and the event catalog |
+| GET | `/connections` | `automations.manage` | Never includes credentials |
+| POST | `/connections` | `integrations.manage` | `{ provider, label, credentials }`. Checked, encrypted, health check queued. `409` if already linked. |
+| POST | `/connections/{id}/check` | `integrations.manage` | Queue another health check (`202`) |
+| DELETE | `/connections/{id}` | `integrations.manage` | Forgets the secret at once |
+| POST | `/connections/oauth/{provider}/start` | `integrations.manage` | Returns the provider's authorize URL. `409` naming the missing setting if the server is not set up. |
+| GET | `/connections/oauth/callback` | public | Verifies the signed `state`, keeps the one-time code encrypted, queues the exchange, redirects to the web app |
+| GET, POST | `/automations` | `automations.manage` | `{ name, enabled, trigger: { event, conditions }, actions }`. `422` with reasons when invalid. A webhook-triggered rule returns its `hookUrl` once. |
+| PUT, PATCH, DELETE | `/automations/{id}` | `automations.manage` | PATCH `{ enabled }` |
+| POST | `/automations/preview` | `automations.manage` | Renders each step with stand-in values; sends nothing |
+| GET | `/automations/{id}/runs` | `automations.manage` | Last 50 runs with per-step results |
+| POST | `/automations/{id}/rotate-hook` | `automations.manage` | New hook URL, old one stops |
+| POST | `/hooks/{token}` | public | JSON object in, `202`. `404` for unknown or switched-off hooks. 60 a minute per hook. |
+
+Security-relevant events (sign-up, sign-in and failures, refresh reuse, revoked sessions, invites, role changes) go to `audit_log`, which a database trigger makes append-only.
+
+Errors are `application/problem+json`. Not built yet: pagination, `Idempotency-Key`, ETags, per-user rate limits beyond login, OpenAPI, httpOnly refresh cookie with CSRF for the web app, phone OTP and PIN for workers, email delivery of invites.
+
 ## 3. Domain events (internal topics)
 
 Payload type definitions live in `packages/shared/src/events.ts` *(planned)*. Every event has this envelope:

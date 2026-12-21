@@ -1,0 +1,33 @@
+import type { PrismaClient } from "./generated/client";
+
+/** Models that carry an org_id column. Every query on them is scoped to one organisation. */
+const TENANT_MODELS = new Set(["Customer", "ChannelPreference", "Report", "ReportDelivery", "Outbox", "Invite", "Membership", "Connection", "Automation", "AutomationRun"]);
+const FILTERED = new Set(["findUnique", "findUniqueOrThrow", "findFirst", "findFirstOrThrow", "findMany", "count", "aggregate", "groupBy", "update", "updateMany", "updateManyAndReturn", "delete", "deleteMany"]);
+
+/**
+ * AGENTS.md rule 1: a client whose every query on tenant data is limited to `orgId`, and whose
+ * every write stamps `orgId`. An operation it does not know how to scope throws instead of running.
+ * Nested writes (for example `deliveries: { create }`) are not stamped: pass `orgId` there yourself.
+ */
+export function tenantClient(prisma: PrismaClient, orgId: string) {
+  if (!orgId) throw new Error("tenantClient needs an orgId");
+  return prisma.$extends({
+    name: "tenant-scope",
+    query: {
+      $allModels: {
+        $allOperations({ model, operation, args, query }) {
+          if (!TENANT_MODELS.has(model)) return query(args);
+          const a = { ...(args as Record<string, unknown>) };
+          const stamp = (d: unknown) => ({ ...(d as object), orgId });
+          if (FILTERED.has(operation)) a.where = { ...(a.where as object), orgId };
+          else if (operation === "create") a.data = stamp(a.data);
+          else if (operation === "createMany" || operation === "createManyAndReturn") a.data = Array.isArray(a.data) ? a.data.map(stamp) : stamp(a.data);
+          else if (operation === "upsert") { a.where = { ...(a.where as object), orgId }; a.create = stamp(a.create); }
+          else throw new Error(`tenantClient cannot scope ${model}.${operation}`);
+          return query(a);
+        },
+      },
+    },
+  });
+}
+export type TenantClient = ReturnType<typeof tenantClient>;

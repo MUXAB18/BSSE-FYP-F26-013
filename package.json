@@ -11,6 +11,15 @@
     "lint:web": "npm run lint --workspace=web",
     "dev:mobile": "npm run start --workspace=mobile",
     "android": "npm run android --workspace=mobile",
-    "ios": "npm run ios --workspace=mobile"
+    "ios": "npm run ios --workspace=mobile",
+    "dev:api": "npm run dev --workspace=@exora/api",
+    "dev:worker": "npm run dev --workspace=@exora/worker",
+    "db:migrate": "npm run db:migrate --workspace=@exora/db",
+    "db:deploy": "npm run db:deploy --workspace=@exora/db",
+    "db:generate": "npm run db:generate --workspace=@exora/db",
+    "db:seed": "npm run db:seed --workspace=@exora/db",
+    "test:server": "npm test --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
+    "typecheck:server": "npm run typecheck --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
+    "postinstall": "npm run db:generate --workspace=@exora/db"
   }
 }

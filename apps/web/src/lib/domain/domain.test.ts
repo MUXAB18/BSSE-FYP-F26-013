@@ -14,6 +14,8 @@ import { agendaItems, toIcs } from "./agenda";
 import { orderBook, productMix, rejectsByStage } from "./insights";
 import { mostBy, quotePlans } from "./planner";
 import { nextStep } from "./simulate";
+import { buyerView, enqueueReport, inFlight, planDeliveries } from "./delivery";
+import { customerHealth, defaultRules, draftErrors, draftText, leadDraftGaps, planAutomation, readLeadText, suggestions } from "./crm-ai";
 import type { AppData, Order, OrderStatus } from "../types";
 
 const data = buildFullData();
@@ -249,5 +251,94 @@ describe("starting data", () => {
     const orders = new Set(d.orders.map((o) => o.id)), buyers = new Set(d.buyers.map((b) => b.id)), who = new Set([...d.vendors, ...d.sections].map((x) => x.id));
     expect([...d.issues, ...d.reports].every((x) => orders.has(x.orderId))).toBe(true);
     expect(d.orders.every((o) => buyers.has(o.buyerId) && o.lots.every((l) => l.stages.every((s) => who.has(s.assignee.id))))).toBe(true);
+  });
+});
+
+describe("CRM assistant (F-CRM-05 to F-CRM-09)", () => {
+  const input = { leads: data.leads, buyers: data.buyers, orders: data.orders };
+  it("suggests actions, most urgent first, and every draft passes the report checks", () => {
+    const list = suggestions(input, TODAY);
+    expect(list.length).toBeGreaterThan(0);
+    expect(list.map((s) => s.priority)).toEqual([...list.map((s) => s.priority)].sort((a, b) => b - a));
+    const vendorNames = data.vendors.map((v) => v.name);
+    for (const s of list) if (s.draft) expect(draftErrors(s.draft, vendorNames), s.key).toEqual([]);
+  });
+  it("chases a quote that has had no answer, with the numbers filled in by code", () => {
+    const base = data.leads.find((x) => x.id === "l1")!;
+    const l = { ...base, crm: { ...base.crm, messages: [{ id: "q", at: "2027-02-04T09:30", from: "us" as const, channel: "Email" as const, text: "quote" }] } };
+    const s = suggestions({ ...input, leads: [l] }, TODAY).find((x) => x.key === "quote:l1")!;
+    expect(draftText(s.draft!)).toContain("6,000 pieces");
+  });
+  it("leaves no number typed into a template", () => {
+    for (const s of suggestions(input, TODAY)) if (s.draft) expect(s.draft.template).not.toMatch(/\d/);
+  });
+  it("automations add each step once", () => {
+    const rules = { ...defaultRules(), payment_overdue: true };
+    const first = planAutomation(input, rules, TODAY);
+    expect(first.length).toBeGreaterThan(0);
+    const after = reduce(reduce({ ...data, crmAuto: { ...data.crmAuto, rules } }, { type: "crmRun" }), { type: "crmRun" });
+    expect(after.crmAuto.log).toHaveLength(first.length);
+    expect(planAutomation(after, rules, TODAY)).toEqual([]);
+  });
+  it("a switched-off rule does nothing", () => {
+    const off = { new_lead: false, unanswered: false, quiet_lead: false, quote_chase: false, payment_overdue: false };
+    expect(planAutomation(input, off, TODAY)).toEqual([]);
+  });
+  it("customer health parts add up to the score", () => {
+    for (const b of data.buyers) {
+      const h = customerHealth(b, data, TODAY);
+      expect(h.reasons.reduce((t, r) => t + r.points, 0)).toBe(h.score);
+      expect(h.score).toBeLessThanOrEqual(100);
+    }
+  });
+  it("reads a pasted message into a lead draft and reports what is missing", () => {
+    const d = readLeadText("Hi, I'm Mia Harrington from Southern Cross Kits in Australia. Do you make sublimated rugby kits, 1,500 pieces? mia@sckits.example");
+    expect(d).toMatchObject({ email: "mia@sckits.example", quantity: 1500, country: "Australia", templateId: "garment" });
+    expect(d.company).toContain("Southern Cross Kits");
+    expect(leadDraftGaps(d)).toEqual([]);
+    expect(leadDraftGaps(readLeadText("hello"))).toEqual(["company name", "email or phone", "quantity"]);
+  });
+});
+
+describe("report delivery (F-AI-04, F-NTF-04)", () => {
+  const settle = (st: AppData) => { let x = st; for (let i = 0; i < 5; i++) x = reduce(x, { type: "deliveryTick" }); return x; };
+  it("approving a report queues one message per channel, once", () => {
+    const base = { ...data, delivery: { ...data.delivery, items: [] } };
+    const a = reduce(base, { type: "approveReport", reportId: "r1" });
+    const n = a.delivery.prefs["b-nord"].length;
+    expect(a.delivery.items.filter((d) => d.reportId === "r1")).toHaveLength(n);
+    expect(reduce(a, { type: "approveReport", reportId: "r1" }).delivery.items).toHaveLength(n);
+    expect(enqueueReport(a, "r1", "x").items).toHaveLength(n);
+  });
+  it("every message passes the report checks and carries the tracking link", () => {
+    for (const d of data.delivery.items) { expect(d.text).toContain("/track/trk-"); expect(d.error).toBeUndefined(); }
+  });
+  it("moves through the outbox and stops when nothing is in flight", () => {
+    const a = reduce({ ...data, delivery: { ...data.delivery, items: [] } }, { type: "approveReport", reportId: "r1" });
+    expect(inFlight(a.delivery)).toBe(true);
+    const done = settle(a);
+    expect(inFlight(done.delivery)).toBe(false);
+    expect(done.delivery.items.filter((d) => d.reportId === "r1").every((d) => d.status === "delivered" || d.status === "failed")).toBe(true);
+  });
+  it("a failed WhatsApp falls back to email and a retry re-queues it", () => {
+    const nord = { ...data.buyers.find((b) => b.id === "b-nord")!, crm: { ...data.buyers[0].crm, contacts: [{ ...data.buyers[0].crm.contacts[0], phone: "" }] } };
+    const s0 = { ...data, buyers: data.buyers.map((b) => (b.id === "b-nord" ? nord : b)), delivery: { prefs: { "b-nord": ["whatsapp" as const] }, items: [] } };
+    const s1 = settle(reduce(s0, { type: "approveReport", reportId: "r1" }));
+    const items = s1.delivery.items.filter((d) => d.reportId === "r1");
+    expect(items.find((d) => d.channel === "whatsapp")).toMatchObject({ status: "failed", error: expect.stringContaining("phone") });
+    expect(items.find((d) => d.channel === "email")).toMatchObject({ status: "delivered", fallbackFor: "whatsapp" });
+    expect(reduce(s1, { type: "deliveryRetry", id: "d-r1-whatsapp" }).delivery.items.find((d) => d.id === "d-r1-whatsapp")!.status).toBe("queued");
+  });
+  it("holds back a message that names a vendor", () => {
+    const o = order("o31"), b = data.buyers.find((x) => x.id === o.buyerId)!;
+    const bad = { ...data.reports[0], template: "Stitched by Rehman Stitching Centre. {{stage}} done." };
+    expect(planDeliveries(bad, b, o, ["email"], data.vendors.map((v) => v.name), "t")[0].status).toBe("failed");
+  });
+  it("the customer view never carries vendors, workers or prices", () => {
+    for (const o of data.orders) {
+      const json = JSON.stringify(buyerView(o, data.reports));
+      for (const v of data.vendors) expect(json).not.toContain(v.name);
+      expect(json).not.toMatch(/assignee|unitPrice|milestone|vendor/i);
+    }
   });
 });

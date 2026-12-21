@@ -50,25 +50,25 @@
 | Audit log | ✓ | — | — | — | — | — | — | — | — | ✓ |
 | Verification review, DLQ, usage | — | — | — | — | — | — | — | — | — | ✓ |
 
-Implemented as a permission map in `packages/shared/src/permissions.ts` *(planned)*, used by API guards and also by the UI (hiding buttons). The UI check is never the only check.
+Implemented as a permission map in `packages/shared/src/permissions.ts`, used by API guards and also by the UI (hiding buttons). The UI check is never the only check.
 
 ## 4. Controls checklist
 
 **Auth and sessions**
-- [ ] Passwords hashed with argon2id. Minimum 10 characters, checked against a breached-password list where feasible.
-- [ ] Access JWT 15 min. Refresh token rotating and stored hashed. Reuse detection revokes the whole family.
+- [x] Passwords hashed with argon2id. Minimum 10 characters, checked against a short list of very common passwords (a full breached-password check is not done).
+- [x] Access JWT 15 min. Refresh token rotating and stored hashed. Reuse detection revokes the whole family.
 - [ ] Mobile tokens in `expo-secure-store` (available in Expo Go). PIN hash stored only on the device and the server-side device record.
 - [ ] Web: httpOnly, Secure, SameSite=Lax cookies for refresh. CSRF token for cookie-auth mutations.
 
 **Multi-tenancy**
-- [ ] Every Prisma query on a tenant table goes through the tenant-scoped client extension in `packages/db`.
+- [x] Every Prisma query on a tenant table goes through the tenant-scoped client extension in `packages/db`.
 - [ ] A lint rule or code review checklist flags raw Prisma queries (`$queryRaw`) without `org_id`.
-- [ ] Integration test: user of org A requests every list/detail endpoint for org B IDs → 404.
+- [ ] Integration test: user of org A requests every list/detail endpoint for org B IDs → 404. (Done for reports, deliveries, channels, invites and members; extend as endpoints are added.)
 - [ ] (S) PostgreSQL RLS policies, added through a raw-SQL Prisma migration.
 
 **Input and output**
-- [ ] zod validation on every request body, query and param.
-- [ ] Output DTOs are also allow-listed. Never return Prisma models directly.
+- [x] zod validation on every request body, query and param.
+- [x] Output DTOs are also allow-listed. Never return Prisma models directly.
 - [ ] File uploads: MIME sniffing, size limits, image re-encoding (strips EXIF and payloads), private bucket, short-lived signed URLs.
 - [ ] Markdown from the LLM or users is sanitised before HTML rendering.
 
@@ -101,3 +101,13 @@ Implemented as a permission map in `packages/shared/src/permissions.ts` *(planne
 - Integration tests for tenant isolation and the buyer projection leak test.
 - OWASP ZAP baseline scan against staging (P5).
 - A manual review of the ASVS L1 checklist, recorded in `docs/security-review.md` *(planned)*.
+
+## Linked accounts and automation (December 2026)
+
+- [x] Connection credentials are AES-256-GCM encrypted, bound to their row, never returned by the API, and wiped on disconnect.
+- [x] Outbound webhook targets must be public HTTPS; private ranges and names resolving to them are refused (SSRF); redirects are not followed; calls are HMAC signed.
+- [x] OAuth `state` is a signed 10 minute token naming the organisation, user and provider; the one-time code is stored encrypted and exchanged by the worker.
+- [x] Message templates see only allow-listed customer facts, and a missing value stops the step.
+- [x] Inbound hook URLs are bearer secrets: hashed at rest, rotatable, rate limited.
+- [ ] Tokens refreshed by providers (Google) are re-encrypted on every refresh: built, proven only against a stand-in.
+- [ ] Rotating `ENCRYPTION_KEY` without making everyone reconnect (key versioning) is not built.

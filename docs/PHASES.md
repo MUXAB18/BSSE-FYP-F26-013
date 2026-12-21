@@ -92,7 +92,7 @@ gantt
 
 **Exit gate:** a user signs up on web, invites a worker, and the worker logs in on the phone. A test event flows API → outbox → queue → worker log. CI is green.
 
-**Status:** todo
+**Status:** doing. Backend slice started December 2026: `packages/shared`, `packages/domain`, `packages/db` (tenancy, customers, reports, deliveries, outbox; two migrations), `apps/api` (reports, deliveries, channels), `apps/worker` (outbox relay, send-delivery job, fake providers, memory and BullMQ queues), `infra/docker-compose.yml`. Linked accounts and automations built in the API and worker (fake connectors; live adapters tested only against stand-ins; see docs/INTEGRATIONS.md). Auth done in the API (sign-up, login, rotating refresh tokens, sessions, invites, RBAC, audit log; not the web screens, Google sign-in, worker phone OTP and PIN, or emailed invites). Not started: `packages/config`, `packages/api-client`, OpenAPI, CI, staging, mobile and web shell work. Redis and BullMQ are written but not yet run against a real Redis.
 
 ---
 

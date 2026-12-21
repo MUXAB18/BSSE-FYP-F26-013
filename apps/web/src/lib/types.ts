@@ -219,4 +219,45 @@ export interface AppData {
   members: Member[];
   /** Pieces finished per day across all stages, oldest first; last = today. */
   dailyOutput: { date: string; qty: number }[];
+  /** CRM assistant (F-CRM-05 to F-CRM-09): which rules are on, what they did, and suggestions put away. */
+  crmAuto: CrmAuto;
+  /** Report delivery (F-AI-04, F-NTF-04): which channels each customer gets, and the outbox. */
+  delivery: DeliveryState;
+  /** Linked accounts and automations (F-INT-01 to F-INT-04). */
+  links: LinksState;
+}
+export type ProviderId = "whatsapp_cloud" | "facebook_page" | "instagram" | "telegram_bot" | "email_smtp" | "google_sheets" | "webhook";
+export interface LinkedAccount { id: string; provider: ProviderId; label: string; status: "connected" | "needs_attention"; /** Non-secret display text, never a credential. */ detail: string; at: string; }
+export type FlowCondition = { field: string; op: "eq" | "neq" | "contains" | "gt" | "lt" | "exists"; value?: string };
+export type FlowAction =
+  | { type: "send_message"; accountId: string; to: string; text: string }
+  | { type: "post_page"; accountId: string; text: string; imageUrl?: string }
+  | { type: "append_row"; accountId: string; tab: string; values: string[] }
+  | { type: "call_webhook"; accountId: string };
+export interface Flow { id: string; name: string; enabled: boolean; event: string; conditions: FlowCondition[]; actions: FlowAction[]; }
+export interface FlowRun { id: string; flowId: string; flowName: string; event: string; at: string; status: "succeeded" | "failed"; lines: string[]; }
+export interface LinksState { accounts: LinkedAccount[]; flows: Flow[]; runs: FlowRun[]; /** Rows appended to in-app sheets, keyed by tab name. */ sheets: Record<string, string[][]>; }
+export type Channel = "email" | "whatsapp" | "sms" | "portal";
+export type DeliveryStatus = "queued" | "sent" | "delivered" | "failed";
+export interface Delivery {
+  id: string;
+  reportId: string;
+  buyerId: string;
+  channel: Channel;
+  /** Where it went, for example an email address. Empty when none was on file. */
+  to: string;
+  status: DeliveryStatus;
+  attempts: number;
+  at: string;
+  error?: string;
+  /** Set when this copy was sent because another channel failed. */
+  fallbackFor?: Channel;
+  text: string;
+}
+export interface DeliveryState { prefs: Record<string, Channel[]>; items: Delivery[]; }
+export type CrmRuleId = "new_lead" | "unanswered" | "quiet_lead" | "quote_chase" | "payment_overdue";
+export interface CrmAuto {
+  rules: Record<CrmRuleId, boolean>;
+  log: { id: string; at: string; rule: CrmRuleId; name: string; text: string }[];
+  dismissed: string[];
 }

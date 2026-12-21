@@ -66,7 +66,7 @@ export const vendors: Vendor[] = [
 
 
 export const org = {
-  name: "Chenab Sports Industries",
+  name: "Musab Industries",
   city: "Sialkot, Pakistan",
   ntn: "0000000-0",
   chamber: "Sialkot Chamber of Commerce & Industry",
@@ -75,9 +75,9 @@ export const org = {
   verificationExpiresAt: "2027-08-14",
 };
 export const members: Member[] = [
-  { id: "u1", name: "Ayesha Malik", contact: "ayesha@chenab.example", role: "owner", status: "active" },
-  { id: "u2", name: "Usman Tariq", contact: "usman@chenab.example", role: "manager", status: "active" },
-  { id: "u3", name: "Hina Raza", contact: "hina@chenab.example", role: "manager", status: "active" },
+  { id: "u1", name: "Musab Iftikhar", contact: "musab@musab.example", role: "owner", status: "active" },
+  { id: "u2", name: "Usman Tariq", contact: "usman@musab.example", role: "manager", status: "active" },
+  { id: "u3", name: "Hina Raza", contact: "hina@musab.example", role: "manager", status: "active" },
   { id: "u4", name: "Imran Butt", contact: "+92 300 0000011", role: "supervisor", status: "active" },
   { id: "u5", name: "Saleem Akhtar", contact: "+92 300 0000012", role: "worker", status: "active" },
   { id: "u6", name: "Nasreen Bibi", contact: "+92 300 0000013", role: "worker", status: "invited" },

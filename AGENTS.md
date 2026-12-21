@@ -17,6 +17,7 @@ The app-level files `apps/web/AGENTS.md` (Next.js) and `apps/mobile/AGENTS.md` (
 | LLM features | [docs/AI_REPORTING.md](docs/AI_REPORTING.md) |
 | ETA / risk | [docs/DELIVERY_PROMISE_ENGINE.md](docs/DELIVERY_PROMISE_ENGINE.md) |
 | Buyer views, trace, vendors | [docs/TRACEABILITY_PRIVACY.md](docs/TRACEABILITY_PRIVACY.md), [docs/SECURITY.md](docs/SECURITY.md) |
+| Linked accounts, automations, n8n | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
 | Tests | [docs/TESTING.md](docs/TESTING.md) |
 
 ## 2. Stack (decided)
@@ -24,10 +25,10 @@ The app-level files `apps/web/AGENTS.md` (Next.js) and `apps/mobile/AGENTS.md` (
 - npm workspaces monorepo: `apps/*`, `packages/*`.
 - `apps/web`: Next.js 16 (App Router) + Tailwind 4. Exporter, buyer and admin UIs. It talks to the API and never accesses the DB directly.
 - `apps/mobile`: **React Native + Expo (SDK 58), run in Expo Go**, Expo Router in `src/app/`. Worker/vendor app.
-- `apps/api` *(planned)*: NestJS REST + SSE. `apps/worker` *(planned)*: BullMQ jobs.
-- `packages/db` *(planned)*: **Prisma ORM**. `schema.prisma` + `prisma/migrations/` are the database source of truth.
-- `packages/shared` *(planned)*: zod schemas, types, state machines, permissions, i18n strings.
-- `packages/domain` *(planned)*: pure logic (DPE, hash chain, payment rules). No I/O.
+- `apps/api` *(started)*: NestJS (Fastify) REST. Auth, team and invites, reports, deliveries and channels so far. `apps/worker` *(started)*: outbox relay, BullMQ adapter, fake providers. Run both with `tsx` (no build step yet).
+- `packages/db` *(started)*: **Prisma 7** with the pg driver adapter. `schema.prisma` + `prisma/migrations/` are the database source of truth.
+- `packages/shared` *(started)*: zod schemas, types, state machines, permissions, i18n strings.
+- `packages/domain` *(started)*: pure logic. Report validator and message builder so far; DPE, hash chain and payment rules still live in `apps/web/src/lib/domain` until moved. No I/O.
 - `packages/ai` *(planned)*: LLM gateway, prompts, fact packs, validators.
 
 ## 3. Hard rules
@@ -60,7 +61,12 @@ npm run dev:web                   # Next.js dev server
 npm run dev:mobile                # Expo dev server → scan the QR with Expo Go
 npm run lint:web
 # apps/mobile: npx expo install <pkg> · npx expo lint · npx tsc --noEmit
-# packages/db (planned): npx prisma migrate dev --name <change> · npx prisma generate · npx prisma db seed · npx prisma studio
+npm run dev:api · npm run dev:worker      # needs DATABASE_URL in .env (see .env.example); PROVIDERS=fake
+npm run db:deploy · npm run db:seed · npm run db:generate
+npm run test:server · npm run typecheck:server   # tests need a *_test Postgres (TEST_DATABASE_URL)
+# Linked accounts need ENCRYPTION_KEY; worker CONNECTORS=fake (default) or live. See docs/INTEGRATIONS.md.
+# Every API route needs @Public, @UserOnly or @Requires(permission) (deny by default). API needs JWT_SECRET in .env.
+# New migration: edit schema.prisma, then `npx prisma migrate dev --name <change>` in packages/db (interactive terminal)
 ```
 
 ## 6. Naming

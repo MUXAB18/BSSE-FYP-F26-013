@@ -1,0 +1,65 @@
+# Integrations and automation
+
+How Musab Industries links its own accounts (WhatsApp, Facebook, Instagram, Telegram, email, Google Sheets, n8n and any webhook) and lets reports, alerts, posts and sheet rows go out by themselves. Features: F-INT-01 to F-INT-06 in [FEATURES.md](FEATURES.md). Decision: ADR-019 in [DECISIONS.md](DECISIONS.md).
+
+## 1. How it works
+
+```
+ something happens ──► outbox row (same transaction) ──► relay ──► queue ──► automation engine ──► connector ──► the outside account
+ (report approved,                                                          │  finds enabled rules for the event
+  delivery failed,                                                          │  checks conditions, fills the template
+  a hook was called)                                                        │  runs the steps in order, one run row per (rule, event)
+```
+
+- **Connections** hold a linked account. Credentials are encrypted (AES-256-GCM, bound to the row) and never returned by the API. A background job checks them; the screen shows *connected* or *needs attention* with the reason.
+- **Automations** are `when <event> [if <conditions>] then <steps>`. Steps: send a message, post on a page, add a row to a sheet, call a webhook. A definition is rejected when a placeholder, field or step is not valid for its event, so a typo cannot ship.
+- **Safety, by construction**
+  - Templates read only allow-listed facts (customer name and contact, report headline, tracking link). Vendors, workers and prices are not in the data a template can see.
+  - A missing value stops the step. A customer never gets "Hello {{name}}" or a blank.
+  - The same event cannot run a rule twice; an interrupted run resumes after its last finished step; each step carries a key a provider can use to avoid acting twice.
+  - Webhook targets must be public HTTPS. Local and private addresses, and names that resolve to them, are refused (SSRF).
+  - Calls go out only from the worker, never inside an HTTP request. Nothing is live unless `CONNECTORS=live`.
+- **n8n, Zapier, Make** (free route to "anything else"): *Out*: a `webhook` connection plus a "call webhook" step posts signed JSON (header `x-exora-signature: sha256=<HMAC>`). *In*: an automation triggered by "something called your hook URL" gets a private URL; POST JSON to it and the rule runs. Self-hosting n8n community edition costs nothing.
+
+## 2. What is built and how far it is proven
+
+| Piece | State | Proof |
+|---|---|---|
+| Encrypted connections, catalog, sign-in (OAuth) state handling, health checks | built | API and worker tests against a real Postgres |
+| Automation engine (conditions, templates, idempotency, retry, resume, tenant isolation) | built | worker tests, real Postgres, fake connectors |
+| Inbound hook URL, rate limited | built | API tests |
+| Telegram, WhatsApp Cloud, Facebook Page post, Instagram post, Google Sheets append, SMTP, outbound webhook | **written to each provider's documented API** | **only against local stand-in servers** (`apps/worker/test/live.test.ts`). Never run against the real services. Expect small fixes on first contact. |
+| Facebook, Instagram, Google sign-in | built up to the provider hop | the real authorize URLs are built and checked, the token exchange is tested against a stand-in |
+| Web screens (Connections, Automations, Sheets) | built on the **demo store** | browser-checked; they are not wired to the API yet |
+| Receiving messages (WhatsApp, Messenger, Instagram DMs), delivery receipts from WhatsApp | **not built** | needs your public HTTPS webhook URL registered with Meta |
+| Choosing among several Facebook Pages | not built | the first Page is used |
+| A Google Sheet picker | not built | you type the spreadsheet id |
+
+## 3. What I need from you
+
+None of this blocks the code; each item unlocks one real connection. In order of effort:
+
+1. **Telegram (5 minutes, free).** Create a bot with @BotFather and send me nothing: paste the token into Connections yourself. Add the bot to a group. Good first real test.
+2. **n8n (free).** Decide whether to self-host (a small server, or Docker on any machine) or use n8n Cloud. Then create a Webhook node and paste its URL into Connections.
+3. **A public HTTPS address** for the API (for example `api.musabindustries.com`, a Railway/Fly/VPS deploy is fine). Meta and Google will not redirect to `localhost` for real users, and WhatsApp delivery receipts need it.
+4. **Meta (WhatsApp, Facebook, Instagram), the slow one.** All yours to do, in your name:
+   - a Meta developer account and a **verified Meta Business** for Musab Industries (documents; days)
+   - one **Meta app**; add the WhatsApp product; add a phone number that is not on the WhatsApp app; create a **system user permanent token**
+   - a **privacy policy URL** and **data deletion URL** (required for app review)
+   - **App review** for `pages_manage_posts`, `pages_messaging`, `instagram_content_publish`, `instagram_manage_messages` (days to weeks). Until approved, only people with a role on your Meta app can connect: you and your team can still use it.
+   - WhatsApp rule you cannot code around: a message to a customer who has not written in the last 24 hours must be an **approved template**. Free-text sends will be refused by Meta outside that window.
+5. **Google (Sheets).** A Google Cloud project, the Sheets API on, an OAuth consent screen, and an OAuth client (id and secret). Unverified apps are limited to 100 listed test users, enough for your own team.
+6. **Redis** (installing on your Mac; hosted Redis for production) and Postgres hosting.
+
+Then send me the **names of the settings you filled in, never the values**: the keys go in `.env` (see `.env.example`), not in chat or git.
+
+## 4. Settings
+
+| Variable | Used by | Meaning |
+|---|---|---|
+| `ENCRYPTION_KEY` | api, worker | 32 random bytes, base64. `openssl rand -base64 32`. Lose it and people reconnect; leak it and stored tokens are exposed. |
+| `CONNECTORS` | worker | `fake` (default) or `live`. Live sends for real. |
+| `OAUTH_MODE=fake` | api | dev only: sign-in approves itself so the flow can be tried with no developer app |
+| `OAUTH_REDIRECT_URI`, `API_BASE_URL` | api, worker | public addresses, must match what you register with Meta and Google |
+| `META_APP_ID`, `META_APP_SECRET` | api (id), worker (both) | Facebook and Instagram sign-in |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api (id), worker (both) | Google Sheets sign-in |

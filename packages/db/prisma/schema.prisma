@@ -1,0 +1,360 @@
+// Exora database, first slice: tenancy, customers, reports, delivery and the outbox.
+// Tables use snake_case through @map. See docs/DATA_MODEL.md.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum OrgKind {
+  exporter
+  buyer
+  platform
+}
+
+/// Matches the RBAC matrix in docs/SECURITY.md. What each role may do lives in packages/shared/src/permissions.ts.
+enum Role {
+  owner
+  manager
+  supervisor
+  worker
+  vendor_admin
+  vendor_worker
+  buyer_admin
+  buyer_viewer
+  qc_agent
+  platform_admin
+}
+
+enum MembershipStatus {
+  invited
+  active
+  suspended
+}
+
+enum ReportMode {
+  auto_send
+  approve_first
+  digest_only
+}
+
+enum ReportKind {
+  stage
+  delay
+  payment_reminder
+}
+
+enum ReportStatus {
+  pending_approval
+  approved
+  rejected
+}
+
+enum Channel {
+  email
+  whatsapp
+  sms
+  portal
+}
+
+enum DeliveryStatus {
+  queued
+  sent
+  delivered
+  failed
+}
+
+model Organisation {
+  id        String   @id @default(uuid()) @db.Uuid
+  kind      OrgKind  @default(exporter)
+  name      String
+  slug      String   @unique
+  country   String   @default("Pakistan")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  memberships  Membership[]
+  customers    Customer[]
+  connections  Connection[]
+  automations  Automation[]
+
+  @@map("organisations")
+}
+
+model User {
+  id           String   @id @default(uuid()) @db.Uuid
+  name         String
+  email        String?  @unique
+  phoneE164    String?  @unique @map("phone_e164")
+  passwordHash String?  @map("password_hash")
+  locale       String   @default("en")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  memberships Membership[]
+  sessions    Session[]
+
+  @@map("users")
+}
+
+model Membership {
+  id     String           @id @default(uuid()) @db.Uuid
+  orgId  String           @map("org_id") @db.Uuid
+  userId String           @map("user_id") @db.Uuid
+  role   Role
+  status MembershipStatus @default(active)
+
+  org  Organisation @relation(fields: [orgId], references: [id])
+  user User         @relation(fields: [userId], references: [id])
+
+  @@unique([orgId, userId])
+  @@map("memberships")
+}
+
+/// A company the exporter sells to. Buyer orgs and buyer links come later.
+model Customer {
+  id         String     @id @default(uuid()) @db.Uuid
+  orgId      String     @map("org_id") @db.Uuid
+  name       String
+  email      String?
+  phoneE164  String?    @map("phone_e164")
+  reportMode ReportMode @default(approve_first) @map("report_mode")
+  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+
+  org      Organisation        @relation(fields: [orgId], references: [id])
+  channels ChannelPreference[]
+  reports  Report[]
+
+  @@index([orgId])
+  @@map("customers")
+}
+
+model ChannelPreference {
+  id         String  @id @default(uuid()) @db.Uuid
+  orgId      String  @map("org_id") @db.Uuid
+  customerId String  @map("customer_id") @db.Uuid
+  channel    Channel
+  enabled    Boolean @default(true)
+
+  customer Customer @relation(fields: [customerId], references: [id])
+
+  @@unique([customerId, channel])
+  @@index([orgId])
+  @@map("channel_preferences")
+}
+
+model Report {
+  id            String       @id @default(uuid()) @db.Uuid
+  orgId         String       @map("org_id") @db.Uuid
+  customerId    String       @map("customer_id") @db.Uuid
+  kind          ReportKind
+  trigger       String
+  /// Text with {{fact}} placeholders. Numbers come only from `facts`.
+  template      String
+  facts         Json
+  /// Random and unguessable. Goes in the tracking link instead of an order id.
+  trackingToken String       @unique @default(uuid()) @map("tracking_token")
+  status        ReportStatus @default(pending_approval)
+  rejectReason  String?      @map("reject_reason")
+  approvedBy    String?      @map("approved_by") @db.Uuid
+  approvedAt    DateTime?    @map("approved_at") @db.Timestamptz()
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz()
+
+  customer   Customer         @relation(fields: [customerId], references: [id])
+  deliveries ReportDelivery[]
+
+  @@index([orgId, status])
+  @@map("reports")
+}
+
+model ReportDelivery {
+  id                String         @id @default(uuid()) @db.Uuid
+  orgId             String         @map("org_id") @db.Uuid
+  reportId          String         @map("report_id") @db.Uuid
+  customerId        String         @map("customer_id") @db.Uuid
+  channel           Channel
+  /// Address used. Empty when nothing was on file, which fails the delivery.
+  recipient         String         @default("")
+  status            DeliveryStatus @default(queued)
+  attempts          Int            @default(0)
+  providerMessageId String?        @map("provider_message_id")
+  error             String?
+  text              String
+  fallbackFor       Channel?       @map("fallback_for")
+  sentAt            DateTime?      @map("sent_at") @db.Timestamptz()
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz()
+
+  report Report @relation(fields: [reportId], references: [id])
+
+  /// One delivery per report and channel: approving twice never sends twice.
+  @@unique([reportId, channel])
+  @@index([orgId, status])
+  @@map("report_deliveries")
+}
+
+/// Transactional outbox. Rows are written in the same transaction as the state change.
+model Outbox {
+  id          BigInt    @id @default(autoincrement())
+  orgId       String    @map("org_id") @db.Uuid
+  topic       String
+  aggregateId String    @map("aggregate_id")
+  payload     Json
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  publishedAt DateTime? @map("published_at") @db.Timestamptz()
+
+  @@index([publishedAt, id])
+  @@map("outbox")
+}
+
+/// One sign-in on one device. Revoking it kills its refresh tokens and its access tokens (checked on every request).
+model Session {
+  id         String    @id @default(uuid()) @db.Uuid
+  userId     String    @map("user_id") @db.Uuid
+  userAgent  String?   @map("user_agent")
+  ip         String?
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  lastUsedAt DateTime  @default(now()) @map("last_used_at") @db.Timestamptz()
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz()
+  revokedWhy String?   @map("revoked_why")
+
+  user          User           @relation(fields: [userId], references: [id])
+  refreshTokens RefreshToken[]
+
+  @@index([userId])
+  @@map("sessions")
+}
+
+/// Rotating refresh tokens. Only a SHA-256 of the token is stored. Using one twice revokes the whole session.
+model RefreshToken {
+  id        String    @id @default(uuid()) @db.Uuid
+  sessionId String    @map("session_id") @db.Uuid
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at") @db.Timestamptz()
+  usedAt    DateTime? @map("used_at") @db.Timestamptz()
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  session Session @relation(fields: [sessionId], references: [id])
+
+  @@index([sessionId])
+  @@map("refresh_tokens")
+}
+
+model Invite {
+  id         String    @id @default(uuid()) @db.Uuid
+  orgId      String    @map("org_id") @db.Uuid
+  email      String
+  role       Role
+  /// SHA-256 of the invite token. The token itself is shown once, to the person who invited.
+  tokenHash  String    @unique @map("token_hash")
+  invitedBy  String    @map("invited_by") @db.Uuid
+  expiresAt  DateTime  @map("expires_at") @db.Timestamptz()
+  acceptedAt DateTime? @map("accepted_at") @db.Timestamptz()
+  revokedAt  DateTime? @map("revoked_at") @db.Timestamptz()
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@index([orgId])
+  @@map("invites")
+}
+
+/// Who did what. Rows are only ever added.
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  orgId       String?  @map("org_id") @db.Uuid
+  actorUserId String?  @map("actor_user_id") @db.Uuid
+  action      String
+  entity      String
+  entityId    String   @map("entity_id")
+  meta        Json     @default("{}")
+  ip          String?
+  userAgent   String?  @map("user_agent")
+  at          DateTime @default(now()) @db.Timestamptz()
+
+  @@index([orgId, at])
+  @@index([actorUserId, at])
+  @@map("audit_log")
+}
+
+enum ConnectionProvider {
+  whatsapp_cloud
+  facebook_page
+  instagram
+  telegram_bot
+  email_smtp
+  google_sheets
+  webhook
+}
+
+enum ConnectionStatus {
+  connected
+  needs_attention
+  disconnected
+}
+
+/// A linked outside account (WhatsApp number, Facebook Page, Sheet, n8n webhook...). The secret is AES-256-GCM
+/// encrypted and is never returned by the API; `meta` holds only non-secret display data.
+model Connection {
+  id            String           @id @default(uuid()) @db.Uuid
+  orgId         String           @map("org_id") @db.Uuid
+  provider      ConnectionProvider
+  label         String
+  externalId    String?          @map("external_id")
+  status        ConnectionStatus @default(connected)
+  secretEnc     String?          @map("secret_enc")
+  meta          Json             @default("{}")
+  scopes        String[]
+  expiresAt     DateTime?        @map("expires_at") @db.Timestamptz()
+  lastCheckedAt DateTime?        @map("last_checked_at") @db.Timestamptz()
+  lastError     String?          @map("last_error")
+  createdBy     String?          @map("created_by") @db.Uuid
+  createdAt     DateTime         @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime         @updatedAt @map("updated_at") @db.Timestamptz()
+
+  org Organisation @relation(fields: [orgId], references: [id])
+
+  @@unique([orgId, provider, externalId])
+  @@index([orgId])
+  @@map("connections")
+}
+
+/// When `trigger.event` happens and the conditions hold, run `actions` in order. Both are zod-validated JSON.
+model Automation {
+  id            String   @id @default(uuid()) @db.Uuid
+  orgId         String   @map("org_id") @db.Uuid
+  name          String
+  enabled       Boolean  @default(false)
+  trigger       Json
+  actions       Json
+  hookTokenHash String?  @unique @map("hook_token_hash")
+  createdBy     String?  @map("created_by") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  org  Organisation    @relation(fields: [orgId], references: [id])
+  runs AutomationRun[]
+
+  @@index([orgId, enabled])
+  @@map("automations")
+}
+
+/// One execution. (automationId, eventId) is unique, so the same event can never run an automation twice.
+model AutomationRun {
+  id           String    @id @default(uuid()) @db.Uuid
+  orgId        String    @map("org_id") @db.Uuid
+  automationId String    @map("automation_id") @db.Uuid
+  eventId      String    @map("event_id")
+  topic        String
+  status       String    @default("running")
+  steps        Json      @default("[]")
+  error        String?
+  startedAt    DateTime  @default(now()) @map("started_at") @db.Timestamptz()
+  finishedAt   DateTime? @map("finished_at") @db.Timestamptz()
+
+  automation Automation @relation(fields: [automationId], references: [id], onDelete: Cascade)
+
+  @@unique([automationId, eventId])
+  @@index([orgId, startedAt])
+  @@map("automation_runs")
+}

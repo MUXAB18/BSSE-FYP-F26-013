@@ -44,9 +44,9 @@ mindmap
 
 | ID | Feature | Pri | Status | Acceptance criteria |
 |---|---|---|---|---|
-| F-TEN-01 | Exporter sign-up creates an **organisation (tenant)** and an owner user | M | todo | Sign-up with email + password or Google. The org gets a unique slug. The owner can sign in. |
+| F-TEN-01 | Exporter sign-up creates an **organisation (tenant)** and an owner user | M | doing | Sign-up with email + password or Google. The org gets a unique slug. The owner can sign in. API done for email + password (`POST /v1/auth/signup`); Google and the web screens are not. |
 | F-TEN-02 | Organisation profile (name, address, product categories, logo, NTN, chamber membership no.) | M | todo | The profile can be edited. Logo is stored in object storage. |
-| F-TEN-03 | Invite team members by email or phone with a role | M | todo | The invite link expires after 7 days. Accepting creates a membership. |
+| F-TEN-03 | Invite team members by email or phone with a role | M | doing | The invite link expires after 7 days. Accepting creates a membership. API done; the link is returned to the inviter, but nothing emails it yet and phone invites do not exist. |
 | F-VER-01 | Upload verification documents (Chamber membership certificate, NTN certificate, optional SECP and export registration) | M | todo | PDF and image files ≤ 10 MB. Stored privately. Status becomes `submitted`. |
 | F-VER-02 | Admin verification queue: approve or reject with a reason | M | todo | Approve sets `verified` and starts an expiry timer (1 year). Reject notifies the owner with the reason. |
 | F-VER-03 | **Verified badge** shown to buyers with verification date and chamber name | M | todo | Unverified orgs cannot invite buyers or send buyer reports. |
@@ -58,10 +58,10 @@ mindmap
 
 | ID | Feature | Pri | Status | Acceptance criteria |
 |---|---|---|---|---|
-| F-IAM-01 | Roles: `owner`, `manager`, `supervisor`, `worker`, `vendor_admin`, `vendor_worker`, `buyer_admin`, `buyer_viewer`, `qc_agent`, `platform_admin` | M | todo | The permission matrix in [SECURITY.md §3](SECURITY.md#3-rbac-matrix) is enforced by API guards and has tests. |
+| F-IAM-01 | Roles: `owner`, `manager`, `supervisor`, `worker`, `vendor_admin`, `vendor_worker`, `buyer_admin`, `buyer_viewer`, `qc_agent`, `platform_admin` | M | doing | The permission matrix in [SECURITY.md §3](SECURITY.md#3-rbac-matrix) is enforced by API guards and has tests. |
 | F-IAM-02 | Worker login with **phone number + OTP**, then a 4-digit PIN on that device | M | todo | OTP by SMS or WhatsApp. After the first login, the PIN unlocks the app offline. |
 | F-IAM-03 | **Shared-device mode**: a supervisor phone lets several workers switch by tapping their avatar and entering their PIN | S | todo | Each update records the real worker ID. |
-| F-IAM-04 | Session management and refresh tokens. Owners can revoke devices. | M | todo | |
+| F-IAM-04 | Session management and refresh tokens. Owners can revoke devices. | M | doing | API done: rotation with reuse detection, per-user session list and revoke. An owner revoking someone else's device is not built. |
 | F-IAM-05 | A user can belong to several orgs (e.g. a vendor serving 3 exporters) and switch between them | S | todo | Each org's data is isolated. The org switcher is in the worker app. |
 | F-IAM-06 | 2FA (TOTP) for owner and admin | C | todo | |
 
@@ -237,6 +237,35 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-CRM-02 | Explainable lead score (0–100) | S | doing | Rule-based. The parts shown always add up to the score. |
 | F-CRM-03 | Turn a quoted lead into a customer (buyer) | S | doing | Happens once. People, tasks and messages carry over. |
 | F-CRM-04 | Customer profile: company data, people, tasks, message log, orders, money owed, CSV export | S | doing | Totals are kept separate per currency. |
+| F-CRM-05 | Next best action: a ranked list of what to do today across leads and customers | S | doing | Each suggestion says why. Dismissed or acted-on ones disappear. |
+| F-CRM-06 | Message drafts (reply, quote chase, samples, payment reminder, win back) | S | doing | Numbers come from fact placeholders filled by code. Nothing is sent from Exora: the person opens WhatsApp or email and the message is logged. |
+| F-CRM-07 | CRM automations: five switchable rules that add follow-up steps | S | doing | Running twice never adds the same step. Every run is logged. |
+| F-CRM-08 | Customer health score (0–100) | C | doing | Explainable: the parts shown add up to the score. |
+| F-CRM-09 | Paste a message to create a lead | C | doing | Fields are read by pattern matching (LLM later); a person checks them and missing fields block saving. |
+
+### Report delivery and tracking (December 2026)
+
+> Built in `apps/web` with a **fake provider**: nothing is sent outside the browser. Real WhatsApp, email and SMS need the planned API and worker (rule 4), so these stay `doing`.
+
+| ID | Feature | Pri | Status | Acceptance criteria |
+|---|---|---|---|---|
+| F-AI-04a | Outbox: an approved or auto-sent report becomes one queued message per channel (email, WhatsApp, SMS, portal) | M | doing | Queuing the same report twice changes nothing. Every message passes the report validator and carries the tracking link. Backend slice exists (`POST /v1/reports/{id}/approve`, worker, fake provider); the web demo does not call it yet. |
+| F-AI-04b | Channel choice per customer, with a warning when nothing is on file | S | doing | A channel with no address fails visibly. |
+| F-NTF-04a | Failed WhatsApp or SMS falls back to email once; failed messages can be retried | S | doing | The email says why it was sent that way. |
+| F-BUY-05a | Read-only tracking page per order (`/track/<token>`) | S | doing | Uses the buyer projection only: no vendors, workers or prices. Demo token is not secret or expiring yet. |
+
+### Linked accounts and automation (December 2026)
+
+> Backend built and tested against fake connectors and local stand-ins; the screens run on the demo store. Details and what is not proven: [INTEGRATIONS.md](INTEGRATIONS.md) §2.
+
+| ID | Feature | Pri | Status | Acceptance criteria |
+|---|---|---|---|---|
+| F-INT-01 | Link accounts: WhatsApp Cloud, Facebook Page, Instagram, Telegram, email (SMTP), Google Sheets, webhook | M | doing | Credentials are encrypted and never shown again. A background job verifies them. Disconnecting forgets the secret at once. Real providers verified only against stand-ins. |
+| F-INT-02 | Automation rules: event, conditions, ordered steps (send, post, add row, call webhook) | M | doing | A rule with a made-up field, a step the account cannot do, or another organisation's account is refused. A missing value stops the step. The same event never runs a rule twice. |
+| F-INT-03 | Inbound hook URL so n8n, Zapier, Make or a form can start a rule | S | doing | Token shown once, only its hash stored, rotatable, rate limited. |
+| F-INT-04 | Sheets: rows added by rules (in-app sheet with CSV, Google Sheets when connected) | S | doing | A row is added once per event. |
+| F-INT-05 | Receive customer messages (WhatsApp, Messenger, Instagram) into the CRM | C | todo | Needs a public webhook registered with Meta. Not started. |
+| F-INT-06 | Connections and Automations screens wired to the API | M | todo | The screens use the demo store today. |
 
 ### Proposed additions (December 2026)
 

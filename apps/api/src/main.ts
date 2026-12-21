@@ -1,0 +1,24 @@
+import { createClient } from "@exora/db";
+import { createApp } from "./app";
+
+try { process.loadEnvFile(new URL("../../../.env", import.meta.url).pathname); } catch { /* real env in CI and prod */ }
+const jwtSecret = process.env.JWT_SECRET;
+if (!jwtSecret) throw new Error("JWT_SECRET is not set. Generate one with: openssl rand -base64 48");
+
+const prisma = createClient();
+const app = await createApp(prisma, {
+  jwtSecret,
+  trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track",
+  webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3001",
+  apiBaseUrl: process.env.API_BASE_URL ?? "http://localhost:4000",
+  encryptionKey: process.env.ENCRYPTION_KEY ?? "",
+  oauth: {
+    redirectUri: process.env.OAUTH_REDIRECT_URI ?? "http://localhost:4000/v1/connections/oauth/callback",
+    fake: process.env.OAUTH_MODE === "fake",
+    ...(process.env.META_APP_ID ? { meta: { appId: process.env.META_APP_ID } } : {}),
+    ...(process.env.GOOGLE_CLIENT_ID ? { google: { clientId: process.env.GOOGLE_CLIENT_ID } } : {}),
+  },
+});
+const port = Number(process.env.API_PORT ?? 4000);
+await app.listen(port, "127.0.0.1");
+console.log(`API on http://127.0.0.1:${port}/v1`);

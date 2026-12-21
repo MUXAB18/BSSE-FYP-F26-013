@@ -6,11 +6,14 @@ import { buildDemoData, makeLots } from "./demo/data";
 import { activeLoad, computePromise, type Promise_ } from "./domain/dpe";
 import { allLotsDone, applyProgress, canTransition, isActive, splitIntoLots } from "./domain/orders";
 import { canConvert } from "./domain/leads";
+import { planAutomation } from "./domain/crm-ai";
+import { advance, enqueueReport, inFlight } from "./domain/delivery";
+import { contextFor, provider, RECIPES, runFlows, sampleContext } from "./domain/flows";
 import { buildMilestones } from "./domain/payments";
 import { validateReport } from "./domain/reports";
 import { nextStep } from "./domain/simulate";
 import { num } from "./format";
-import type { AppData, Assignee, Buyer, Contact, CrmMessage, CrmRecord, CrmTask, Currency, Incoterm, Issue, Lead, LeadStage, Member, Order, OrderStatus, Report, Vendor } from "./types";
+import type { AppData, Assignee, Channel, CrmRuleId, Buyer, Contact, CrmMessage, CrmRecord, CrmTask, Currency, Flow, Incoterm, Issue, LinkedAccount, Lead, LeadStage, Member, Order, OrderStatus, ProviderId, Report, Vendor } from "./types";
 
 /**
  * In-memory stand-in for the API. Screens only use useApp(), so swapping this provider for
@@ -44,9 +47,27 @@ export type Action =
   | { type: "updateMember"; memberId: string; patch: Partial<Pick<Member, "name" | "contact" | "photo">> }
   | { type: "addIssue"; issue: Issue }
   | { type: "resolveIssue"; issueId: string }
+  | { type: "setChannels"; buyerId: string; channels: Channel[] }
+  | { type: "deliveryTick" }
+  | { type: "linkAccount"; provider: ProviderId; label: string; detail: string }
+  | { type: "unlinkAccount"; id: string }
+  | { type: "saveFlow"; flow: Flow }
+  | { type: "toggleFlow"; id: string; on: boolean }
+  | { type: "deleteFlow"; id: string }
+  | { type: "testFlow"; id: string }
+  | { type: "addRecipe"; recipeId: string; accountId: string }
+  | { type: "deliveryRetry"; id: string }
+  | { type: "crmRule"; rule: CrmRuleId; on: boolean }
+  | { type: "crmRun" }
+  | { type: "crmDismiss"; key: string }
   | { type: "readNotifications" };
 
-const ACTOR = "Ayesha Malik";
+const ACTOR = "Musab Iftikhar";
+/** Runs the automations that listen for an event, with allow-listed facts only. */
+function fireFlows(s: AppData, topic: string, id: string, key: string): AppData {
+  const at = nowIso(), ctx = contextFor(s, topic, id, at);
+  return ctx ? { ...s, links: runFlows(s.links, topic, key, ctx, at) } : s;
+}
 export const nowIso = () => {
   const d = new Date();
   return `${TODAY}T${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
@@ -118,13 +139,18 @@ export function reduce(s: AppData, a: Action): AppData {
         const report: Report = {
           id: `r-${order.id}-${next.events.length}`, orderId: order.id, buyerId: buyer.id, kind: "stage",
           trigger: `Lot ${lot.lotNo} finished ${stageName(a.code).toLowerCase()}`, createdAt: nowIso(), status: auto ? "sent" : "pending_approval",
-          template: "Hello,\n\n{{stage}} is finished for lot {{lotNo}} of your order {{po}}. {{qtyDone}} pieces passed this stage.\n\nChenab Sports Industries",
+          template: "Hello,\n\n{{stage}} is finished for lot {{lotNo}} of your order {{po}}. {{qtyDone}} pieces passed this stage.\n\nMusab Industries",
           facts: { stage: stageName(a.code), lotNo: String(lot.lotNo), po: order.buyerPoNo, qtyDone: num(stage.qtyDone), totalQty: num(order.quantity) },
         };
         out = {
           ...out, reports: [report, ...out.reports],
           notifications: [{ id: `n-${report.id}`, title: auto ? "Report sent" : "Report waiting for approval", body: `${buyer.name}, ${order.code}`, href: "/reports", at: nowIso(), read: false }, ...out.notifications],
         };
+      }
+      if (r.completed && buyer && buyer.reportMode === "auto_send") {
+        const rid = `r-${order.id}-${next.events.length}`;
+        out = { ...out, delivery: enqueueReport(out, rid, nowIso()) };
+        out = fireFlows(out, "report.approved", rid, `report-${rid}`);
       }
       return out;
     }
@@ -138,8 +164,56 @@ export function reduce(s: AppData, a: Action): AppData {
     }
     case "approveReport": {
       const names = s.vendors.map((v) => v.name);
-      return { ...s, reports: s.reports.map((r) => (r.id === a.reportId && r.status === "pending_approval" && !validateReport(r.template, r.facts, names).length ? { ...r, status: "sent" } : r)) };
+      const next = { ...s, reports: s.reports.map((r) => (r.id === a.reportId && r.status === "pending_approval" && !validateReport(r.template, r.facts, names).length ? { ...r, status: "sent" as const } : r)) };
+      const queued = { ...next, delivery: enqueueReport(next, a.reportId, nowIso()) };
+      const was = s.reports.find((r) => r.id === a.reportId)?.status, now = next.reports.find((r) => r.id === a.reportId)?.status;
+      return was === "pending_approval" && now === "sent" ? fireFlows(queued, "report.approved", a.reportId, `report-${a.reportId}`) : queued;
     }
+    case "setChannels":
+      return { ...s, delivery: { ...s.delivery, prefs: { ...s.delivery.prefs, [a.buyerId]: a.channels } } };
+    case "deliveryTick": {
+      if (!inFlight(s.delivery)) return s;
+      let out: AppData = { ...s, delivery: advance(s, nowIso()) };
+      const before = new Map(s.delivery.items.map((d) => [d.id, d.status]));
+      for (const d of out.delivery.items) {
+        if (before.get(d.id) === d.status) continue;
+        if (d.status === "failed") out = fireFlows(out, "delivery.failed", d.id, `delivery-${d.id}-failed-${d.attempts}`);
+        else if (d.status === "delivered") out = fireFlows(out, "delivery.delivered", d.id, `delivery-${d.id}-delivered`);
+      }
+      return out;
+    }
+    case "linkAccount": {
+      const info = provider(a.provider), n = s.links.accounts.filter((x) => x.provider === a.provider).length;
+      const acc: LinkedAccount = { id: `acc-${a.provider}-${n + 1}-${s.links.accounts.length}`, provider: a.provider, label: a.label || info.name, status: "connected", detail: a.detail, at: nowIso() };
+      return { ...s, links: { ...s.links, accounts: [...s.links.accounts, acc] } };
+    }
+    case "unlinkAccount":
+      return { ...s, links: { ...s.links, accounts: s.links.accounts.filter((x) => x.id !== a.id), flows: s.links.flows.map((f) => (f.actions.some((x) => x.accountId === a.id) ? { ...f, enabled: false } : f)) } };
+    case "saveFlow": {
+      const has = s.links.flows.some((f) => f.id === a.flow.id);
+      return { ...s, links: { ...s.links, flows: has ? s.links.flows.map((f) => (f.id === a.flow.id ? a.flow : f)) : [...s.links.flows, a.flow] } };
+    }
+    case "toggleFlow":
+      return { ...s, links: { ...s.links, flows: s.links.flows.map((f) => (f.id === a.id ? { ...f, enabled: a.on } : f)) } };
+    case "deleteFlow":
+      return { ...s, links: { ...s.links, flows: s.links.flows.filter((f) => f.id !== a.id) } };
+    case "addRecipe": {
+      const r = RECIPES.find((x) => x.id === a.recipeId);
+      return r ? { ...s, links: { ...s.links, flows: [...s.links.flows, { id: `flow-${a.recipeId}-${s.links.flows.length}`, enabled: true, ...r.make(a.accountId) }] } } : s;
+    }
+    case "testFlow": {
+      // Runs the rule once with the newest real data, so you see exactly what it would do. Nothing leaves this computer.
+      const f = s.links.flows.find((x) => x.id === a.id);
+      if (!f) return s;
+      const id = f.event === "report.approved" ? s.reports.find((r) => r.status === "sent")?.id : s.delivery.items.find((d) => (f.event === "delivery.failed" ? d.status === "failed" : d.status === "delivered"))?.id;
+      const at = nowIso(), ctx = (id && contextFor(s, f.event, id, at)) || sampleContext(f.event);
+      // Conditions are skipped for a test, so you always see what the steps would do. The run is labelled, and the rule itself stays as it was.
+      const probe = { ...s.links, flows: s.links.flows.map((x) => (x.id === f.id ? { ...x, enabled: true, conditions: [], name: `${x.name} (test)` } : x)) };
+      const res = runFlows(probe, f.event, `test-${Date.now()}`, ctx, at, f.id);
+      return { ...s, links: { ...s.links, runs: res.runs, sheets: res.sheets } };
+    }
+    case "deliveryRetry":
+      return { ...s, delivery: { ...s.delivery, items: s.delivery.items.map((d) => (d.id === a.id && d.status === "failed" ? { ...d, status: "queued" as const, error: undefined } : d)) } };
     case "rejectReport":
       return { ...s, reports: s.reports.map((r) => (r.id === a.reportId ? { ...r, status: "rejected", rejectReason: a.reason } : r)) };
     case "editReport":
@@ -195,6 +269,19 @@ export function reduce(s: AppData, a: Action): AppData {
     }
     case "resolveIssue":
       return { ...s, issues: s.issues.map((i) => (i.id === a.issueId ? { ...i, status: "resolved" } : i)) };
+    case "crmRule":
+      return { ...s, crmAuto: { ...s.crmAuto, rules: { ...s.crmAuto.rules, [a.rule]: a.on } } };
+    case "crmDismiss":
+      return s.crmAuto.dismissed.includes(a.key) ? s : { ...s, crmAuto: { ...s.crmAuto, dismissed: [...s.crmAuto.dismissed, a.key] } };
+    case "crmRun": {
+      // Safe to repeat: a rule never adds a step that is already open or was added today.
+      const items = planAutomation(s, s.crmAuto.rules, TODAY);
+      if (!items.length) return s;
+      let out = s;
+      for (const it of items) out = editCrm(out, it.on, (c) => ({ ...c, tasks: [...c.tasks, it.task] }));
+      const at = nowIso();
+      return { ...out, crmAuto: { ...out.crmAuto, log: [...items.map((it) => ({ id: it.task.id, at, rule: it.rule, name: it.name, text: it.task.text })), ...out.crmAuto.log] } };
+    }
     case "readNotifications":
       return { ...s, notifications: s.notifications.map((n) => ({ ...n, read: true })) };
   }
@@ -216,6 +303,13 @@ const Ctx = createContext<AppValue | null>(null);
 export function AppProvider({ children }: { children: ReactNode }) {
   const [state, dispatch] = useReducer(reduce, undefined, buildDemoData);
   const [live, setLive] = useState(false);
+  // The fake delivery provider works through the outbox one step at a time (queued, sent, delivered).
+  const flying = inFlight(state.delivery);
+  useEffect(() => {
+    if (!flying) return;
+    const t = setTimeout(() => dispatch({ type: "deliveryTick" }), 1400);
+    return () => clearTimeout(t);
+  }, [flying, state.delivery]);
   const [liveUpdate, setLiveUpdate] = useState<AppValue["liveUpdate"]>(null);
   // Every update changes the state, which schedules the next one.
   useEffect(() => {

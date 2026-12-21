@@ -1,13 +1,14 @@
 "use client";
 
 import {
-  Bell, Calculator, CalendarDays, ChartColumn, ClipboardList, ClipboardPaste, Factory, FileCheck2, House, Menu, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Settings, Sun, Target, TriangleAlert, Truck, Users, Wallet, X, type LucideIcon,
+  Bell, Calculator, CalendarDays, ChartColumn, ClipboardList, ClipboardPaste, Factory, FileCheck2, House, Link2, Menu, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Send, Settings, Sparkles, Sun, Target, TriangleAlert, Truck, Users, Wallet, Workflow, X, type LucideIcon,
 } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { TODAY } from "@/lib/demo/catalog";
+import { suggestions } from "@/lib/domain/crm-ai";
 import { isOpen, nextTask } from "@/lib/domain/leads";
 import { isActive } from "@/lib/domain/orders";
 import { milestoneStatus } from "@/lib/domain/payments";
@@ -19,9 +20,9 @@ import { Avatar, btn } from "./ui";
 type Item = [href: string, label: string, icon: LucideIcon];
 const NAV: { title?: string; items: Item[] }[] = [
   { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", CalendarDays]] },
-  { title: "Sales", items: [["/leads", "Leads", Target], ["/buyers", "Customers", Users], ["/planner", "Order planner", Calculator]] },
+  { title: "Sales", items: [["/crm", "CRM assistant", Sparkles], ["/leads", "Leads", Target], ["/buyers", "Customers", Users], ["/planner", "Order planner", Calculator]] },
   { title: "Work", items: [["/orders", "Orders", ClipboardList], ["/production", "Production", Factory], ["/vendors", "Vendors", Truck], ["/issues", "Issues", TriangleAlert]] },
-  { title: "Follow-up", items: [["/reports", "Reports", FileCheck2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartColumn]] },
+  { title: "Follow-up", items: [["/reports", "Reports", FileCheck2], ["/delivery", "Delivery", Send], ["/automations", "Automations", Workflow], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartColumn]] },
 ];
 
 /** Open state for a small menu that closes on Escape or a click elsewhere. */
@@ -60,7 +61,7 @@ export function Shell({ children }: { children: ReactNode }) {
 
 function Sidebar({ onGo }: { onGo: () => void }) {
   const path = usePathname();
-  const { reports, leads, buyers, members, promises, orders, issues } = useApp();
+  const { reports, leads, buyers, members, promises, orders, issues, crmAuto, delivery, links } = useApp();
   const [nav, setNav] = usePref("nav");
   const mini = nav === "mini";
   const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
@@ -68,6 +69,10 @@ function Sidebar({ onGo }: { onGo: () => void }) {
   const badge: Record<string, [n: number, what: string]> = {
     "/issues": [issues.filter((i) => i.status === "open").length, "open"],
     "/reports": [reports.filter((r) => r.status === "pending_approval").length, "waiting for approval"],
+    "/delivery": [delivery.items.filter((d) => d.status === "failed").length, "failed"],
+    "/automations": [links.runs.filter((r) => r.status === "failed").length, "failed runs"],
+    "/connections": [links.accounts.filter((a) => a.status !== "connected").length, "need attention"],
+    "/crm": [suggestions({ leads, buyers, orders }, TODAY).filter((x) => !crmAuto.dismissed.includes(x.key)).length, "suggestions"],
     "/leads": [leads.filter((l) => isOpen(l) && (nextTask(l.crm.tasks)?.due ?? "9") <= TODAY).length, "to follow up today"],
     "/orders": [[...promises.values()].filter((p) => p.risk === "late").length, "late"],
     "/payments": [orders.filter((o) => isActive(o) || o.status === "shipped").flatMap((o) => o.milestones).filter((m) => milestoneStatus(m, TODAY) === "overdue").length, "overdue"],

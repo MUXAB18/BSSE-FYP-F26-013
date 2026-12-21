@@ -1,3 +1,6 @@
+import { defaultRules } from "../domain/crm-ai";
+import { seedLinks } from "../domain/flows";
+import { seedDelivery } from "../domain/delivery";
 import { buildMilestones } from "../domain/payments";
 import { splitIntoLots } from "../domain/orders";
 import { addDays, isSunday, num } from "../format";
@@ -78,7 +81,7 @@ function makeEvents(s: Spec, lots: Lot[]): OrderEvent[] {
   const add = (at: string, type: string, text: string, actor: string) => rows.push({ at, type, text, actor });
   add(`${addDays(s.confirmed, -3)}T10:20`, "order.created", `Order created from ${s.po}`, "Usman Tariq");
   if (s.status === "draft") return rows.map((r, i) => ({ ...r, seq: i + 1 }));
-  add(`${s.confirmed}T11:05`, "order.confirmed", `Confirmed and split into ${lots.length} lots`, "Ayesha Malik");
+  add(`${s.confirmed}T11:05`, "order.confirmed", `Confirmed and split into ${lots.length} lots`, "Musab Iftikhar");
 
   const done = lots.flatMap((lot) => lot.stages.map((st, i) => ({ lot, st, i })))
     .filter((x) => x.st.status === "done")
@@ -96,7 +99,7 @@ function makeEvents(s: Spec, lots: Lot[]): OrderEvent[] {
   if (s.status === "on_hold") add("2027-02-03T15:40", "order.status_changed", "Put on hold: cuff artwork change", "Usman Tariq");
   if (finished) add(`${end}T17:30`, "order.status_changed", "All lots packed, ready to ship", "Packing hall");
   if (s.status === "shipped" || s.status === "closed") add(`${s.promised}T16:10`, "order.status_changed", "Shipped", "Usman Tariq");
-  if (s.status === "closed") add(`${addDays(s.promised, 10)}T12:00`, "order.status_changed", "Closed, fully paid", "Ayesha Malik");
+  if (s.status === "closed") add(`${addDays(s.promised, 10)}T12:00`, "order.status_changed", "Closed, fully paid", "Musab Iftikhar");
   return rows.sort((a, b) => a.at.localeCompare(b.at)).map((r, i) => ({ ...r, seq: i + 1 }));
 }
 
@@ -130,7 +133,7 @@ export function buildDemoData(): AppData {
   const d = buildFullData();
   const orderIds = ["o31", "o24"], buyerIds = ["b-nord", "b-cascade"], leadIds = ["l1", "l2"], vendorIds = ["v-rehman", "v-noor", "v-ittefaq"];
   const ours = (x: { orderId: string }) => orderIds.includes(x.orderId);
-  return {
+  const demo: AppData = {
     ...d, sections: ownSections, orders: [...d.orders.filter((o) => o.id === "o31"), makeOrder(finished)], leads: d.leads.filter((l) => leadIds.includes(l.id)), vendors: d.vendors.filter((v) => vendorIds.includes(v.id)),
     // The full set talks about Cascade's jersey order, which is not here.
     buyers: d.buyers.filter((b) => buyerIds.includes(b.id)).map((b) => (b.id !== "b-cascade" ? b : {
@@ -140,6 +143,7 @@ export function buildDemoData(): AppData {
     // Output that fits a single 5,000-piece order.
     dailyOutput: d.dailyOutput.map((x) => ({ ...x, qty: Math.round((x.qty * 0.18) / 10) * 10 })),
   };
+  return { ...demo, delivery: seedDelivery(demo, `${TODAY}T08:00`) };
 }
 
 /** The larger set behind it: every order status, risk and payment term. The tests use this one. */
@@ -149,22 +153,22 @@ export function buildFullData(): AppData {
   const reports: Report[] = [
     {
       id: "r1", orderId: "o31", buyerId: "b-nord", kind: "stage", trigger: "Lot 1 finished hand stitching", createdAt: `${TODAY}T09:12`, status: "pending_approval",
-      template: "Dear Nordball team,\n\n{{stage}} is finished for lot {{lotNo}} of your order {{po}}. {{qtyDone}} balls passed and the lot has moved on to bladder fitting and inflation.\n\nStitching on the remaining lots is running slower than planned, and we are watching the ship date closely. We will write again when the next lot is complete.\n\nChenab Sports Industries",
+      template: "Dear Nordball team,\n\n{{stage}} is finished for lot {{lotNo}} of your order {{po}}. {{qtyDone}} balls passed and the lot has moved on to bladder fitting and inflation.\n\nStitching on the remaining lots is running slower than planned, and we are watching the ship date closely. We will write again when the next lot is complete.\n\nMusab Industries",
       facts: { stage: "Hand stitching", lotNo: "1", po: byId("o31").buyerPoNo, qtyDone: num(byId("o31").lots[0].stages[4].qtyDone), totalQty: num(5000) },
     },
     {
       id: "r2", orderId: "o34", buyerId: "b-cascade", kind: "delay", trigger: "Delivery risk changed to late", createdAt: `${TODAY}T08:55`, status: "pending_approval",
-      template: "Hello,\n\nWe expect order {{po}} to ship later than the {{promised}} date we agreed. Stitching capacity is the cause. We are reassigning lots to bring the date forward and will confirm a new ship date with you.\n\nChenab Sports Industries",
+      template: "Hello,\n\nWe expect order {{po}} to ship later than the {{promised}} date we agreed. Stitching capacity is the cause. We are reassigning lots to bring the date forward and will confirm a new ship date with you.\n\nMusab Industries",
       facts: { po: byId("o34").buyerPoNo, promised: "25 Feb", totalQty: num(6000) },
     },
     {
       id: "r3", orderId: "o29", buyerId: "b-halden", kind: "payment_reminder", trigger: "Balance due before shipment", createdAt: "2027-02-09T17:05", status: "pending_approval",
-      template: "Hello,\n\nYour order {{po}} is packed and ready. The remaining balance of {{balance}} is due by {{due}}, before the goods leave our factory. Please share the transfer reference once it is sent.\n\nThank you,\nChenab Sports Industries",
+      template: "Hello,\n\nYour order {{po}} is packed and ready. The remaining balance of {{balance}} is due by {{due}}, before the goods leave our factory. Please share the transfer reference once it is sent.\n\nThank you,\nMusab Industries",
       facts: { po: byId("o29").buyerPoNo, balance: `£${num(Math.round(byId("o29").milestones[1].amountMinor * 0.6) / 100)}`, due: "12 Feb" },
     },
     {
       id: "r4", orderId: "o33", buyerId: "b-halden", kind: "stage", trigger: "Lot 1 finished bladder & inflation", createdAt: "2027-02-09T14:20", status: "sent",
-      template: "Hello,\n\n{{stage}} is finished for lot {{lotNo}} of order {{po}}. {{qtyDone}} balls passed and quality check has started.\n\nChenab Sports Industries",
+      template: "Hello,\n\n{{stage}} is finished for lot {{lotNo}} of order {{po}}. {{qtyDone}} balls passed and quality check has started.\n\nMusab Industries",
       facts: { stage: "Bladder & inflation", lotNo: "1", po: byId("o33").buyerPoNo, qtyDone: num(byId("o33").lots[0].stages[5].qtyDone) },
     },
   ];
@@ -175,9 +179,9 @@ export function buildFullData(): AppData {
     return { date, qty: isSunday(date) ? 0 : pattern[i] || 3500 };
   }).slice(-14);
 
-  return {
+  const full: AppData = {
     orders, buyers: structuredClone(buyers), leads: structuredClone(leads), vendors: structuredClone(vendors), sections, issues: structuredClone(issues), reports,
-    members: structuredClone(members), dailyOutput,
+    members: structuredClone(members), dailyOutput, crmAuto: { rules: defaultRules(), log: [], dismissed: [] }, delivery: { prefs: {}, items: [] }, links: seedLinks(`${TODAY}T08:00`),
     notifications: [
       { id: "n1", title: "Report waiting for approval", body: "Nordball Sport GmbH, EX-2027-0031", href: "/reports", at: `${TODAY}T09:12`, read: false },
       { id: "n2", title: "New issue: workers absent", body: "EX-2027-0031, hand stitching", href: "/orders/o31", at: `${TODAY}T08:40`, read: false },
@@ -185,4 +189,5 @@ export function buildFullData(): AppData {
       { id: "n4", title: "Report sent", body: "Halden & Reeve Ltd, EX-2027-0033", href: "/reports", at: "2027-02-09T14:20", read: true },
     ],
   };
+  return { ...full, delivery: seedDelivery(full, `${TODAY}T08:00`) };
 }
