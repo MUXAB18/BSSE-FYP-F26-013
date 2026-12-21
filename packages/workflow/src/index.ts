@@ -1,6 +1,14 @@
 export * from "./expr";
+export * from "./schema";
 export * from "./definition";
+export * from "./handler";
 export * from "./registry";
+export * from "./events";
+export * from "./builtins";
 export * from "./validate";
 export * from "./plan";
 export * from "./interpret";
+export * from "./store";
+export * from "./versions";
+export * from "./canonical";
+export { rejectionRateDefinition, rejectionRateImplementation, registerQualityNodes, REJECTION_RATE } from "./nodes/rejection-rate";

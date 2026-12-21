@@ -71,6 +71,7 @@ gantt
 
 > Automation engine, step 1 (December 2026): `packages/workflow` exists with the expression language, graph validation, plan compiler and the execution state machine, tested including seeded duplicate and replay simulation. No database tables, queue, worker or API yet (ADR-022).
 > Automation engine, step 2 (December 2026): database foundation migrated (19 tables, RLS, state-machine triggers, job claiming in `packages/db/src/jobs.ts`; ADR-023). The engine loop, API and worker roles are not built yet.
+> Automation engine, step 3 (December 2026): typed node registry, graph validation, planner, versioning with a Postgres store and tenant-isolation tests (`docs/WORKFLOW_ENGINE.md`, ADR-024). Still no job runtime and no visual editor.
 
 **Goal:** A "walking skeleton": every app, the database, the queue and CI/CD running end to end in the cloud, with auth and tenancy in place.
 

@@ -803,17 +803,23 @@ model WorkflowVersion {
 
 /// A box in a version's graph. `config` is the flexible part; everything the engine filters on is a column.
 model WorkflowNode {
-  id        String   @id @default(uuid()) @db.Uuid
-  orgId     String   @map("org_id") @db.Uuid
-  versionId String   @map("version_id") @db.Uuid
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  versionId   String   @map("version_id") @db.Uuid
   /// Stable name inside the version, also the name used in expressions: nodes.<key>.output.
-  nodeKey   String   @map("node_key")
-  type      String
-  name      String?
-  config    Json     @default("{}")
+  nodeKey     String   @map("node_key")
+  type        String
+  name        String?
+  config      Json     @default("{}")
+  /// Version of the node type this node was built against.
+  nodeVersion Int      @default(1) @map("node_version")
+  /// A disabled node is skipped at run time.
+  enabled     Boolean  @default(true)
+  /// Input field -> expression over upstream outputs.
+  inputs      Json     @default("{}")
   /// Canvas position and similar. Never read by the engine.
-  ui        Json     @default("{}")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  ui          Json     @default("{}")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
   version  WorkflowVersion      @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Cascade)
   outgoing WorkflowConnection[] @relation("From")
@@ -826,20 +832,23 @@ model WorkflowNode {
 
 /// An arrow between two nodes of the same version.
 model WorkflowConnection {
-  id        String   @id @default(uuid()) @db.Uuid
-  orgId     String   @map("org_id") @db.Uuid
-  versionId String   @map("version_id") @db.Uuid
-  fromKey   String   @map("from_key")
-  toKey     String   @map("to_key")
-  port      String   @default("default")
-  condition String?
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  versionId  String   @map("version_id") @db.Uuid
+  fromKey    String   @map("from_key")
+  toKey      String   @map("to_key")
+  /// Output handle of the source node.
+  port       String   @default("default")
+  /// Input handle of the target node.
+  targetPort String   @default("in") @map("target_port")
+  condition  String?
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
 
   version WorkflowVersion @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Cascade)
   from    WorkflowNode    @relation("From", fields: [versionId, fromKey], references: [versionId, nodeKey], onDelete: Cascade)
   to      WorkflowNode    @relation("To", fields: [versionId, toKey], references: [versionId, nodeKey], onDelete: Cascade)
 
-  @@unique([versionId, fromKey, port, toKey])
+  @@unique([versionId, fromKey, port, toKey, targetPort])
   @@index([versionId, toKey])
   @@map("workflow_connections")
 }

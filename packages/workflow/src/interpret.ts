@@ -1,5 +1,5 @@
-import { BRANCH_TYPE } from "./registry";
-import { ExprError, test, type Json } from "./expr";
+import { NODE } from "./builtins";
+import { ExprError, evalExpr, test, type EvalOptions, type Json } from "./expr";
 import type { Plan } from "./plan";
 
 /**
@@ -9,11 +9,15 @@ import type { Plan } from "./plan";
  *
  * Every event is idempotent. Applying the same event twice changes nothing and returns no commands, which is what
  * lets a crashed or duplicated worker retry safely.
+ *
+ * Plans that contain a Repeat node validate and plan fine, but `begin` refuses to run them until the runtime phase
+ * adds iteration state. That is deliberate: a loop must never run half-implemented.
  */
 export type NodeStatus = "pending" | "ready" | "running" | "waiting" | "succeeded" | "failed" | "skipped" | "cancelled";
 export type EdgeState = "pending" | "fired" | "dead";
 export interface NodeState { status: NodeStatus; attempt: number; output?: Json; ports?: string[]; error?: string; /** A failure that an on_error path took care of. */ handled?: boolean }
-export interface ExecState { status: "running" | "succeeded" | "failed" | "cancelled"; nodes: Record<string, NodeState>; edges: Record<string, EdgeState> }
+export class UnsupportedPlanError extends Error { constructor(message: string) { super(message); this.name = "UnsupportedPlanError"; } }
+export interface ExecState { status: "running" | "succeeded" | "failed" | "cancelled"; /** The trigger this execution started from. */ entry: string; nodes: Record<string, NodeState>; edges: Record<string, EdgeState> }
 
 export type Event =
   | { type: "node_started"; nodeId: string }
@@ -27,28 +31,70 @@ export interface Result { state: ExecState; commands: Command[]; changed: boolea
 const TERMINAL = new Set<NodeStatus>(["succeeded", "failed", "skipped", "cancelled"]);
 const LIVE = new Set<NodeStatus>(["ready", "running", "waiting"]);
 
-export function initState(plan: Plan): ExecState {
+export function initState(plan: Plan, entry: string): ExecState {
   const nodes: Record<string, NodeState> = {}, edges: Record<string, EdgeState> = {};
-  for (const id of Object.keys(plan.nodes)) nodes[id] = { status: id === plan.entry ? "ready" : "pending", attempt: 0 };
+  for (const id of Object.keys(plan.nodes)) nodes[id] = { status: id === entry ? "ready" : "pending", attempt: 0 };
   for (const id of Object.keys(plan.edges)) edges[id] = "pending";
-  return { status: "running", nodes, edges };
+  return { status: "running", entry, nodes, edges };
 }
 
-/** Starts an execution: the trigger node completes at once with the event as its output. */
-export function begin(plan: Plan, triggerOutput: Json): Result {
-  const s = initState(plan);
-  const r = advance(plan, s, { type: "node_succeeded", nodeId: plan.entry, output: triggerOutput });
-  return r;
+/** Decides, for the nodes in `worklist`, whether each is now ready, skipped or still waiting for other paths. */
+function settle(plan: Plan, state: ExecState, worklist: string[], commands: Command[]) {
+  while (state.status === "running" && worklist.length) {
+    const id = worklist.shift()!;
+    const n = state.nodes[id], d = plan.nodes[id];
+    if (n.status !== "pending") continue;
+    const states = d.in.map((e) => state.edges[e]);
+    const fired = states.filter((s) => s === "fired").length, dead = states.filter((s) => s === "dead").length, total = states.length;
+    const mode = d.join?.mode ?? "any";
+    let verdict: "ready" | "skip" | "wait" = "wait";
+    if (mode === "all") verdict = dead > 0 ? "skip" : fired === total ? "ready" : "wait";
+    else if (mode === "any") verdict = fired > 0 ? "ready" : dead === total ? "skip" : "wait";
+    else { const need = d.join!.n!; verdict = fired >= need ? "ready" : dead > total - need ? "skip" : "wait"; }
+    if (verdict === "ready" && !d.enabled) verdict = "skip";          // a disabled node never runs and passes nothing on
+    if (verdict === "ready") { n.status = "ready"; commands.push({ kind: "run_node", nodeId: id }); }
+    else if (verdict === "skip") {
+      n.status = "skipped";
+      for (const eid of d.out) { state.edges[eid] = "dead"; worklist.push(plan.edges[eid].to); }
+    }
+  }
 }
 
-/** What expressions on edges and branches can read. */
+/** Starts an execution at one trigger: that trigger completes at once with the event as its output. The others are skipped. */
+export function begin(plan: Plan, entry: string, triggerOutput: Json): Result {
+  if (!plan.entries.includes(entry)) throw new UnsupportedPlanError(`${entry} is not an enabled trigger of this workflow`);
+  if (plan.loops.length > 0) throw new UnsupportedPlanError("This workflow contains a Repeat node. Running loops arrives with the execution runtime");
+  const s = initState(plan, entry);
+  const worklist: string[] = [];
+  for (const id of Object.keys(plan.nodes)) {
+    if (plan.nodes[id].category !== "trigger" || id === entry) continue;
+    s.nodes[id].status = "skipped";
+    for (const eid of plan.nodes[id].out) { s.edges[eid] = "dead"; worklist.push(plan.edges[eid].to); }
+  }
+  const pre: Command[] = [];
+  settle(plan, s, worklist, pre);
+  const r = advance(plan, s, { type: "node_succeeded", nodeId: entry, output: triggerOutput });
+  return { ...r, commands: [...pre, ...r.commands] };
+}
+
+/** What expressions on connections, branches and input bindings can read. */
 export function contextOf(plan: Plan, state: ExecState): Record<string, unknown> {
   const nodes: Record<string, { output: Json | undefined }> = {};
   for (const [id, n] of Object.entries(state.nodes)) if (n.status === "succeeded") nodes[id] = { output: n.output ?? null };
-  return { trigger: state.nodes[plan.entry]?.output ?? null, nodes };
+  return { trigger: state.nodes[state.entry]?.output ?? null, nodes };
 }
 
-export function advance(plan: Plan, prev: ExecState, ev: Event): Result {
+/**
+ * The input object for one node: every binding evaluated against what has run so far. The runtime calls this just
+ * before it hands the node to its handler. A binding that cannot be evaluated is an error the runtime treats as permanent.
+ */
+export function resolveInputs(plan: Plan, state: ExecState, nodeId: string, opts: EvalOptions = {}): Record<string, Json> {
+  const ctx = contextOf(plan, state), out: Record<string, Json> = {};
+  for (const [field, src] of Object.entries(plan.nodes[nodeId].inputs)) out[field] = evalExpr(src, ctx, opts);
+  return out;
+}
+
+export function advance(plan: Plan, prev: ExecState, ev: Event, opts: EvalOptions = {}): Result {
   const state: ExecState = structuredClone(prev);
   const commands: Command[] = [];
   const noop = (): Result => ({ state: prev, commands: [], changed: false });
@@ -82,7 +128,7 @@ export function advance(plan: Plan, prev: ExecState, ev: Event): Result {
   const failNode = (id: string, error: string) => {
     const n = state.nodes[id], d = plan.nodes[id];
     n.status = "failed"; n.error = error;
-    const errEdges = d.out.filter((e) => plan.edges[e].port === "on_error");
+    const errEdges = d.out.filter((e) => plan.edges[e].fromHandle === "on_error");
     if (errEdges.length) {
       n.handled = true;
       for (const eid of d.out) { state.edges[eid] = errEdges.includes(eid) ? "fired" : "dead"; worklist.push(plan.edges[eid].to); }
@@ -100,11 +146,11 @@ export function advance(plan: Plan, prev: ExecState, ev: Event): Result {
     let ports = ev.ports ?? ["default"];
     const ctx = () => contextOf(plan, state);
     try {
-      if (def.type === BRANCH_TYPE) ports = [test(String(def.config.expr), ctx()) ? "true" : "false"];
+      if (def.type === NODE.branch) { const result = test(String(def.config.expr), ctx(), opts); ports = [result ? "true" : "false"]; node.output = { result }; }
       node.ports = ports;
       for (const eid of def.out) {
         const e = plan.edges[eid];
-        const fire = ports.includes(e.port) && (!e.condition || test(e.condition, ctx()));
+        const fire = ports.includes(e.fromHandle) && (!e.condition || test(e.condition, ctx(), opts));
         state.edges[eid] = fire ? "fired" : "dead";
         worklist.push(e.to);
       }
@@ -116,24 +162,7 @@ export function advance(plan: Plan, prev: ExecState, ev: Event): Result {
     }
   }
 
-  // Settle downstream nodes. A node is ready, skipped (every way in is dead) or still waiting for other branches.
-  while ((state.status as ExecState["status"]) === "running" && worklist.length) {
-    const id = worklist.shift()!;
-    const n = state.nodes[id], d = plan.nodes[id];
-    if (n.status !== "pending") continue;
-    const states = d.in.map((e) => state.edges[e]);
-    const fired = states.filter((s) => s === "fired").length, dead = states.filter((s) => s === "dead").length, total = states.length;
-    const mode = d.join?.mode ?? "any";
-    let verdict: "ready" | "skip" | "wait" = "wait";
-    if (mode === "all") verdict = dead > 0 ? "skip" : fired === total ? "ready" : "wait";
-    else if (mode === "any") verdict = fired > 0 ? "ready" : dead === total ? "skip" : "wait";
-    else { const need = d.join!.n!; verdict = fired >= need ? "ready" : dead > total - need ? "skip" : "wait"; }
-    if (verdict === "ready") { n.status = "ready"; commands.push({ kind: "run_node", nodeId: id }); }
-    else if (verdict === "skip") {
-      n.status = "skipped";
-      for (const eid of d.out) { state.edges[eid] = "dead"; worklist.push(plan.edges[eid].to); }
-    }
-  }
+  settle(plan, state, worklist, commands);
 
   if ((state.status as ExecState["status"]) === "failed") return { state, commands: [{ kind: "finish", status: "failed" }], changed: true };
 
