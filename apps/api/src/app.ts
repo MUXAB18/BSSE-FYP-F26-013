@@ -7,7 +7,7 @@ import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { InvoicesController } from "./invoices.controller";
 import { InvoicesService } from "./invoices.service";
-import { ApprovalsController, ExecutionsController, OperationsController, TemplatesController, WorkflowsController } from "./flow.controllers";
+import { ApprovalsController, ExecutionsController, NodeTypesController, OperationsController, TemplatesController, WorkflowsController } from "./flow.controllers";
 import { ExecutionsService } from "./executions.service";
 import { OperationsService } from "./operations.service";
 import { WorkflowsService } from "./workflows.service";
@@ -27,7 +27,7 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController],
+      controllers: [InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },

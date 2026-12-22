@@ -1,6 +1,7 @@
 import { pathToFileURL } from "node:url";
 import { resolve } from "node:path";
 import { createDefaultRegistry } from "./builtins";
+import { registerDataNodes } from "./nodes/data";
 import { registerQualityNodes } from "./nodes/rejection-rate";
 import { ImplementationRegistry, type DefinitionRegistry } from "./registry";
 
@@ -11,6 +12,7 @@ import { ImplementationRegistry, type DefinitionRegistry } from "./registry";
 export async function loadRegistries(files: readonly string[] = [], log: (m: string, d?: Record<string, unknown>) => void = () => undefined): Promise<{ defs: DefinitionRegistry; impls: ImplementationRegistry }> {
   const defs = createDefaultRegistry(), impls = new ImplementationRegistry();
   registerQualityNodes(defs, impls);
+  registerDataNodes(defs, impls);
   for (const file of files.map((s) => s.trim()).filter(Boolean)) {
     const mod = (await import(pathToFileURL(resolve(file)).href)) as { default?: (d: DefinitionRegistry, i: ImplementationRegistry) => void };
     if (typeof mod.default !== "function") throw new Error(`${file} must export default (defs, impls) => void`);

@@ -132,3 +132,10 @@ The dashboard needed a few things the first API did not give. They are additions
 - The API is scoped to one company, so the "tenant" shown with executions is that company (sidebar header, with a switcher for people in several).
 - AI agents, Models and Business rules are "Soon" pages with no controls: there is no backend for them.
 - The Builder is read-only (structure, check, versions, restore as draft). The visual editor is not built.
+
+## 7. Additions for the visual builder (Chunk 09)
+
+- `GET /v1/node-types` (needs `workflows.read`) returns `{items}`: one entry per node type registered on the server, built from the same registry the engine runs (`nodeCatalog` in `packages/workflow/src/catalog.ts`). Each entry has `type, version, name, description, category, inputs, outputs` (port names), `configSchema` (JSON Schema made from the zod config), `configDefaults`, `inputSchema`, `outputSchema`, `outputDependsOnConfig`, `exprFields`, `sideEffect`, `permission`, `timeoutMs`, `retry` and `runnable` (true when an implementation is registered). The editor lists only `runnable` types, so it cannot offer a node the engine cannot execute.
+- New data nodes (pure, no side effects, 5 s timeout, at most 5000 items): `data.map_fields`, `data.filter`, `data.aggregate`, `data.validate` (ports `valid` / `invalid`).
+- The editor validates by calling `POST /v1/workflows/validate` with the canvas graph (debounced and on demand). It saves with `PUT /workflows/:id/draft`, publishes with `POST /workflows/:id/publish` (the server re-validates), and starts test runs with `POST /workflows/:id/executions` (`shadow: true` by default). Editing a published version calls `POST /workflows/:id/draft` or `.../versions/:no/restore`, so a published version is never changed.
+- Run overlay: `GET /executions/:id` (statuses and durations) drawn on the graph of the run's own version; `GET /executions/:id/nodes/:key` for input, output, error and logs. A step with no run row in a finished execution is shown as skipped (derived; the engine has no SKIPPED status).

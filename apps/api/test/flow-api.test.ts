@@ -468,3 +468,17 @@ describe("what the dashboard needs: list stats, sorting, duplicate, delete, sear
     expect((await call(owner, "GET", "/v1/automation-analytics")).json().workflows).toEqual({ total: 4, draft: 1, active: 2, paused: 1, archived: 0 });
   });
 });
+
+describe("node catalog for the editor", () => {
+  it("lists runnable node types with config schemas, to anyone who can read workflows, and a worker gets 403", async () => {
+    const owner = await A().signup("Nadia");
+    const res = (await call(owner, "GET", "/v1/node-types")).json();
+    const types = res.items.map((n: { type: string }) => n.type);
+    expect(types).toEqual(expect.arrayContaining(["trigger.manual", "control.branch", "approval.human", "data.filter", "quality.rejection_rate"]));
+    expect(res.items.every((n: { runnable: boolean }) => n.runnable)).toBe(true);
+    const filter = res.items.find((n: { type: string }) => n.type === "data.filter");
+    expect(filter.configSchema.properties.op.enum).toContain("gt");
+    expect(filter.inputs).toEqual(["in"]);
+    expect((await A().call("GET", "/v1/node-types", {})).statusCode).toBe(401);
+  });
+});

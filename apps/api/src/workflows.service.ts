@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { parseKey, tenantClient, type PrismaClient } from "@exora/db";
 import { can, type createWorkflowBody, type Permission } from "@exora/shared";
 import type { z } from "zod";
-import { BUILTIN_TEMPLATES, builtinTemplate, graphSchema, validateGraph, WorkflowVersioning, type GraphDef, type GraphInput, type ValidationContext } from "@exora/workflow";
+import { BUILTIN_TEMPLATES, builtinTemplate, graphSchema, nodeCatalog, validateGraph, WorkflowVersioning, type GraphDef, type GraphInput, type ValidationContext } from "@exora/workflow";
 import { PrismaStore } from "@exora/workflow/prisma";
 import { setTriggerEnabled, syncTriggers } from "@exora/workflow/triggers";
 import { audit } from "./audit";
@@ -151,6 +151,9 @@ export class WorkflowsService {
   // ------------------------------------------------------------------------------------------------ validation
   private result(r: ReturnType<typeof validateGraph>) { return { ok: r.ok, errors: r.issues.filter((i) => i.level === "error").length, warnings: r.issues.filter((i) => i.level === "warning").length, issues: r.issues.map(issueDto) }; }
   /** Checks a graph without saving anything. */
+  /** Every node type this installation can validate and run, with its config JSON Schema. Same registry the validator and worker use. */
+  nodeTypes() { return nodeCatalog(this.flow.defs, this.flow.impls); }
+
   async validateGraph(a: Actor, graph: unknown) { return this.result(validateGraph(this.parseGraph(graph), this.flow.defs, await this.context(a))); }
   /** Checks the stored draft (or, when there is none, the active version). */
   async validateStored(a: Actor, id: string) {

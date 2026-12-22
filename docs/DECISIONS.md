@@ -190,3 +190,10 @@
 - **Not built:** AI agents, models and business rules screens (no backend); the visual workflow editor.
 - **Consequences:** `next.config.ts` transpiles `@exora/shared` so the role map is shared with the server. Pages export `instant = false` because they are gated behind the session check.
 
+
+### ADR-031: Visual workflow builder on `@xyflow/react`, catalog served from the registry (Chunk 09)
+- **Decision:** the editor (`apps/web/src/features/automation/builder/`) uses `@xyflow/react` 12 for the canvas only. Execution stays in `packages/workflow`. The node library comes from `GET /v1/node-types`, built from the engine's own registries, and shows only types with a registered implementation. The canvas is never trusted: validation, publish and run all go to the server.
+- **Added nodes:** `data.map_fields`, `data.filter`, `data.aggregate`, `data.validate` (pure functions, no side effects).
+- **Mapping of the brief to real nodes:** Condition = `control.branch`, Merge = `control.join`, Delay = `control.wait`, Loop = `control.loop` (limits enforced by the engine), Parallel branch = several edges from one node plus `control.join`, Request approval = `approval.human`, Transform = `data.map_fields`.
+- **Not built:** Switch, all SialTrace business nodes (get/update order, production status, vendor, evidence, generate report, send approved notification) because no business port exists and the workflow package must not write business tables; all AI nodes because `packages/ai` does not exist yet. They are absent from the library rather than shown as decoration.
+- **Rules:** timeout and retry belong to the node type, so they are shown read-only. A published version is immutable; editing creates a draft. Test runs execute the published version, as a rehearsal by default. "Skipped" is derived from a finished run having no row for a node.

@@ -78,6 +78,12 @@ export class OperationsController {
   @Get("automation-analytics") @Requires("workflows.read") analytics(@Auth() a: Actor, @Query() query: unknown) { return this.s.analytics(a.orgId, q(analyticsQuery, query)); }
 }
 
+@Controller("v1/node-types")
+export class NodeTypesController {
+  constructor(@Inject(WorkflowsService) private readonly s: WorkflowsService) {}
+  @Get() @Requires("workflows.read") list() { return { items: this.s.nodeTypes() }; }
+}
+
 @Controller("v1/workflow-templates")
 export class TemplatesController {
   constructor(@Inject(WorkflowsService) private readonly s: WorkflowsService) {}

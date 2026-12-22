@@ -13,8 +13,8 @@ export interface WorkflowBase { id: string; name: string; description: string | 
 export interface Issue { level: "error" | "warning"; code: string; message: string; nodeId: string | null; edgeId: string | null }
 export interface VersionRow { versionNo: number; status: string; active: boolean; planHash: string | null; changeNote: string | null; publishedBy: string | null; publishedAt: string | null; createdAt: string }
 export interface VersionDetail extends VersionRow { graph: { nodes: GraphNode[]; edges: GraphEdge[] } }
-export interface GraphNode { id: string; type: string; name?: string; config?: Record<string, unknown>; enabled?: boolean }
-export interface GraphEdge { from: string; to: string; fromHandle?: string; toHandle?: string }
+export interface GraphNode { id: string; type: string; name?: string; config?: Record<string, unknown>; enabled?: boolean; version?: number; inputs?: Record<string, string>; position?: { x: number; y: number } }
+export interface GraphEdge { from: string; to: string; fromHandle?: string; toHandle?: string; condition?: string }
 
 export interface ExecutionRow {
   id: string; workflowId: string; workflowName: string | null; versionNo: number | null; status: ExecutionStatus; triggerKind: TriggerKind; shadow: boolean;
@@ -61,3 +61,12 @@ export interface Analytics {
 }
 export interface Connection { id: string; provider: string; label: string | null; status: string; meta?: unknown; lastCheckedAt: string | null; lastError: string | null; createdAt: string }
 export interface Me { user: { id: string; name: string; email: string }; memberships: { orgId: string; orgName: string; role: string }[] }
+
+/** A node type as the editor needs it (GET /v1/node-types). Mirrors CatalogEntry in @exora/workflow. */
+export type SchemaDto = { kind: "string" | "number" | "boolean" | "datetime" | "any" } | { kind: "array"; items: SchemaDto } | { kind: "object"; fields: Record<string, { schema: SchemaDto; required: boolean; description?: string }> };
+export interface CatalogNode {
+  type: string; version: number; name: string; description: string; category: "trigger" | "processing" | "conditional" | "action" | "approval" | "terminal";
+  inputs: string[]; outputs: string[]; configSchema: Record<string, unknown>; configDefaults: Record<string, unknown> | null; inputSchema: SchemaDto; outputSchema: SchemaDto; outputDependsOnConfig: boolean;
+  exprFields: string[]; sideEffect: "none" | "read" | "write" | "external"; permission: string | null; timeoutMs: number; retry: { maxAttempts: number; backoff: string; initialMs: number; maxMs: number }; runnable: boolean; summary: { input: string; output: string };
+}
+export interface ValidationResult { ok: boolean; errors: number; warnings: number; issues: Issue[] }

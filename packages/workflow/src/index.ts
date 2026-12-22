@@ -19,3 +19,5 @@ export { BUSINESS_EVENTS, businessEvent, isBusinessEvent, projectPayload, type B
 export { condition, conditionList, checkCondition, passesFilter, CONDITION_OPS, type Condition } from "./triggers/conditions";
 export { BUILTIN_TEMPLATES, builtinTemplate, type BuiltinTemplate } from "./templates";
 export { loadRegistries, nodeModulesFromEnv } from "./registries";
+export { nodeCatalog, type CatalogEntry } from "./catalog";
+export { registerDataNodes, getPath, MAP_FIELDS, FILTER, AGGREGATE, VALIDATE } from "./nodes/data";

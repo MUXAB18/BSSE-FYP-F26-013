@@ -117,3 +117,11 @@
   .no-print { display: none !important; }
   @page { size: A4; margin: 10mm; }
 }
+
+/* Workflow editor (@xyflow/react): follow the app's theme tokens instead of the library's light defaults. */
+.exora-flow .react-flow { --xy-background-color: transparent; --xy-node-background-color: var(--surface-solid); --xy-edge-stroke: var(--field); --xy-edge-stroke-selected: var(--text); --xy-handle-background-color: var(--text); --xy-handle-border-color: var(--surface-solid); --xy-minimap-background-color: var(--surface-solid); --xy-minimap-mask-background-color: rgb(120 130 160 / 0.18); --xy-controls-button-background-color: var(--surface-solid); --xy-controls-button-background-color-hover: var(--sunken); --xy-controls-button-color: var(--text); --xy-controls-button-border-color: var(--border); --xy-attribution-background-color: transparent; --xy-background-pattern-dots-color: var(--field); }
+.exora-flow .react-flow__node { cursor: grab; }
+.exora-flow .react-flow__handle { width: 10px; height: 10px; }
+.exora-flow .react-flow__edge-textbg { fill: var(--surface-solid); }
+.exora-flow .react-flow__edge-text { fill: var(--text); }
+.exora-flow .react-flow__minimap-mask { fill-rule: evenodd; }
