@@ -23,6 +23,7 @@ export function NewOrder() {
   const [mode, setMode] = useState<"form" | "paste">(() => (params.get("paste") ? "paste" : "form"));
   const [f, setF] = useState<Form>(() => ({
     ...EMPTY, buyerId: buyers.some((b) => b.id === asked) ? asked! : "",
+    paymentTerms: buyers.find((b) => b.id === asked)?.paymentTerms ?? EMPTY.paymentTerms, incoterm: buyers.find((b) => b.id === asked)?.incoterm ?? EMPTY.incoterm,
     // Values handed over by the order planner.
     templateId: templates.find((t) => t.id === params.get("template"))?.id ?? EMPTY.templateId, quantity: params.get("quantity") ?? "",
     lotSize: params.get("lot") ?? EMPTY.lotSize, requestedShipDate: /^\d{4}-\d\d-\d\d$/.test(params.get("date") ?? "") ? params.get("date")! : "",
@@ -85,7 +86,7 @@ export function NewOrder() {
         <form noValidate onSubmit={submit} className="space-y-6 max-lg:order-2">
           <Panel title="Order">
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Customer" error={errors.buyerId}>{(p) => <select {...p} value={f.buyerId} onChange={(e) => put("buyerId", e.target.value)}><option value="">Choose a customer</option>{buyers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</Field>
+              <Field label="Customer" error={errors.buyerId}>{(p) => <select {...p} value={f.buyerId} onChange={(e) => { const b = buyers.find((x) => x.id === e.target.value); setF((c) => ({ ...c, buyerId: e.target.value, paymentTerms: b?.paymentTerms ?? c.paymentTerms, incoterm: b?.incoterm ?? c.incoterm })); }}><option value="">Choose a customer</option>{buyers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</Field>
               <Field label="PO number" error={errors.buyerPoNo} hint={hint("buyerPoNo")}>{(p) => <input {...p} {...amber("buyerPoNo")} value={f.buyerPoNo} onChange={(e) => put("buyerPoNo", e.target.value)} />}</Field>
               <Field label="Product type" hint={hint("templateId", `${templateById(f.templateId).stages.length} stages`)}>{(p) => <select {...p} {...amber("templateId")} value={f.templateId} onChange={(e) => put("templateId", e.target.value)}>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}</Field>
               <Field label="Description" error={errors.description} hint="Size, colour, material">{(p) => <input {...p} value={f.description} onChange={(e) => put("description", e.target.value)} />}</Field>

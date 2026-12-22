@@ -73,6 +73,13 @@ export interface Buyer {
   photo?: string;
   since: string;
   favourite: boolean;
+  /** Business details kept for invoicing and quoting. All optional. */
+  taxId?: string;
+  paymentTerms?: string;
+  incoterm?: Incoterm;
+  billingEmail?: string;
+  notes?: string;
+  tags?: string[];
   crm: CrmRecord;
 }
 

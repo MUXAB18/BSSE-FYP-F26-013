@@ -254,3 +254,9 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 #### Leads
 - The list rail has a search box and shows value and stage on each row; the detail panel has a "Full page" link and a four-tile summary (deal value, chance to win, next step, handler).
 - Board stat tiles with several currencies stack one per line so tiles stay level; long company names wrap to two lines instead of truncating. `?view=forecast` redirects to the Forecast page.
+
+#### Customers
+- Profile tabs: Overview, Orders, Invoices, People, Business details, Reports and privacy. Tab labels show counts.
+- Overview adds average order, last order, average days to pay and payment terms, plus the private notes and tags.
+- Invoices tab lists every invoice for the customer with status and amount still owed, linked to the invoice page.
+- Business details (tax or VAT number, invoice email, usual payment terms and delivery term, address, website, tags, private notes) are optional fields on the customer. Terms and delivery term pre-fill a new order for that customer; the tax number prints on the invoice. Demo state only for now; the database and API for these fields are not added yet.
