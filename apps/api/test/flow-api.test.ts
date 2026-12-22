@@ -474,7 +474,7 @@ describe("node catalog for the editor", () => {
     const owner = await A().signup("Nadia");
     const res = (await call(owner, "GET", "/v1/node-types")).json();
     const types = res.items.map((n: { type: string }) => n.type);
-    expect(types).toEqual(expect.arrayContaining(["trigger.manual", "control.branch", "approval.human", "data.filter", "quality.rejection_rate"]));
+    expect(types).toEqual(expect.arrayContaining(["trigger.manual", "control.branch", "control.switch", "approval.human", "data.filter", "net.http_get", "net.http_send", "quality.rejection_rate"]));
     expect(res.items.every((n: { runnable: boolean }) => n.runnable)).toBe(true);
     const filter = res.items.find((n: { type: string }) => n.type === "data.filter");
     expect(filter.configSchema.properties.op.enum).toContain("gt");

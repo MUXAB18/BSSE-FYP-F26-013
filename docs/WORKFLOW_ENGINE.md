@@ -10,8 +10,8 @@ A **workflow** is a graph of **nodes** joined by **connections**.
 |---|---|---|
 | trigger | `trigger.manual`, `trigger.event`, `trigger.schedule`, `trigger.webhook` | 1 to 4 per workflow, no duplicates, at least one enabled. A run starts at exactly one. |
 | processing | `control.join`, `control.wait`, `quality.rejection_rate` | |
-| conditional | `control.branch`, `control.loop` | Choose which output fires. |
-| action | (registered by business modules) | Anything with an outside effect. |
+| conditional | `control.branch`, `control.switch`, `control.loop` | Choose which output fires. |
+| action | `net.http_get`, `net.http_send`, and the business connectors | Anything that reads or changes something outside. |
 | approval | `approval.human` | Pauses until a person decides. No auto-approve. |
 | terminal | `control.end` | At least one. Nothing may follow it. |
 
@@ -134,6 +134,27 @@ The interpreter's states map onto the existing database statuses (and the transi
 9. **Version pinning.** Executions finish on the version they started on.
 10. **Tenant isolation.** Every query names `org_id`, every transaction sets the row-level-security variable, and cross-company reads, cancels, approvals and starts are refused (tested).
 11. **Secrets are redacted** in logs, node inputs and the stored trigger payload.
+
+## Switch and web request nodes (Chunk 14)
+
+**Switch (`control.switch`).** An If / else with up to five ways out. Config `case_1` (required) to `case_5` (optional) are expressions, written like an If condition (`trigger.status == "late"`). They are tried in order and the run goes down the output of the **first one that is true**; when none is, it goes down `default`. Outputs are `case_1` to `case_5` and `default`; the node's own output is `{ matched }`. As with If / else, a connection leaving a Switch cannot also carry a condition, and a case that is not filled in never fires. The chosen output is logged as `branch.selected`.
+
+**HTTP request (read) (`net.http_get`).** Reads a web address. Input `query` (optional object) is added to the address as `?name=value`. No side effect, so a failure is retried (three tries) and no approval is needed.
+
+**HTTP request (send) (`net.http_send`).** `POST`, `PUT`, `PATCH` or `DELETE` with the input `body` as JSON. It changes something outside, so it follows the rules of every such node: it is refused unless a Human approval upstream approved it, a rehearsal sends nothing (the answer is `{ status: 202, rehearsed: true }`), every request carries an `Idempotency-Key` header (the engine's key for the step), and when it cannot tell whether the change was made (a timeout, a dropped connection, a 5xx) it **holds for a person** instead of sending again. It retries only when the request cannot have arrived (name not found, connection refused) or the other side said slow down (429).
+
+Both give `{ status, ok, headers, body, truncated }`. `body` is parsed JSON when the answer says it is JSON, otherwise text. A 4xx is an **answer** (`ok: false`), not a failure, so a workflow can branch on it; a 5xx or a rate limit is a failure.
+
+What they will not do, whatever the workflow says:
+
+* **Only public https addresses.** http, other schemes, a user name or password in the address, `localhost`, `.local`, `.internal` and private, loopback, link-local (the cloud metadata address), carrier-grade NAT and reserved ranges, for IPv4 and IPv6 (including an IPv4 address written inside an IPv6 one), are refused. The editor shows the problem before publishing, and the check runs again at run time. The address a name resolves to is checked **at the moment of connecting**, on every address it resolves to, so a name that points at a private address, or is switched to one after the first check, is refused.
+* **No redirects are followed.** A 3xx is returned as the answer (with its `location` header), so a redirect cannot lead the call somewhere the checks did not see.
+* **Hosts.** `FLOW_HTTP_ALLOW_HOSTS` is a comma-separated list of host names (`api.example.com`, or a whole domain as `*.example.com`). Unset, development may call any public host and **production calls none** until hosts are listed.
+* **Sizes and time.** The answer is cut at 256 KB (`truncated: true`), a request body may be 256 KB, a call times out after 1 to 30 seconds (default 10), and at most 20 headers are sent.
+* **Headers.** `Authorization`, `X-Api-Key`, `Cookie`, `Host`, `Content-Length` and the other headers the platform sets are refused, because a header written in a workflow is stored in plain text and readable by anyone who can read the workflow.
+* **Permission.** Calling out needs `integrations.manage` (held by the owner), checked as the person the run acts for.
+
+Not built: calling an API that needs a secret. That needs a linked account whose key stays encrypted and is added by the worker at send time (see INTEGRATIONS.md); until then these nodes suit public APIs and endpoints that need no secret.
 
 ## Limitations (read before relying on it)
 

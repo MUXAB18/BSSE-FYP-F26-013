@@ -172,3 +172,7 @@ Full detail in `docs/AGENTS.md`. Routes under `/v1/agents` (permissions in brack
 
 **Workflow steps for agents (Chunk 13).** Two connector operations in the `agents` connector: `sialtrace.agent.request_run` (write, `agents.run`; input `{ agentId, input }`; output `{ dryRun, run? }`; the engine's idempotency key makes a retry return the first run) and `sialtrace.agent.get_run` (read, `agents.read`; input `{ runId }`; output `{ run }` with `status`, `result` when it succeeded, `errorKind` and `errorMessage` when it did not, `approvalId` and `approvalStatus`). The first queues and returns at once; continue from the `agent.run_completed` event. See `docs/AGENTS.md` §11.
 
+
+## 11. Switch and web request nodes (Chunk 14)
+
+`GET /v1/node-types` also lists `control.switch` (a multi-way If), `net.http_get` and `net.http_send` (read or change something on a public https address). No new routes. The editor needs nothing special: outputs, configuration forms and validation come from the catalog. Rules, limits and `FLOW_HTTP_ALLOW_HOSTS`: `docs/WORKFLOW_ENGINE.md` (Switch and web request nodes), ADR-038.

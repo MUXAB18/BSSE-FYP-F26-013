@@ -3,6 +3,7 @@ import { createDefaultRegistry } from "./builtins";
 import type { EdgeDef, GraphInput } from "./definition";
 import { ImplementationRegistry, NO_RETRY, type DefinitionRegistry } from "./registry";
 import { registerDataNodes } from "./nodes/data";
+import { registerHttpNodes } from "./nodes/http";
 import { registerQualityNodes } from "./nodes/rejection-rate";
 import { t } from "./schema";
 
@@ -13,6 +14,7 @@ export function testRegistry(): { defs: DefinitionRegistry; impls: Implementatio
   const defs = createDefaultRegistry(), impls = new ImplementationRegistry();
   registerQualityNodes(defs, impls);
   registerDataNodes(defs, impls);
+  registerHttpNodes(defs, impls, { allowHosts: null });
   defs.register({
     type: "test.record", version: 2, compatibleFrom: 1, name: "Record a message", category: "action", description: "Test node: remembers the text it was given.",
     input: t.object({ text: t.req(t.string()), count: t.opt(t.number()), when: t.opt(t.datetime()) }),

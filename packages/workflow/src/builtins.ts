@@ -8,8 +8,15 @@ import { t, EMPTY_OBJECT } from "./schema";
 
 export const NODE = {
   triggerManual: "trigger.manual", triggerEvent: "trigger.event", triggerSchedule: "trigger.schedule", triggerWebhook: "trigger.webhook",
-  branch: "control.branch", join: "control.join", wait: "control.wait", loop: "control.loop", approval: "approval.human", end: "control.end",
+  branch: "control.branch", switch: "control.switch", join: "control.join", wait: "control.wait", loop: "control.loop", approval: "approval.human", end: "control.end",
 } as const;
+
+/** The cases of a Switch, in the order they are tried. The first one that is true fires its own output; if none is, `default` does. */
+export const SWITCH_CASES = ["case_1", "case_2", "case_3", "case_4", "case_5"] as const;
+export const switchConfig = z.object({
+  case_1: z.string().min(1).max(500), case_2: z.string().min(1).max(500).optional(), case_3: z.string().min(1).max(500).optional(),
+  case_4: z.string().min(1).max(500).optional(), case_5: z.string().min(1).max(500).optional(),
+}).strict();
 
 export const joinConfig = z.object({ mode: z.enum(["all", "any", "n_of"]).default("all"), n: z.number().int().min(1).max(100).optional() }).strict()
   .refine((c) => c.mode !== "n_of" || c.n !== undefined, { message: "n_of needs n" });
@@ -52,6 +59,12 @@ export function createDefaultRegistry(events: EventCatalog = platformEvents()): 
     ...engine, type: NODE.branch, name: "If / else", category: "conditional", description: "Sends the run down `true` or `false` depending on a condition.",
     input: EMPTY_OBJECT, output: t.object({ result: t.req(t.boolean()) }), config: z.object({ expr: z.string().min(1).max(500) }).strict(),
     exprFields: ["expr"], inputs: ["in"], outputs: ["true", "false"],
+  });
+  r.register({
+    ...engine, type: NODE.switch, name: "Switch", category: "conditional",
+    description: "Tries up to five conditions in order and sends the run down the output of the first one that is true, or `default` when none is. Use it instead of a chain of If / else.",
+    input: EMPTY_OBJECT, output: t.object({ matched: t.req(t.string()) }), config: switchConfig,
+    exprFields: [...SWITCH_CASES], inputs: ["in"], outputs: [...SWITCH_CASES, "default"],
   });
   r.register({
     ...engine, type: NODE.join, name: "Join", category: "processing", description: "Waits for parallel branches. `all`: every branch ran. `any`: the first one. `n_of`: n of them.",

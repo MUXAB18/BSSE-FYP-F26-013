@@ -21,6 +21,8 @@ export { BUILTIN_TEMPLATES, builtinTemplate, type BuiltinTemplate } from "./temp
 export { loadRegistries, nodeModulesFromEnv } from "./registries";
 export { nodeCatalog, type CatalogEntry } from "./catalog";
 export { registerDataNodes, getPath, MAP_FIELDS, FILTER, AGGREGATE, VALIDATE } from "./nodes/data";
+export { registerHttpNodes, httpOptionsFromEnv, HTTP_GET, HTTP_SEND, type HttpNodeOptions } from "./nodes/http";
+export { checkUrl, isPublicAddress, allowHostsFromEnv, UrlRefused } from "./nodes/net-guard";
 export { registerConnectors, translate as translatePortError } from "./connectors/register";
 export { CONNECTORS, connectorOperations, operationType } from "./connectors/operations";
 export { PortError } from "./connectors/types";

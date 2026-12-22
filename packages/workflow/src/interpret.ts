@@ -1,4 +1,4 @@
-import { NODE } from "./builtins";
+import { NODE, SWITCH_CASES } from "./builtins";
 import { ExprError, evalExpr, test, type EvalOptions, type Json } from "./expr";
 import type { Plan } from "./plan";
 
@@ -146,6 +146,10 @@ export function advance(plan: Plan, prev: ExecState, ev: Event, opts: EvalOption
     let ports = ev.ports ?? ["default"];
     const ctx = () => contextOf(plan, state);
     try {
+      if (def.type === NODE.switch) {
+        const hit = SWITCH_CASES.find((k) => typeof def.config[k] === "string" && test(String(def.config[k]), ctx(), opts));
+        ports = [hit ?? "default"]; node.output = { matched: hit ?? "default" };
+      }
       if (def.type === NODE.branch) { const result = test(String(def.config.expr), ctx(), opts); ports = [result ? "true" : "false"]; node.output = { result }; }
       node.ports = ports;
       for (const eid of def.out) {

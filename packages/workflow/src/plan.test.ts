@@ -182,3 +182,30 @@ describe("fault simulation", () => {
     }
   });
 });
+
+describe("the Switch node", () => {
+  const sw = (config: Record<string, unknown>) => node("sw", "control.switch", { config });
+  const three = (config: Record<string, unknown> = { case_1: "trigger.n > 10", case_2: "trigger.n > 5" }) =>
+    G([T, sw(config), rec("big"), rec("mid"), rec("small"), end("z1"), end("z2"), end("z3")], [edge("start", "sw"), edge("sw", "big", "case_1"), edge("sw", "mid", "case_2"), edge("sw", "small", "default"), edge("big", "z1"), edge("mid", "z2"), edge("small", "z3")]);
+  const outcome = (n: number, config?: Record<string, unknown>) => {
+    const { state, ran } = runAll(plan(three(config)), "start", { n });
+    return { ran: ran.filter((r) => ["big", "mid", "small"].includes(r)), matched: (state.nodes.sw.output as { matched: string }).matched };
+  };
+  it("sends the run down the first case that is true, and only that one", () => {
+    expect(outcome(20)).toEqual({ ran: ["big"], matched: "case_1" });           // both case_1 and case_2 are true: the first wins
+    expect(outcome(7)).toEqual({ ran: ["mid"], matched: "case_2" });
+  });
+  it("sends the run down default when no case is true", () => { expect(outcome(1)).toEqual({ ran: ["small"], matched: "default" }); });
+  it("skips the paths it did not take and still finishes", () => {
+    const { state } = runAll(plan(three()), "start", { n: 7 });
+    expect([state.nodes.big.status, state.nodes.mid.status, state.nodes.small.status, state.status]).toEqual(["skipped", "succeeded", "skipped", "succeeded"]);
+  });
+  it("uses only the cases that are filled in", () => { expect(outcome(7, { case_1: "trigger.n > 100" })).toEqual({ ran: ["small"], matched: "default" }); });
+  it("is refused when it has no first case, a broken expression, a condition on its connections or an output it does not have", () => {
+    const codes = (g: GraphInput) => { const r = compilePlan(g, defs); return r.ok ? [] : r.issues.filter((i) => i.level === "error").map((i) => i.code); };
+    expect(codes(three({}))).toContain("bad_config");
+    expect(codes(three({ case_1: "trigger.n >" })).length).toBeGreaterThan(0);
+    expect(codes(G([T, sw({ case_1: "true" }), end("x"), end("y")], [edge("start", "sw"), edge("sw", "x", "case_1", "true"), edge("sw", "y", "default")]))).toContain("unsupported_branch");
+    expect(codes(G([T, sw({ case_1: "true" }), end("x")], [edge("start", "sw"), edge("sw", "x", "case_6")]))).toContain("unsupported_branch");
+  });
+});

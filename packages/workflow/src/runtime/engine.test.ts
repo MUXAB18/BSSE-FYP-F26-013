@@ -132,6 +132,21 @@ describe("execution lifecycle", () => {
     await assertConsistent(hi.executionId); await assertConsistent(lo.executionId);
   });
 
+  it("takes only the first matching case of a Switch, and default when none matches", async () => {
+    const g: GraphInput = { nodes: [T, node("pick", "control.switch", { config: { case_1: "trigger.n > 100", case_2: "trigger.n > 5" } }), step("huge", "trigger.n"), step("mid", "trigger.n"), step("rest", "trigger.n"), E("e1"), E("e2"), E("e3")],
+      edges: [edge("start", "pick"), edge("pick", "huge", "case_1"), edge("pick", "mid", "case_2"), edge("pick", "rest", "default"), edge("huge", "e1"), edge("mid", "e2"), edge("rest", "e3")] };
+    const wf = await publish(g), engine = engineWith(), w = workerFor(engine);
+    const run = async (n: number) => { const s = await engine.start(A, { workflowId: wf, triggerKind: "MANUAL", payload: { n }, idempotencyKey: `sw-${n}` }); expect(await runToEnd(w, s.executionId)).toBe("COMPLETED"); await assertConsistent(s.executionId); return s.executionId; };
+    const [a, b, c] = [await run(500), await run(9), await run(1)];
+    const status = async (id: string) => { const x = await nodes(id); return [x.huge.status, x.mid.status, x.rest.status]; };
+    expect(await status(a)).toEqual(["COMPLETED", "CANCELLED", "CANCELLED"]);   // both cases match: the first one wins
+    expect(await status(b)).toEqual(["CANCELLED", "COMPLETED", "CANCELLED"]);
+    expect(await status(c)).toEqual(["CANCELLED", "CANCELLED", "COMPLETED"]);
+    expect((await nodes(b)).pick.output).toEqual({ matched: "case_2" });
+    const sel = (await prisma.executionLog.findMany({ where: { executionId: c, message: "branch.selected" } }))[0];
+    expect(sel.data).toMatchObject({ node: "pick", port: "default" });
+  });
+
   it("runs parallel branches at the same time, never more than the concurrency limit, and joins them", async () => {
     const branches = ["p1", "p2", "p3", "p4", "p5"];
     const g: GraphInput = { nodes: [T, ...branches.map((b) => step(b, "trigger.n", { sleepMs: 120 })), node("j", "control.join", { config: { mode: "all" } }), step("after", "trigger.n"), E()],
