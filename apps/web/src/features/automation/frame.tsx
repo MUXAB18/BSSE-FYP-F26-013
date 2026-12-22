@@ -83,7 +83,7 @@ function Console({ children }: { children: ReactNode }) {
 
 function Layout({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { can, state, role, orgName, switchCompany } = useSession();
+  const { can, state, switchCompany } = useSession();
   const [open, setOpen] = useState(false);
   const groups = AUTOMATION_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.needs || can(i.needs)) })).filter((g) => g.items.length);
   const current = groups.flatMap((g) => g.items).find((i) => isActive(path, i.href));
@@ -115,8 +115,8 @@ function Layout({ children }: { children: ReactNode }) {
     <div className="gap-6 py-2 lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
       <aside className="no-print lg:sticky lg:top-[84px] lg:self-start">
         <div className="mb-3 rounded-[20px] bg-surface p-3">
-          <p className="truncate text-[14px] font-semibold">{orgName}</p>
-          <p className="text-[12px] text-muted capitalize">{role?.replace(/_/g, " ")}</p>
+          <p className="truncate text-[14px] font-semibold">Exora</p>
+          <p className="text-[12px] text-muted">Automation engine</p>
           <p className="mt-2 inline-block rounded-full bg-ok-soft px-2.5 py-1 text-[11px] font-semibold text-ok-ink">Administrator</p>
           {companies.length > 1 && (
             <label className="mt-2 block"><span className="sr-only">Switch company</span>

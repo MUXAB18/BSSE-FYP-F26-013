@@ -74,7 +74,7 @@ export function IntegrationsPage() {
 
 /** Settings: who you are here, what your role lets you do in the automation engine, and whether the server is up. */
 export function SettingsPage() {
-  const { state, role, orgName, can, switchCompany } = useSession();
+  const { state, role, can, switchCompany } = useSession();
   const health = useQuery<{ ok: boolean }>("/health", undefined, { poll: 30_000 });
   const mine = new Set(permissionsOf(role));
   const rows: [Permission, string][] = [
@@ -87,7 +87,7 @@ export function SettingsPage() {
     <>
       <PageHeader title="Settings" sub="Your access to the automation engine" />
       <div className="grid gap-4 lg:grid-cols-2">
-        <Panel title="You"><dl className="space-y-3 text-[14px]"><div><dt className="text-[13px] text-muted">Name</dt><dd>{state.me.user.name}</dd></div><div><dt className="text-[13px] text-muted">Email</dt><dd>{state.me.user.email}</dd></div><div><dt className="text-[13px] text-muted">Company</dt><dd>{orgName}</dd></div><div><dt className="text-[13px] text-muted">Role</dt><dd>{titleCase(role ?? "")}</dd></div></dl>
+        <Panel title="You"><dl className="space-y-3 text-[14px]"><div><dt className="text-[13px] text-muted">Name</dt><dd>{state.me.user.name}</dd></div><div><dt className="text-[13px] text-muted">Email</dt><dd>{state.me.user.email}</dd></div><div><dt className="text-[13px] text-muted">Access</dt><dd>Exora administrator</dd></div></dl>
           {state.me.memberships.length > 1 && <label className="mt-4 block text-[13px] font-medium">Acting for<select value={state.orgId} onChange={(e) => switchCompany(e.target.value)} className="field field-soft mt-1">{state.me.memberships.map((m) => <option key={m.orgId} value={m.orgId}>{m.orgName} ({titleCase(m.role)})</option>)}</select></label>}
         </Panel>
         <Panel title="Server" sub="The Exora API this page reads from">
