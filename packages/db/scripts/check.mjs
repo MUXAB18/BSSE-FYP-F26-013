@@ -24,8 +24,9 @@ async function probe(label, raw, { migrations }) {
       (select rolsuper from pg_roles where rolname = current_user) as super,
       to_regclass('public._prisma_migrations') is not null as has_history`);
     say("✓", `connected: ${r.v.split(" on ")[0]}`);
-    if (r.tz !== "UTC" && d.pooled) say("!", `the server time zone is ${r.tz}, not UTC: timestamps will be stored hours off. Run: ALTER DATABASE ${d.db} SET timezone TO 'UTC';`);
-    else say("✓", `time zone ${r.tz}${r.tz === "UTC" ? "" : " (the app asks for UTC itself on this connection)"}`);
+    const utc = /^(UTC|GMT|Etc\/UTC|Etc\/GMT|Z)$/i.test(r.tz); // GMT has no offset and no daylight saving, so it is the same as UTC
+    if (!utc && d.pooled) say("!", `the server time zone is ${r.tz}, not UTC: timestamps will be stored hours off. Run: ALTER DATABASE ${d.db} SET timezone TO 'UTC';`);
+    else say("✓", `time zone ${r.tz}${utc ? "" : " (the app asks for UTC itself on this connection)"}`);
     if (r.has_history) {
       const { rows: [m] } = await client.query(`select count(*) filter (where finished_at is not null)::int as done, count(*) filter (where finished_at is null and rolled_back_at is null)::int as stuck from _prisma_migrations`);
       say("✓", `${m.done} migrations applied${m.stuck ? `, ${m.stuck} failed halfway (see docs/ARCHITECTURE.md 9.5)` : ""}`);

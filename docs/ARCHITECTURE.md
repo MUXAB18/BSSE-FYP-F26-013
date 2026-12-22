@@ -381,6 +381,8 @@ Neon is hosted Postgres. The app needs no code change to use it: only two connec
 6. `npm run db:seed` for the demo company and a sample customer, then `npm run db:seed:automation` to make `admin@exora.com` its owner.
 7. Restart `npm run dev:api` and `npm run dev:worker`. The web app never touches the database.
 
+**With the Neon CLI signed in** (`neon login`, once), the strings need not be copied by hand: `neon cs production --project-id <id> --pooled` prints the pooled one and the same without `--pooled` the direct one. Drop `&channel_binding=require` from them (the `pg` driver and Prisma do not use it). On the pooled `DATABASE_URL` write `sslmode=verify-full`: it is what `pg` does for `require` anyway, without its warning on every start.
+
 **Switching back** to local is swapping the lines in `.env`; the local database is untouched. Local data is not copied to Neon: seed it again, or make demo data through the app. Keep `TEST_DATABASE_URL` on a local `*_test` database, because the tests wipe whatever they point at.
 
 **Things to know**
