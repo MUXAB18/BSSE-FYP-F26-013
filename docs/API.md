@@ -240,6 +240,7 @@ Access tokens last 15 minutes (HS256, `iss=exora`, `aud=exora-api`) and are also
 | GET | `/connections` | `automations.manage` | Never includes credentials |
 | POST | `/connections` | `integrations.manage` | `{ provider, label, credentials }`. Checked, encrypted, health check queued. `409` if already linked. |
 | POST | `/connections/{id}/check` | `integrations.manage` | Queue another health check (`202`) |
+| POST | `/connections/{id}/test-email` | `integrations.manage` | `{ to }`. Gmail or SMTP accounts only, and only while connected. Queues one real email (`202`); the worker sends it and records `meta.lastTest = { at, ok, error? }` (never the address). `409` if one was requested in the last minute or the account needs attention. |
 | DELETE | `/connections/{id}` | `integrations.manage` | Forgets the secret at once |
 | POST | `/connections/oauth/{provider}/start` | `integrations.manage` | Returns the provider's authorize URL. `409` naming the missing setting if the server is not set up. |
 | GET | `/connections/oauth/callback` | public | Verifies the signed `state`, keeps the one-time code encrypted, queues the exchange, redirects to the web app |
@@ -285,3 +286,20 @@ type DomainEvent<T> = {
 | `payment.due` / `.overdue` / `.received` | milestoneId | notify, reporting |
 | `report.generated` / `.approved` / `.sent` | reportId | notify |
 | `org.verified` | orgId | notify, enable buyer features |
+
+## Triggers, schedules and webhooks (Chunk 06)
+
+All need `automations.manage` except the webhook receiver (public; the URL token and signature are the proof). Full protocol in [TRIGGERS.md](TRIGGERS.md).
+
+| Method and path | Purpose |
+|---|---|
+| `POST /v1/webhooks/:token` | signed webhook receiver: 202 accepted, 200 duplicate, 401, 404, 413, 415, 429, 400 |
+| `GET /v1/event-catalog` | events that can really be emitted |
+| `GET /v1/flow-triggers` | triggers of the company (never shows secrets or URL tokens) |
+| `POST /v1/flow-triggers/:id/enable`, `/disable` | switch a trigger (204) |
+| `POST /v1/flow-triggers/:id/rotate-secret` `{graceHours}` | new signing secret, shown once |
+| `POST /v1/flow-triggers/:id/rotate-url` | new webhook URL, old one stops at once |
+| `GET /v1/flow-triggers/:id/deliveries` | webhook call log |
+| `POST /v1/workflows/:id/run` `{payload?, requestId?}` | manual run (202), once per `requestId` |
+| `GET /v1/flow-schedules`, `POST …/:id/pause`, `…/resume`, `GET …/:id/history` | schedules |
+| `GET /v1/flow-events?status=` | recorded events |

@@ -1,5 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
-import { acceptInviteBody, approveReportBody, automationBody, changeRoleBody, connectBody, deliveryDto, EVENT_CATALOG, inviteBody, loginBody, PROVIDER_CATALOG, providerSchema, refreshBody, rejectReportBody, reportDto, setChannelsBody, signupBody, uuid, type DeliveryDto, type ReportDto } from "@exora/shared";
+import type { FastifyReply, FastifyRequest } from "fastify";
+import { acceptInviteBody, approveReportBody, automationBody, manualRunBody, rotateSecretBody, testEmailBody, changeRoleBody, connectBody, deliveryDto, EVENT_CATALOG, inviteBody, loginBody, PROVIDER_CATALOG, providerSchema, refreshBody, rejectReportBody, reportDto, setChannelsBody, signupBody, uuid, type DeliveryDto, type ReportDto } from "@exora/shared";
 import { z } from "zod";
 import { Auth, MaybeAuth, Public, Requires, UserOnly, type AuthContext } from "./auth.guard";
 import { AuthService } from "./auth.service";
@@ -7,6 +8,7 @@ import { AutomationsService } from "./automations.service";
 import { ConnectionsService } from "./connections.service";
 import { ReportsService } from "./reports.service";
 import { TeamService } from "./team.service";
+import { TriggersService } from "./triggers.service";
 
 type Org = AuthContext & { orgId: string; role: NonNullable<AuthContext["role"]> };
 const meta = (req: { ip?: string; headers: Record<string, string | undefined> }) => ({ ip: req.ip ?? null, userAgent: req.headers["user-agent"] ?? null });
@@ -82,6 +84,8 @@ export class ConnectionsController {
   @Get() @Requires("automations.manage") list(@Auth() a: Org) { return this.s.list(a.orgId); }
   @Post() @Requires("integrations.manage") connect(@Auth() a: Org, @Body() b: unknown) { return this.s.connect(a, connectBody.parse(b)); }
   @Post(":id/check") @Requires("integrations.manage") @HttpCode(202) async check(@Auth() a: Org, @Param("id") id: string) { await this.s.recheck(a, uuid.parse(id)); return { queued: true }; }
+  /** Sends one real email through the connected mailbox (queued; the worker sends it). The result shows on the connection as `meta.lastTest`. */
+  @Post(":id/test-email") @Requires("integrations.manage") @HttpCode(202) async testEmail(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { await this.s.testEmail(a, uuid.parse(id), testEmailBody.parse(b).to); return { queued: true }; }
   @Delete(":id") @Requires("integrations.manage") @HttpCode(204) async disconnect(@Auth() a: Org, @Param("id") id: string) { await this.s.disconnect(a, uuid.parse(id)); }
   @Post("oauth/:provider/start") @Requires("integrations.manage") @HttpCode(200) oauthStart(@Auth() a: Org, @Param("provider") p: string) { return this.s.oauthStart(a, providerSchema.parse(p)); }
   /** The provider sends the browser here. No bearer token travels with a redirect, so the signed `state` is the proof. */
@@ -105,4 +109,36 @@ export class AutomationsController {
 export class HooksController {
   constructor(@Inject(AutomationsService) private readonly s: AutomationsService) {}
   @Post(":token") @Public() @HttpCode(202) receive(@Param("token") token: string, @Body() body: unknown, @Req() req: Parameters<typeof meta>[0]) { return this.s.receiveHook(token.slice(0, 100), body, meta(req).ip ?? "unknown"); }
+}
+
+const limitQuery = (v: string | undefined, d = 50) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; };
+
+/** The door webhooks come through. Public by design: the secret URL token and the HMAC signature are the proof (docs/TRIGGERS.md). */
+@Controller("v1/webhooks")
+export class WebhooksController {
+  constructor(@Inject(TriggersService) private readonly s: TriggersService) {}
+  @Post(":token") @Public()
+  async receive(@Param("token") token: string, @Req() req: FastifyRequest & { rawBody?: Buffer }, @Res() reply: FastifyReply) {
+    const r = await this.s.receive({ token: token.slice(0, 120), rawBody: req.rawBody ?? Buffer.from(JSON.stringify(req.body ?? {})), headers: req.headers as Record<string, string | string[] | undefined>, ip: req.ip });
+    return reply.code(r.status).headers(r.headers ?? {}).send(r.body);
+  }
+}
+
+/** Triggers, schedules and recorded events of this company. */
+@Controller("v1")
+export class TriggersController {
+  constructor(@Inject(TriggersService) private readonly s: TriggersService) {}
+  @Get("event-catalog") @Requires("automations.manage") catalog() { return this.s.catalog(); }
+  @Get("flow-triggers") @Requires("automations.manage") list(@Auth() a: Org) { return this.s.list(a.orgId); }
+  @Post("flow-triggers/:id/enable") @Requires("automations.manage") @HttpCode(204) async enable(@Auth() a: Org, @Param("id") id: string) { await this.s.setEnabled(a, uuid.parse(id), true); }
+  @Post("flow-triggers/:id/disable") @Requires("automations.manage") @HttpCode(204) async disable(@Auth() a: Org, @Param("id") id: string) { await this.s.setEnabled(a, uuid.parse(id), false); }
+  @Post("flow-triggers/:id/rotate-secret") @Requires("automations.manage") @HttpCode(200) rotateSecret(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.rotateSecret(a, uuid.parse(id), rotateSecretBody.parse(b ?? {}).graceHours); }
+  @Post("flow-triggers/:id/rotate-url") @Requires("automations.manage") @HttpCode(200) rotateUrl(@Auth() a: Org, @Param("id") id: string) { return this.s.rotateUrl(a, uuid.parse(id)); }
+  @Get("flow-triggers/:id/deliveries") @Requires("automations.manage") deliveries(@Auth() a: Org, @Param("id") id: string, @Query("limit") limit?: string) { return this.s.deliveries(a.orgId, uuid.parse(id), limitQuery(limit)); }
+  @Post("workflows/:id/run") @Requires("automations.manage") @HttpCode(202) run(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.run(a, uuid.parse(id), manualRunBody.parse(b ?? {})); }
+  @Get("flow-schedules") @Requires("automations.manage") schedules(@Auth() a: Org, @Query("workflowId") workflowId?: string) { return this.s.schedules(a.orgId, workflowId ? uuid.parse(workflowId) : undefined); }
+  @Post("flow-schedules/:id/pause") @Requires("automations.manage") @HttpCode(200) pause(@Auth() a: Org, @Param("id") id: string) { return this.s.pause(a, uuid.parse(id)); }
+  @Post("flow-schedules/:id/resume") @Requires("automations.manage") @HttpCode(200) resume(@Auth() a: Org, @Param("id") id: string) { return this.s.resume(a, uuid.parse(id)); }
+  @Get("flow-schedules/:id/history") @Requires("automations.manage") history(@Auth() a: Org, @Param("id") id: string, @Query("limit") limit?: string) { return this.s.history(a.orgId, uuid.parse(id), limitQuery(limit)); }
+  @Get("flow-events") @Requires("automations.manage") events(@Auth() a: Org, @Query("status") status?: string, @Query("limit") limit?: string) { return this.s.events(a.orgId, { status, limit: limitQuery(limit) }); }
 }

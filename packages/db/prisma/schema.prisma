@@ -216,8 +216,11 @@ model Outbox {
   payload     Json
   createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz()
   publishedAt DateTime? @map("published_at") @db.Timestamptz()
+  /// Set when the trigger engine has looked at the row (copied it to `automation_events`, or decided it is not a business event).
+  ingestedAt  DateTime? @map("ingested_at") @db.Timestamptz()
 
   @@index([publishedAt, id])
+  @@index([ingestedAt, id])
   @@map("outbox")
 }
 
@@ -719,6 +722,26 @@ enum MisfirePolicy {
   FIRE_ALL
 }
 
+enum ScheduleKind {
+  ONCE
+  INTERVAL
+  DAILY
+  WEEKLY
+  MONTHLY
+  CRON
+}
+
+enum WebhookResult {
+  ACCEPTED
+  DUPLICATE
+  BAD_SIGNATURE
+  STALE
+  BAD_REQUEST
+  TOO_LARGE
+  RATE_LIMITED
+  DISABLED
+}
+
 enum ScheduleRunStatus {
   FIRED
   SKIPPED
@@ -855,23 +878,34 @@ model WorkflowConnection {
 
 /// How a version starts. Created when the version is published, removed or disabled when it is replaced.
 model AutomationTrigger {
-  id               String      @id @default(uuid()) @db.Uuid
-  orgId            String      @map("org_id") @db.Uuid
-  versionId        String      @map("version_id") @db.Uuid
-  kind             TriggerKind
+  id                   String      @id @default(uuid()) @db.Uuid
+  orgId                String      @map("org_id") @db.Uuid
+  versionId            String      @map("version_id") @db.Uuid
+  kind                 TriggerKind
   /// Optional expression over the event payload. The trigger only fires when it is true.
-  filter           String?
-  config           Json        @default("{}")
+  filter               String?
+  config               Json        @default("{}")
   /// For WEBHOOK triggers: SHA-256 of the secret URL token. The token itself is never stored.
-  webhookTokenHash String?     @unique @map("webhook_token_hash")
-  enabled          Boolean     @default(true)
-  createdAt        DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+  webhookTokenHash     String?     @unique @map("webhook_token_hash")
+  /// The plan node this trigger came from. A version can have several triggers of one kind.
+  nodeKey              String?     @map("node_key")
+  /// WEBHOOK: the signing secret, AES-256-GCM encrypted (the receiver needs the real value to check a signature).
+  webhookSecretEnc     String?     @map("webhook_secret_enc")
+  /// After a rotation the old secret still verifies until this time, so the sender can be updated without downtime.
+  webhookPrevSecretEnc String?     @map("webhook_prev_secret_enc")
+  webhookPrevUntil     DateTime?   @map("webhook_prev_until") @db.Timestamptz()
+  ratePerMinute        Int         @default(60) @map("rate_per_minute")
+  enabled              Boolean     @default(true)
+  lastFiredAt          DateTime?   @map("last_fired_at") @db.Timestamptz()
+  createdAt            DateTime    @default(now()) @map("created_at") @db.Timestamptz()
 
   version       WorkflowVersion      @relation(fields: [orgId, versionId], references: [orgId, id], onDelete: Cascade)
   subscriptions EventSubscription[]
   deliveries    EventDelivery[]
   schedules     AutomationSchedule[]
+  webhookLog    WebhookDelivery[]
 
+  @@unique([versionId, nodeKey])
   @@unique([orgId, id])
   @@index([orgId, versionId])
   @@index([orgId, kind, enabled])
@@ -896,25 +930,31 @@ model EventSubscription {
 
 /// A business event, copied from the outbox so it can be matched, replayed and audited after the outbox is pruned.
 model AutomationEvent {
-  id             String      @id @default(uuid()) @db.Uuid
-  orgId          String      @map("org_id") @db.Uuid
+  id              String      @id @default(uuid()) @db.Uuid
+  orgId           String      @map("org_id") @db.Uuid
   /// Dotted lower-case name, e.g. lot.stage_completed.
-  eventType      String      @map("event_type")
-  sourceEntity   String      @map("source_entity")
-  sourceEntityId String      @map("source_entity_id")
+  eventType       String      @map("event_type")
+  sourceEntity    String      @map("source_entity")
+  sourceEntityId  String      @map("source_entity_id")
   /// Allow-listed fields only (AGENTS.md rule 2): no vendor names, no worker data.
-  payload        Json        @default("{}")
-  correlationId  String?     @map("correlation_id")
+  payload         Json        @default("{}")
+  correlationId   String?     @map("correlation_id")
   /// Stable per source fact, e.g. "outbox:1234". The same fact arriving twice becomes one row.
-  dedupeKey      String      @map("dedupe_key")
+  dedupeKey       String      @map("dedupe_key")
   /// The outbox row it came from, when it came from one. No foreign key: the outbox is pruned.
-  outboxId       BigInt?     @unique @map("outbox_id")
-  status         EventStatus @default(RECEIVED)
-  attempts       Int         @default(0)
-  lastError      String?     @map("last_error")
-  occurredAt     DateTime    @default(now()) @map("occurred_at") @db.Timestamptz()
-  receivedAt     DateTime    @default(now()) @map("received_at") @db.Timestamptz()
-  processedAt    DateTime?   @map("processed_at") @db.Timestamptz()
+  outboxId        BigInt?     @unique @map("outbox_id")
+  /// Set for events that belong to one trigger only (a webhook call, a manual run). Others are matched by topic.
+  targetTriggerId String?     @map("target_trigger_id") @db.Uuid
+  status          EventStatus @default(RECEIVED)
+  attempts        Int         @default(0)
+  lastError       String?     @map("last_error")
+  /// Dispatcher lease. An event is looked at by one dispatcher at a time; a dead dispatcher's lease simply runs out.
+  nextAttemptAt   DateTime    @default(now()) @map("next_attempt_at") @db.Timestamptz()
+  lockedUntil     DateTime?   @map("locked_until") @db.Timestamptz()
+  lockedBy        String?     @map("locked_by")
+  occurredAt      DateTime    @default(now()) @map("occurred_at") @db.Timestamptz()
+  receivedAt      DateTime    @default(now()) @map("received_at") @db.Timestamptz()
+  processedAt     DateTime?   @map("processed_at") @db.Timestamptz()
 
   org        Organisation    @relation(fields: [orgId], references: [id])
   deliveries EventDelivery[]
@@ -922,6 +962,7 @@ model AutomationEvent {
   @@unique([orgId, id])
   @@unique([orgId, dedupeKey])
   @@index([orgId, status, receivedAt])
+  @@index([status, nextAttemptAt])
   @@index([orgId, eventType, occurredAt])
   @@index([orgId, correlationId])
   @@index([orgId, sourceEntity, sourceEntityId])
@@ -1166,12 +1207,26 @@ model AutomationSchedule {
   orgId       String        @map("org_id") @db.Uuid
   workflowId  String        @map("workflow_id") @db.Uuid
   triggerId   String        @map("trigger_id") @db.Uuid
-  cron        String
+  /// Kept for CRON schedules (and old rows); the other kinds describe themselves in `spec`.
+  cron        String?
+  kind        ScheduleKind  @default(CRON)
+  /// Kind-specific settings, validated by the schedule module (time, days, dayOfMonth, everyMs, at ...).
+  spec        Json          @default("{}")
   timezone    String        @default("Asia/Karachi")
+  startsAt    DateTime?     @map("starts_at") @db.Timestamptz()
+  endsAt      DateTime?     @map("ends_at") @db.Timestamptz()
   misfire     MisfirePolicy @default(FIRE_ONCE)
+  /// A run later than this is "missed" and goes through the misfire policy instead of firing as normal.
+  graceMs     Int           @default(300000) @map("grace_ms")
+  /// FIRE_ALL runs at most this many missed occurrences; the rest are recorded as missed.
+  maxCatchUp  Int           @default(10) @map("max_catch_up")
   enabled     Boolean       @default(true)
+  pausedAt    DateTime?     @map("paused_at") @db.Timestamptz()
+  completedAt DateTime?     @map("completed_at") @db.Timestamptz()
   nextFireAt  DateTime?     @map("next_fire_at") @db.Timestamptz()
   lastFiredAt DateTime?     @map("last_fired_at") @db.Timestamptz()
+  lockedUntil DateTime?     @map("locked_until") @db.Timestamptz()
+  lockedBy    String?       @map("locked_by")
   createdAt   DateTime      @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt   DateTime      @updatedAt @map("updated_at") @db.Timestamptz()
 
@@ -1193,6 +1248,8 @@ model ScheduleExecution {
   status      ScheduleRunStatus @default(FIRED)
   executionId String?           @map("execution_id") @db.Uuid
   note        String?
+  /// How long after the scheduled time the run actually happened.
+  lateMs      Int?              @map("late_ms")
   createdAt   DateTime          @default(now()) @map("created_at") @db.Timestamptz()
 
   schedule AutomationSchedule @relation(fields: [orgId, scheduleId], references: [orgId, id], onDelete: Cascade)
@@ -1274,4 +1331,36 @@ model AutomationWorker {
 
   @@index([status, lastHeartbeatAt])
   @@map("automation_workers")
+}
+
+/// Every call to a webhook trigger's URL that reached a known trigger, accepted or not. Append-only; never holds the secret or signature.
+model WebhookDelivery {
+  id         String        @id @default(uuid()) @db.Uuid
+  orgId      String        @map("org_id") @db.Uuid
+  triggerId  String        @map("trigger_id") @db.Uuid
+  result     WebhookResult
+  httpStatus Int           @map("http_status")
+  eventId    String?       @map("event_id") @db.Uuid
+  /// The sender's delivery id (or a hash of the call), which is what duplicate protection keys on.
+  requestKey String?       @map("request_key")
+  bodyBytes  Int           @default(0) @map("body_bytes")
+  /// Short hash of the caller's address, enough to spot one noisy caller without storing the address.
+  sourceHash String?       @map("source_hash")
+  error      String?
+  createdAt  DateTime      @default(now()) @map("created_at") @db.Timestamptz()
+
+  trigger AutomationTrigger @relation(fields: [orgId, triggerId], references: [orgId, id], onDelete: Cascade)
+
+  @@index([orgId, triggerId, createdAt])
+  @@map("webhook_deliveries")
+}
+
+/// Fixed-window request counters, kept in the database so every API process shares them and a restart does not reset them.
+model RateLimitWindow {
+  key         String
+  windowStart DateTime @map("window_start") @db.Timestamptz()
+  count       Int      @default(0)
+
+  @@id([key, windowStart])
+  @@map("rate_limit_windows")
 }

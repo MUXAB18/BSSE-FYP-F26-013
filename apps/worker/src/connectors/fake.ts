@@ -23,7 +23,7 @@ export function fakeConnectors(): Connectors & { calls: FakeCall[]; flaky: Set<s
       if (code.includes("reject")) throw new PermanentError("The provider refused the sign-in code");
       return { secret: { accessToken: `fake-token-${code}`, refreshToken: "fake-refresh" }, meta: { name: `Fake ${provider}` }, externalId: `fake-${provider}-1`, label: `Fake ${provider}`, expiresAt: new Date(Date.now() + 3600_000) };
     },
-    send: (c, m) => act("send", c, m.key, { to: m.to, text: m.text }),
+    send: (c, m) => act("send", c, m.key, { to: m.to, text: m.text, ...(m.email ? { email: m.email } : {}) }),
     post: (c, m) => act("post", c, m.key, { text: m.text, imageUrl: m.imageUrl }),
     appendRow: (c, m) => act("appendRow", c, m.key, { spreadsheetId: m.spreadsheetId, tab: m.tab, values: m.values }),
     callWebhook: (c, m) => act("callWebhook", c, m.key, { topic: m.topic, payload: m.payload }),

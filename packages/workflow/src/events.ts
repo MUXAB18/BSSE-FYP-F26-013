@@ -1,5 +1,5 @@
 import type { Schema } from "./schema";
-import { t } from "./schema";
+import { BUSINESS_EVENTS } from "./triggers/events";
 
 /**
  * The business events a workflow can be started by, and the fields each one carries. A module that emits an event
@@ -19,11 +19,9 @@ export class EventCatalog {
   list(): string[] { return [...this.events.keys()].sort(); }
 }
 
-/** The events the platform emits today (see TOPICS in packages/shared and the outbox writers in the API and worker). */
+/** The events the platform emits today (see BUSINESS_EVENTS, which also says which code writes each one). */
 export function platformEvents(): EventCatalog {
-  return new EventCatalog()
-    .register("report.approved", t.object({ reportId: t.req(t.string()) }))
-    .register("delivery.delivered", t.object({ channel: t.req(t.string()) }))
-    .register("delivery.failed", t.object({ channel: t.req(t.string()) }))
-    .register("webhook.received", t.object({ automationId: t.req(t.string()), data: t.opt(t.any()), receivedAt: t.req(t.datetime()) }));
+  const c = new EventCatalog();
+  for (const e of BUSINESS_EVENTS) c.register(e.topic, e.payload);
+  return c;
 }

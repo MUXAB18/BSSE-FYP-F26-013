@@ -2,7 +2,8 @@ import { isPrivateIp, webhookUrlProblem } from "@exora/domain";
 import { createHmac } from "node:crypto";
 import nodemailer, { type Transporter } from "nodemailer";
 import { lookup } from "node:dns/promises";
-import { PermanentError, type Connectors, type ConnectionCtx, type Exchanged, type Secret } from "./types";
+import { composeEmail, EMAIL_RE, textToHtml } from "./email";
+import { AuthError, PermanentError, type Connectors, type ConnectionCtx, type Exchanged, type Secret } from "./types";
 
 /**
  * Real providers, written to their documented HTTP APIs. TESTED ONLY AGAINST LOCAL STAND-IN SERVERS (see test/live.test.ts):
@@ -38,6 +39,23 @@ export function liveConnectors(o: LiveOptions = {}): Connectors {
   const mailer = (s: Secret) => o.smtp?.(s) ?? nodemailer.createTransport({ host: s.host, port: Number(s.port), secure: Number(s.port) === 465, auth: { user: s.user, pass: s.pass }, connectionTimeout: 10_000, greetingTimeout: 10_000, socketTimeout: 15_000 });
   const need = (s: Secret, k: string) => { const v = s[k]; if (!v) throw new PermanentError(`This connection has no ${k}. Reconnect it.`); return v; };
 
+  /**
+   * Gmail reports "slow down" as HTTP 403 with a reason, so the general rule (every 4xx is final) would drop mail that only needed a
+   * pause. Sort the replies: wrong sign-in -> reconnect; quota or rate -> try again later; a bad request -> final.
+   */
+  async function gmailCall(url: string, init: RequestInit & { json?: unknown }): Promise<Record<string, any>> {
+    try { return await call(f, url, init); }
+    catch (e) {
+      const m = String((e as Error).message);
+      if (e instanceof PermanentError) {
+        if (/^HTTP 401|invalid_grant|Invalid Credentials|invalid authentication/i.test(m)) throw new AuthError("Gmail no longer accepts this sign-in. Reconnect Gmail on the Connections page.");
+        if (/insufficient|scope|permission/i.test(m)) throw new AuthError("Gmail permission is missing. Reconnect Gmail and allow sending email.");
+        if (/rate ?limit|limit exceeded|quota|too many/i.test(m)) throw new Error(`Gmail asked us to slow down: ${m.slice(0, 150)}`);
+      }
+      throw e;
+    }
+  }
+
   /** The webhook target is a customer-chosen URL, so check the addresses its name resolves to, not just the text. */
   async function safeWebhook(url: string) {
     const bad = webhookUrlProblem(url);
@@ -53,7 +71,9 @@ export function liveConnectors(o: LiveOptions = {}): Connectors {
     const exp = Number(c.secret.expiresAt ?? 0);
     if (c.secret.accessToken && exp - Date.now() > 60_000) return c.secret.accessToken;
     if (!o.google) throw new PermanentError("Google sign-in is not set up on this server");
-    const r = await call(f, `${gtoken}/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: o.google.clientId, client_secret: o.google.clientSecret, refresh_token: need(c.secret, "refreshToken"), grant_type: "refresh_token" }) });
+    let r: Record<string, any>;
+    try { r = await call(f, `${gtoken}/token`, { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: new URLSearchParams({ client_id: o.google.clientId, client_secret: o.google.clientSecret, refresh_token: need(c.secret, "refreshToken"), grant_type: "refresh_token" }) }); }
+    catch (e) { if (e instanceof PermanentError && /invalid_grant|expired or revoked|revoked/i.test(e.message)) throw new AuthError("Google no longer accepts this sign-in (it was revoked or expired). Reconnect Gmail on the Connections page."); throw e; }
     const secret = { ...c.secret, accessToken: String(r.access_token), expiresAt: String(Date.now() + Number(r.expires_in ?? 3600) * 1000) };
     await c.persist(secret, new Date(Number(secret.expiresAt))); c.secret = secret;
     return secret.accessToken;
@@ -113,16 +133,17 @@ export function liveConnectors(o: LiveOptions = {}): Connectors {
         return { id: String(r.messages?.[0]?.id) };
       }
       if (c.provider === "gmail") {
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to)) throw new PermanentError("Not a valid email address");
-        const token = await googleToken(c), subject = m.text.split("\n")[0]!.slice(0, 90);
-        // Plain text, UTF-8, with the subject encoded so Urdu or accented names survive.
-        const mime = [`To: ${m.to}`, `Subject: =?UTF-8?B?${Buffer.from(subject).toString("base64")}?=`, "MIME-Version: 1.0", "Content-Type: text/plain; charset=UTF-8", "Content-Transfer-Encoding: base64", `X-Exora-Key: ${m.key}`, "", Buffer.from(m.text).toString("base64")].join("\r\n");
-        const r = await call(f, `${gmail}/users/me/messages/send`, { method: "POST", headers: { authorization: `Bearer ${token}` }, json: { raw: Buffer.from(mime).toString("base64url") } });
+        const token = await googleToken(c);
+        const raw = await composeEmail({ ...m.email, fromAddress: need(c.secret, "email"), to: m.to, text: m.text, key: m.key });
+        const r = await gmailCall(`${gmail}/users/me/messages/send`, { method: "POST", headers: { authorization: `Bearer ${token}` }, json: { raw: raw.toString("base64url") } });
         return { id: String(r.id) };
       }
       if (c.provider === "email_smtp") {
-        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(m.to)) throw new PermanentError("Not a valid email address");
-        const info = await mailer(c.secret).sendMail({ from: need(c.secret, "from"), to: m.to, subject: m.text.split("\n")[0]!.slice(0, 90), text: m.text, headers: { "X-Exora-Key": m.key } });
+        const from = need(c.secret, "from"), e = m.email ?? {};
+        const bad = [m.to, e.replyTo, ...(e.cc ?? []), ...(e.bcc ?? [])].filter((a): a is string => a !== undefined).find((a) => !EMAIL_RE.test(a));
+        if (bad) throw new PermanentError(`Not a valid email address: ${bad.slice(0, 80)}`);
+        const subject = (e.subject ?? m.text.split("\n")[0]!).replace(/[\r\n]+/g, " ").slice(0, 200);
+        const info = await mailer(c.secret).sendMail({ from, to: m.to, cc: e.cc, bcc: e.bcc, replyTo: e.replyTo, subject, text: m.text, html: e.html ?? textToHtml(m.text), attachments: e.attachments, headers: { "X-Exora-Key": m.key } });
         return { id: String(info.messageId) };
       }
       throw new PermanentError(`${c.provider} cannot send messages`);

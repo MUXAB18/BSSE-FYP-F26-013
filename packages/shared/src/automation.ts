@@ -51,6 +51,14 @@ export const PROVIDER_CATALOG: Record<Provider, ProviderInfo> = {
 };
 
 export const connectionStatusSchema = z.enum(["connected", "needs_attention", "disconnected"]);
+/** Starting a workflow by hand. `requestId` makes a repeated press harmless. */
+export const manualRunBody = z.object({
+  payload: z.record(z.string(), z.unknown()).optional(),
+  requestId: z.string().regex(/^[A-Za-z0-9_.:-]{1,100}$/).optional(),
+  triggerNodeId: z.string().max(40).optional(),
+}).strict();
+export const rotateSecretBody = z.object({ graceHours: z.number().int().min(0).max(168).default(24) }).strict();
+export const testEmailBody = z.object({ to: z.string().trim().toLowerCase().email().max(200) }).strict();
 export const connectBody = z.object({
   provider: providerSchema,
   label: z.string().trim().min(1).max(80),
@@ -88,7 +96,9 @@ export const conditionSchema = z.object({
 
 const text = z.string().min(1).max(2000);
 export const actionSchema = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("send_message"), connectionId: uuid, /** Empty means the connection's default chat (Telegram). */ to: z.string().max(200), text }).strict(),
+  z.object({ type: z.literal("send_message"), connectionId: uuid, /** Empty means the connection's default chat (Telegram). */ to: z.string().max(200), text,
+    /** Email only (Gmail, SMTP). Default: the first line of the text. */ subject: z.string().min(1).max(200).optional(),
+    /** Email only. Where customer replies go. */ replyTo: z.string().max(200).optional() }).strict(),
   z.object({ type: z.literal("post_page"), connectionId: uuid, text, imageUrl: z.string().url().max(500).optional() }).strict(),
   z.object({ type: z.literal("append_row"), connectionId: uuid, spreadsheetId: z.string().min(5).max(120), tab: z.string().min(1).max(100), values: z.array(z.string().max(500)).min(1).max(26) }).strict(),
   z.object({ type: z.literal("call_webhook"), connectionId: uuid, note: z.string().max(200).optional() }).strict(),

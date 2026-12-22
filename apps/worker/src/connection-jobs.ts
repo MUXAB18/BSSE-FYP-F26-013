@@ -1,7 +1,8 @@
 import { decryptSecret, encryptSecret, tenantClient, type Prisma, type PrismaClient } from "@exora/db";
 import type { Provider } from "@exora/shared";
 import type { Connectors, Secret } from "./connectors/types";
-import { PermanentError } from "./connectors/types";
+import { AuthError, PermanentError } from "./connectors/types";
+import type { EmailOptions } from "./connectors/email";
 
 /** Job `connection.check`: proves the credentials work and shows the owner the result. Never throws for a bad credential. */
 export async function checkConnection(prisma: PrismaClient, connectors: Connectors, key: Buffer, orgId: string, id: string): Promise<"connected" | "needs_attention" | "gone"> {
@@ -45,5 +46,41 @@ export async function exchangeConnection(prisma: PrismaClient, connectors: Conne
   } catch (e) {
     if (e instanceof PermanentError) return fail(e.message);
     throw e;
+  }
+}
+
+/** The sender name shown on email: the company's own name, so a customer sees who it is from. */
+export async function emailOptions(prisma: PrismaClient, orgId: string, o: { subject?: string; replyTo?: string } = {}): Promise<EmailOptions> {
+  const org = await prisma.organisation.findUnique({ where: { id: orgId }, select: { name: true } });
+  return { ...(org ? { fromName: org.name } : {}), ...(o.subject ? { subject: o.subject } : {}), ...(o.replyTo ? { replyTo: o.replyTo } : {}) };
+}
+
+/** The provider refused the saved sign-in: show the owner "needs attention" at once, instead of failing every later email silently. */
+export async function flagNeedsAttention(prisma: PrismaClient, orgId: string, id: string, message: string) {
+  await tenantClient(prisma, orgId).connection.updateMany({ where: { id, status: "connected" }, data: { status: "needs_attention", lastError: message.slice(0, 300), lastCheckedAt: new Date() } });
+}
+
+/**
+ * Job `connection.test_email`: sends one real message through the connected mailbox so the owner knows it works before any customer
+ * is emailed. The outcome (never the address) is saved on the connection for the screen to show.
+ */
+export async function sendTestEmail(prisma: PrismaClient, connectors: Connectors, key: Buffer, orgId: string, id: string, to: string, at: number): Promise<"sent" | "failed" | "gone"> {
+  const db = tenantClient(prisma, orgId);
+  const c = await db.connection.findUnique({ where: { id } });
+  if (!c || c.status !== "connected" || !c.secretEnc || (c.provider !== "gmail" && c.provider !== "email_smtp")) return "gone";
+  const note = async (ok: boolean, error?: string) => db.connection.updateMany({ where: { id }, data: { meta: { ...(c.meta as object), lastTest: { at: new Date(at).toISOString(), ok, ...(error ? { error: error.slice(0, 200) } : {}) } } as Prisma.InputJsonObject } });
+  try {
+    const secret = decryptSecret<Secret>(key, c.secretEnc, c.id);
+    const ctx = { id: c.id, orgId, provider: c.provider, externalId: c.externalId, meta: c.meta as Record<string, unknown>, secret,
+      persist: async (s: Secret, expiresAt?: Date) => { await db.connection.updateMany({ where: { id }, data: { secretEnc: encryptSecret(key, s, c.id), ...(expiresAt ? { expiresAt } : {}) } }); } };
+    const email = await emailOptions(prisma, orgId, { subject: "Exora test email" });
+    await connectors.send(ctx, { to, key: `test:${id}:${at}`, text: `Exora test email\n\nThis message was sent through ${c.label} to confirm that email sending works. You can delete it.`, email });
+    await note(true);
+    return "sent";
+  } catch (e) {
+    if (!(e instanceof PermanentError)) throw e;                     // a network blip: let the queue retry
+    if (e instanceof AuthError) await flagNeedsAttention(prisma, orgId, id, e.message);
+    await note(false, e.message);
+    return "failed";
   }
 }

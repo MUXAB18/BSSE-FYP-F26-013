@@ -2,7 +2,8 @@ import { decryptSecret, encryptSecret, tenantClient, type PrismaClient } from "@
 import { matches, MissingValue, renderTemplate, type Ctx } from "@exora/domain";
 import { actionSchema, triggerSchema, TOPICS, type Action, type RunDto } from "@exora/shared";
 import { z } from "zod";
-import { PermanentError, type ConnectionCtx, type Connectors, type Secret } from "./connectors/types";
+import { emailOptions, flagNeedsAttention } from "./connection-jobs";
+import { AuthError, PermanentError, type ConnectionCtx, type Connectors, type Secret } from "./connectors/types";
 
 export interface EngineDeps { prisma: PrismaClient; connectors: Connectors; key: Buffer; trackingBaseUrl: string }
 export interface EventIn { orgId: string; topic: string; eventId: string; aggregateId: string; payload: Record<string, unknown> }
@@ -52,13 +53,19 @@ async function perform(deps: EngineDeps, ev: EventIn, a: Action, ctx: Ctx, key: 
   try {
     c = await openConnection(deps, ev.orgId, a.connectionId);
     switch (a.type) {
-      case "send_message": { const to = renderTemplate(a.to, ctx), text = renderTemplate(a.text, ctx); const r = await deps.connectors.send(c, { to, text, key }); return `Sent to ${to || "the default chat"} (${r.id})`; }
+      case "send_message": {
+        const to = renderTemplate(a.to, ctx), text = renderTemplate(a.text, ctx);
+        const email = c.provider === "gmail" || c.provider === "email_smtp" ? await emailOptions(deps.prisma, ev.orgId, { subject: a.subject ? renderTemplate(a.subject, ctx) : undefined, replyTo: a.replyTo ? renderTemplate(a.replyTo, ctx) : undefined }) : undefined;
+        const r = await deps.connectors.send(c, { to, text, key, ...(email ? { email } : {}) });
+        return `Sent to ${to || "the default chat"} (${r.id})`;
+      }
       case "post_page": { const r = await deps.connectors.post(c, { text: renderTemplate(a.text, ctx), ...(a.imageUrl ? { imageUrl: a.imageUrl } : {}), key }); return `Posted (${r.id})`; }
       case "append_row": { const r = await deps.connectors.appendRow(c, { spreadsheetId: renderTemplate(a.spreadsheetId, ctx), tab: renderTemplate(a.tab, ctx), values: a.values.map((v) => renderTemplate(v, ctx)), key }); return `Row added (${r.id})`; }
       case "call_webhook": { const r = await deps.connectors.callWebhook(c, { topic: ev.topic, payload: ctx as Record<string, unknown>, key }); return `Webhook called (${r.id})`; }
     }
   } catch (e) {
     if (e instanceof MissingValue) throw new PermanentError(`${e.message}, so nothing was sent`);
+    if (e instanceof AuthError) await flagNeedsAttention(deps.prisma, ev.orgId, a.connectionId, e.message);
     throw e;
   }
 }

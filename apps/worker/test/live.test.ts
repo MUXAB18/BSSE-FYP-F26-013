@@ -4,7 +4,8 @@ import type { AddressInfo } from "node:net";
 import nodemailer from "nodemailer";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { liveConnectors } from "../src/connectors/live";
-import { PermanentError, type ConnectionCtx } from "../src/connectors/types";
+import { AuthError, PermanentError, type ConnectionCtx } from "../src/connectors/types";
+import { decodeWord, parse } from "./mail-util";
 
 /** A stand-in for Telegram, Meta, Google and an n8n hook. It proves OUR requests are shaped as the docs say; it is not the real service. */
 interface Seen { method: string; path: string; headers: IncomingMessage["headers"]; body: string }
@@ -151,10 +152,46 @@ describe("Gmail", () => {
     expect(r.id).toBe("gm-1");
     expect(seen[0]).toMatchObject({ method: "POST", path: "/gmail/users/me/messages/send" });
     expect(seen[0]!.headers.authorization).toBe("Bearer ACC");
-    const mime = Buffer.from(JSON.parse(seen[0]!.body).raw, "base64url").toString();
-    expect(mime).toContain("To: buyer@nordball.example");
-    expect(mime).toContain(`Subject: =?UTF-8?B?${Buffer.from("Lot 3 is packed ✓").toString("base64")}?=`);
-    expect(Buffer.from(mime.split("\r\n\r\n")[1]!, "base64").toString()).toContain("Track it here.");
+    const m = parse(Buffer.from(JSON.parse(seen[0]!.body).raw, "base64url").toString());
+    expect(m.headers.to).toBe("buyer@nordball.example");
+    expect(m.headers.from).toBe("musab@gmail.com");
+    expect(decodeWord(m.headers.subject!)).toBe("Lot 3 is packed ✓");
+    expect(m.parts.find((p) => p.type === "text/plain")!.body).toContain("Track it here.");
+    expect(m.headers["x-exora-key"]).toBe("k");
+  });
+  it("sends as the company, with its own subject and reply-to, from the connected mailbox", async () => {
+    const c = ctx("gmail", { accessToken: "ACC", expiresAt: String(Date.now() + 3600_000), email: "musab@gmail.com" });
+    respond = () => [200, { id: "gm-2" }];
+    await live().send(c, { to: "buyer@nordball.example", text: "Dear buyer,\n\nYour order shipped.", key: "k2", email: { fromName: "Musab Industries", subject: "Order 1042 shipped", replyTo: "sales@musab.example" } });
+    const m = parse(Buffer.from(JSON.parse(seen[0]!.body).raw, "base64url").toString());
+    expect(m.headers.from).toBe("Musab Industries <musab@gmail.com>");
+    expect(decodeWord(m.headers.subject!)).toBe("Order 1042 shipped");
+    expect(m.headers["reply-to"]).toBe("sales@musab.example");
+    expect(m.parts.find((p) => p.type === "text/plain")!.body).toContain("Dear buyer,");        // the first line stays in the body when the subject is given
+  });
+  it("tells a revoked sign-in (reconnect) from a slow-down (try later) from a bad request (give up)", async () => {
+    const c = () => ctx("gmail", { accessToken: "ACC", expiresAt: String(Date.now() + 3600_000), email: "musab@gmail.com" });
+    const send = () => live().send(c(), { to: "buyer@nordball.example", text: "Hi\n\nthere", key: "k" });
+    respond = () => [401, { error: { code: 401, message: "Invalid Credentials", status: "UNAUTHENTICATED" } }];
+    await expect(send()).rejects.toBeInstanceOf(AuthError);
+    respond = () => [403, { error: { code: 403, message: "Request had insufficient authentication scopes." } }];
+    await expect(send()).rejects.toBeInstanceOf(AuthError);
+    respond = () => [403, { error: { code: 403, message: "User-rate limit exceeded. Retry after 2026-12-21T10:00:00Z", errors: [{ reason: "userRateLimitExceeded" }] } }];
+    const slow = await send().catch((e) => e);
+    expect(slow).toBeInstanceOf(Error); expect(slow).not.toBeInstanceOf(PermanentError);            // the queue will try again
+    respond = () => [403, { error: { code: 403, message: "Daily Limit Exceeded" } }];
+    expect(await send().catch((e) => e)).not.toBeInstanceOf(PermanentError);
+    respond = () => [503, { error: { message: "Backend Error" } }];
+    expect(await send().catch((e) => e)).not.toBeInstanceOf(PermanentError);
+    respond = () => [400, { error: { code: 400, message: "Invalid To header" } }];
+    const bad = await send().catch((e) => e);
+    expect(bad).toBeInstanceOf(PermanentError); expect(bad).not.toBeInstanceOf(AuthError);
+  });
+  it("treats a revoked refresh token as a reconnect, not a retry", async () => {
+    respond = () => [400, { error: "invalid_grant", error_description: "Token has been expired or revoked." }];
+    const c = ctx("gmail", { refreshToken: "REF", email: "musab@gmail.com" });                    // no access token: it must refresh first
+    await expect(live().send(c, { to: "buyer@nordball.example", text: "Hi\n\nthere", key: "k" })).rejects.toBeInstanceOf(AuthError);
+    await expect(live().check(c)).rejects.toBeInstanceOf(AuthError);
   });
   it("refuses a bad address and a sign-in with no email", async () => {
     await expect(live().send(ctx("gmail", { accessToken: "A", expiresAt: String(Date.now() + 3600_000) }), { to: "nope", text: "x", key: "k" })).rejects.toBeInstanceOf(PermanentError);

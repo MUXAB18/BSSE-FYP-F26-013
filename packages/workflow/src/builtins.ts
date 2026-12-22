@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { EventCatalog, platformEvents } from "./events";
+import { scheduleConfig, ScheduleError, toDefinition } from "./schedule/recurrence";
+import { conditionList } from "./triggers/conditions";
 import { LIMITS } from "./definition";
 import { DefinitionRegistry, NO_RETRY, type NodeDefinition } from "./registry";
 import { t, EMPTY_OBJECT } from "./schema";
@@ -30,19 +32,20 @@ export function createDefaultRegistry(events: EventCatalog = platformEvents()): 
   });
   trigger({
     type: NODE.triggerEvent, name: "Business event", description: "Started when an event of this type happens in the company. The event's fields are available as `trigger`.",
-    config: z.object({ topic: z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/), filter: z.string().max(500).optional() }).strict(),
+    config: z.object({ topic: z.string().regex(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*$/), filter: z.string().max(500).optional(), conditions: conditionList.optional(), match: z.enum(["all", "any"]).optional() }).strict(),
     output: (c: { topic: string }) => events.get(c.topic) ?? t.any(),
     validate: (c: { topic: string }) => events.get(c.topic) ? [] : [{ level: "warning", code: "unknown_event", message: `Nothing in the platform emits "${c.topic}" yet, so its fields cannot be checked` }],
     exprFields: ["filter"], outputs: ["default"],
   });
   trigger({
-    type: NODE.triggerSchedule, name: "Schedule", description: "Started on a repeating schedule (cron, in the given time zone).",
-    config: z.object({ cron: z.string().min(9).max(120), timezone: z.string().min(1).max(64).default("Asia/Karachi") }).strict(),
+    type: NODE.triggerSchedule, name: "Schedule", description: "Started once or repeatedly at set times: one time, every n minutes, daily, weekly, monthly or cron, in a time zone, between optional start and end dates.",
+    config: scheduleConfig,
+    validate: (c: unknown) => { try { toDefinition(c, new Date()); return []; } catch (e) { if (e instanceof ScheduleError) return [{ level: "error" as const, code: "bad_schedule", message: e.message }]; throw e; } },
     output: t.object({ scheduledFor: t.req(t.datetime()) }), outputs: ["default"],
   });
   trigger({
     type: NODE.triggerWebhook, name: "Incoming webhook", description: "Started by a call to the workflow's secret URL. The body is available as `trigger.data`.",
-    config: z.object({}).strict(), output: t.object({ data: t.opt(t.any()), receivedAt: t.req(t.datetime()) }), outputs: ["default"],
+    config: z.object({ ratePerMinute: z.number().int().min(1).max(6000).optional() }).strict(), output: t.object({ data: t.opt(t.any()), receivedAt: t.req(t.datetime()) }), outputs: ["default"],
   });
 
   r.register({

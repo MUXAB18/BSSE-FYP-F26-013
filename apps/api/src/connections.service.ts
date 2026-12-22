@@ -91,6 +91,23 @@ export class ConnectionsService {
     await this.db(a.orgId).outbox.create({ data: { topic: TOPICS.connectionCheck, aggregateId: id, payload: { connectionId: id, at: Date.now() } } as never });
   }
 
+  /** Queues one real test message. At most one a minute per mailbox, so a double click or a script cannot turn it into a mail cannon. */
+  async testEmail(a: Actor, id: string, to: string) {
+    const db = this.db(a.orgId);
+    const c = await db.connection.findUnique({ where: { id } });
+    if (!c || c.status === "disconnected") throw new NotFoundException("Connection not found");
+    if (c.provider !== "gmail" && c.provider !== "email_smtp") throw new BadRequestException("Only email accounts can send a test email");
+    if (c.status !== "connected") throw new ConflictException("Fix this connection first: it needs attention");
+    const meta = (c.meta ?? {}) as { testRequestedAt?: number };
+    if (meta.testRequestedAt && Date.now() - meta.testRequestedAt < 60_000) throw new ConflictException("A test email was just sent. Wait a minute and try again.");
+    const at = Date.now();
+    await db.$transaction(async (tx) => {
+      await tx.connection.updateMany({ where: { id }, data: { meta: { ...(c.meta as object), testRequestedAt: at } as never } });
+      await tx.outbox.create({ data: { topic: TOPICS.connectionTestEmail, aggregateId: id, payload: { connectionId: id, to, at } } as never });
+    });
+    await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "connection.test_email", entity: "connection", entityId: id, ip: a.ip, userAgent: a.userAgent });
+  }
+
   /** Forgets the credentials at once. The row stays so old automations show a clear "disconnected" error. */
   async disconnect(a: Actor, id: string) {
     const r = await this.db(a.orgId).connection.updateMany({ where: { id, status: { not: "disconnected" } }, data: { status: "disconnected", secretEnc: null, lastError: "Disconnected by a team member" } });

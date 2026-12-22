@@ -63,7 +63,7 @@ Then send me the **names of the settings you filled in, never the values**: the 
 | `OAUTH_MODE=fake` | api | dev only: sign-in approves itself so the flow can be tried with no developer app |
 | `OAUTH_REDIRECT_URI`, `API_BASE_URL` | api, worker | public addresses, must match what you register with Meta and Google |
 | `META_APP_ID`, `META_APP_SECRET` | api (id), worker (both) | Facebook and Instagram sign-in |
-| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api (id), worker (both) | Google Sheets sign-in |
+| `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` | api (id), worker (both) | Gmail and Google Sheets sign-in |
 
 
 ## Free to run (free-only mode)
@@ -96,3 +96,29 @@ Activepieces needs no new code in this repo for the first report flows: it is a 
 5. Then add the steps you want (Telegram, Gmail, Sheets, …). Do not paste secrets into flow text; use Activepieces connections.
 
 Status: the sending side is proven against a local stand-in server (`apps/worker/test/live.test.ts`). **No real Activepieces flow has been run yet**: this session had no Activepieces tools.
+
+
+## Gmail: emailing clients from the company's own mailbox
+
+Each company links its own Gmail with "Sign in with Google" (permission to *send* only: `gmail.send`, plus `openid email` to learn the address). Nothing is read from the mailbox. Mail then leaves from that account, in two ways: approved-report emails (automatic, when the report's channels include email) and **automations** (`when a report is approved → send message` through the Gmail connection).
+
+**What a message looks like.** Sent from the connected address with the **company name as the sender name**; a subject (the automation's `subject`, or the first line of the text); a plain-text and an HTML version (links clickable, everything escaped); an optional reply-to; Urdu and accented text intact; the same `Message-ID` on every retry of the same step. Templates may read only the allow-listed facts (customer name and contact, report headline, tracking link), and a blank value stops the send, so a customer never receives "Hello {{name}}". Attachments, cc and bcc are supported by the sender (`apps/worker/src/connectors/email.ts`, up to 4 MB) but no automation or report uses them yet.
+
+**Connect and check (API, no screen yet).**
+
+1. `POST /v1/connections/oauth/gmail/start` returns the Google sign-in address; the owner opens it and allows sending.
+2. Google sends the browser back to `/v1/connections/oauth/callback`; the worker swaps the code for tokens and the connection shows *connected* with the mailbox address.
+3. `POST /v1/connections/{id}/test-email` with `{ "to": "you@example.com" }` sends one real email. Read the outcome on the connection: `meta.lastTest`.
+4. Create the automation: `POST /v1/automations` with a `send_message` step, `to: "{{customer.email}}"`, an optional `subject` and `replyTo`.
+
+**When something is wrong.** If Google stops accepting the saved sign-in (revoked, expired, permission removed) the connection turns to *needs attention* with "Reconnect Gmail on the Connections page", and no further mail is attempted until it is reconnected. "Slow down" and server errors are retried later; a bad request (for example an invalid address) fails once. At 400 emails a day per mailbox Exora stops sending (Gmail's own limit is about 500 on a personal account).
+
+**What you must do once (Google Cloud, in your name).** I cannot do this for you and nothing here has been run against real Google yet.
+
+1. In Google Cloud Console create a project and enable the **Gmail API**.
+2. Configure the OAuth consent screen: app name, support email, your privacy policy and terms links. Add the scopes `gmail.send`, `openid`, `email`.
+3. While the app is in *Testing*, add each person who will connect as a **test user** (up to 100). Test-user sign-ins expire after 7 days, so the mailbox will ask to be reconnected weekly. To avoid that, publish the app; because `gmail.send` is a sensitive scope Google will then ask for verification (a few days to weeks).
+4. Create an OAuth client (type *Web application*) with the redirect URI `https://<your-api-address>/v1/connections/oauth/callback` (it must be public HTTPS for real users).
+5. Put `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` in `.env`, and `CONNECTORS=live` for the worker. Send me the names of the settings you filled in, never the values.
+
+**Not built.** Web screens (the Connections page still uses the demo store), delivery receipts or bounce detection (Gmail gives none for sends; reading bounces would need a restricted scope), "send as" aliases, per-user mailboxes (one mailbox per connection, shared by the company), attaching the report PDF.

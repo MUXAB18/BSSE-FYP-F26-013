@@ -25,6 +25,19 @@ async function seed(name = "A") {
 const job = (orgId: string, executionId: string, over: Record<string, unknown> = {}) =>
   prisma.automationJob.create({ data: { orgId, executionId, idempotencyKey: randomUUID(), ...over } });
 
+/** Splits a script at semicolons that end a statement, leaving $$ function bodies whole. */
+function splitSql(text: string): string[] {
+  const out: string[] = []; let cur = "", inBody = false;
+  for (const line of text.split("\n")) {
+    if (!inBody && line.trimStart().startsWith("--")) continue;
+    cur += line + "\n";
+    if ((line.match(/\$\$/g) ?? []).length % 2 === 1) inBody = !inBody;
+    if (!inBody && line.trimEnd().endsWith(";")) { out.push(cur.trim().replace(/;$/, "")); cur = ""; }
+  }
+  if (cur.trim()) out.push(cur.trim().replace(/;$/, ""));
+  return out.filter(Boolean);
+}
+
 describe("migration and compatibility", () => {
   it("created every table, and left the existing ones in place", async () => {
     const rows = await prisma.$queryRaw<{ table_name: string }[]>`select table_name from information_schema.tables where table_schema = 'public'`;
@@ -34,8 +47,8 @@ describe("migration and compatibility", () => {
       "schedule_executions", "automation_approvals", "approval_decisions", "automations", "automation_runs", "connections", "audit_log", "outbox", "reports", "progress_events"]) expect(have.has(t), t).toBe(true);
   });
   it("rollback script is valid and removes only the new objects (rolled back here, nothing is lost)", async () => {
-    const sql = readFileSync(new URL("../prisma/migrations/20261221170000_automation_foundation/down.sql", import.meta.url), "utf8").replace(/^--.*$/gm, "");
-    const stmts = sql.split(";").map((x) => x.trim()).filter(Boolean);
+    // Newest first: the trigger and scheduler migration (which depends on objects of this one) is rolled back before this one.
+    const stmts = ["20261222090000_triggers_scheduler", "20261221170000_automation_foundation"].flatMap((m) => splitSql(readFileSync(new URL(`../prisma/migrations/${m}/down.sql`, import.meta.url), "utf8")));
     class Rollback extends Error {}
     let inside: { w: string | null; r: string | null } | undefined;
     await prisma.$transaction(async (tx) => {

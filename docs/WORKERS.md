@@ -115,3 +115,7 @@ These take an `orgId` to scope the answer to one company; without it they cover 
 * Crash detection marks the row; it does not itself requeue anything. Requeue happens through the lease, so recovery time is about one lease length plus one sweep.
 * A clock far out of sync between the database and a worker does not matter: all lease times use the database's `now()`.
 * The tests run on Postgres 16 on localhost. They show behaviour on one machine, not behaviour under network partitions or a managed database's failover.
+
+## 7. Trigger service (Chunk 06)
+
+`flow-main.ts` also starts the trigger service: it copies business events into the event store, starts subscribed workflows and fires due schedules, in one loop. Set `FLOW_TRIGGERS=off` to run only the job worker. Several workers may run at once. See [TRIGGERS.md](TRIGGERS.md).

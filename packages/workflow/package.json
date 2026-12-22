@@ -6,7 +6,8 @@
   "exports": {
     ".": "./src/index.ts",
     "./prisma": "./src/prisma-store.ts",
-    "./runtime": "./src/runtime/index.ts"
+    "./runtime": "./src/runtime/index.ts",
+    "./triggers": "./src/triggers/index.ts"
   },
   "scripts": {
     "typecheck": "tsc --noEmit",

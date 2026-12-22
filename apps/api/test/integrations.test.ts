@@ -232,3 +232,44 @@ describe("inbound hook URL (n8n, Zapier, Make, forms)", () => {
     expect(codes.at(-1)).toBe(429);
   });
 });
+
+describe("sending email through a connected Gmail mailbox", () => {
+  const mailbox = (orgId: string, over: object = {}) => prisma.connection.create({ data: { orgId, provider: "gmail", label: "Gmail: orders@musab.example", externalId: "orders@musab.example", status: "connected", secretEnc: "x", meta: { email: "orders@musab.example" }, ...over } as never });
+  const rule = (connectionId: string, over: object = {}) => ({ name: "Mail the buyer", enabled: true, trigger: { event: "report.approved", conditions: [] }, actions: [{ type: "send_message", connectionId, to: "{{customer.email}}", text: "Your report is ready.\n\n{{trackingUrl}}", subject: "Report for {{customer.name}}", replyTo: "sales@musab.example", ...over }] });
+
+  it("queues a test email for the mailbox owner's chosen address, once a minute, and nothing else", async () => {
+    const o = await A.signup("Musab"), c = await mailbox(o.orgId);
+    const r = await A.call("POST", `/v1/connections/${c.id}/test-email`, { ...as(o), body: { to: "Me@Musab.example" } });
+    expect(r.statusCode).toBe(202);
+    const out = await prisma.outbox.findFirstOrThrow({ where: { topic: "connection.test_email" } });
+    expect(out.payload).toMatchObject({ connectionId: c.id, to: "me@musab.example" });
+    expect((await A.call("POST", `/v1/connections/${c.id}/test-email`, { ...as(o), body: { to: "me@musab.example" } })).statusCode).toBe(409);      // not twice in a minute
+    expect(await prisma.outbox.count({ where: { topic: "connection.test_email" } })).toBe(1);
+    expect(await prisma.auditLog.count({ where: { action: "connection.test_email" } })).toBe(1);
+  });
+  it("refuses a bad address, a non-email account, a mailbox that needs attention, a worker, and another company", async () => {
+    const o = await A.signup("Musab"), other = await A.signup("Rival"), c = await mailbox(o.orgId);
+    const post = (w: Who, id: string, body: object = { to: "me@musab.example" }) => A.call("POST", `/v1/connections/${id}/test-email`, { ...as(w), body });
+    expect((await post(o, c.id, { to: "nope" })).statusCode).toBe(400);
+    expect((await post(o, c.id, { to: "a@b.example", extra: 1 })).statusCode).toBe(400);
+    const tg = (await connect(o)).json();
+    expect((await post(o, tg.id)).statusCode).toBe(400);
+    const sick = await mailbox(o.orgId, { externalId: "other@musab.example", status: "needs_attention" });
+    expect((await post(o, sick.id)).statusCode).toBe(409);
+    expect((await post(other, c.id)).statusCode).toBe(404);
+    expect((await post(o, "00000000-0000-4000-8000-000000000000")).statusCode).toBe(404);
+    expect(await prisma.outbox.count({ where: { topic: "connection.test_email" } })).toBe(0);
+  });
+  it("accepts a subject and reply-to on an email account only, and checks the placeholders in them", async () => {
+    const o = await A.signup("Musab"), c = await mailbox(o.orgId), tg = (await connect(o)).json();
+    expect((await A.call("POST", "/v1/automations", { ...as(o), body: rule(c.id) })).statusCode).toBe(201);
+    const onTelegram = await A.call("POST", "/v1/automations", { ...as(o), body: rule(tg.id) });
+    expect(onTelegram.statusCode).toBe(422); expect(JSON.stringify(onTelegram.json())).toMatch(/only apply to email accounts/);
+    const typo = await A.call("POST", "/v1/automations", { ...as(o), body: rule(c.id, { subject: "Hello {{customer.nmae}}" }) });
+    expect(typo.statusCode).toBe(422); expect(JSON.stringify(typo.json())).toMatch(/customer\.nmae/);
+    const badReply = await A.call("POST", "/v1/automations", { ...as(o), body: rule(c.id, { replyTo: "not an address" }) });
+    expect(badReply.statusCode).toBe(422); expect(JSON.stringify(badReply.json())).toMatch(/reply-to/);
+    const vendor = await A.call("POST", "/v1/automations", { ...as(o), body: rule(c.id, { subject: "From {{vendor.name}}" }) });
+    expect(vendor.statusCode).toBe(422);                                                           // vendors are not in what a template may read
+  });
+});

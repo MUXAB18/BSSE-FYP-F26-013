@@ -51,9 +51,11 @@ export function validateAutomation(def: AutomationBody, connections: Map<string,
     const n = i + 1, provider = connections.get(a.connectionId);
     if (!provider) { errors.push(`Step ${n}: that connection does not exist`); return; }
     if (!PROVIDER_CATALOG[provider].can.includes(NEEDS[a.type])) errors.push(`Step ${n}: ${PROVIDER_CATALOG[provider].name} cannot do "${a.type}"`);
-    const texts = a.type === "send_message" ? [a.to, a.text] : a.type === "post_page" ? [a.text] : a.type === "append_row" ? [a.spreadsheetId, a.tab, ...a.values] : [];
+    const texts = a.type === "send_message" ? [a.to, a.text, ...(a.subject ? [a.subject] : []), ...(a.replyTo ? [a.replyTo] : [])] : a.type === "post_page" ? [a.text] : a.type === "append_row" ? [a.spreadsheetId, a.tab, ...a.values] : [];
     for (const p of texts.flatMap(placeholders)) if (!fieldAllowed(ev.fields, p)) errors.push(`Step ${n}: {{${p}}} is not available for "${ev.label}"`);
     if (a.type === "send_message" && !a.to.trim() && provider !== "telegram_bot") errors.push(`Step ${n}: say who to send it to`);
+    if (a.type === "send_message" && (a.subject || a.replyTo) && provider !== "gmail" && provider !== "email_smtp") errors.push(`Step ${n}: a subject and reply-to address only apply to email accounts`);
+    if (a.type === "send_message" && a.replyTo && !placeholders(a.replyTo).length && !/^[^\s@<>(),;:"]+@[^\s@<>(),;:"]+\.[^\s@<>(),;:"]+$/.test(a.replyTo)) errors.push(`Step ${n}: the reply-to address is not a valid email address`);
     if (a.type === "post_page" && PROVIDER_CATALOG[provider].can.includes("post_page") && provider === "instagram" && !a.imageUrl) errors.push(`Step ${n}: Instagram posts need an image`);
   });
   return errors;

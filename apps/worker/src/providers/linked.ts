@@ -1,6 +1,7 @@
 import { decryptSecret, tenantClient, type PrismaClient } from "@exora/db";
 import type { Channel, Provider } from "@exora/shared";
-import { PermanentError, type Connectors, type Secret } from "../connectors/types";
+import { AuthError, PermanentError, type Connectors, type Secret } from "../connectors/types";
+import { emailOptions, flagNeedsAttention } from "../connection-jobs";
 import { fakeProviders } from "./fake";
 import type { Providers } from "./types";
 
@@ -24,7 +25,9 @@ export function linkedProviders(prisma: PrismaClient, connectors: Connectors, ke
         if (!c || !c.secretEnc) throw new PermanentError(ch === "email" ? "No email account connected. Connect Gmail on the Connections page." : "No WhatsApp account connected. Connect it on the Connections page.");
         const ctx = { id: c.id, orgId: m.orgId, provider: c.provider, externalId: c.externalId, meta: c.meta as Record<string, unknown>, secret: decryptSecret<Secret>(key, c.secretEnc, c.id),
           persist: async (s: Secret, expiresAt?: Date) => { const { encryptSecret } = await import("@exora/db"); await db.connection.updateMany({ where: { id: c.id }, data: { secretEnc: encryptSecret(key, s, c.id), ...(expiresAt ? { expiresAt } : {}) } }); } };
-        return connectors.send(ctx, { to: m.to, text: m.text, key: m.idempotencyKey });
+        const email = ch === "email" ? await emailOptions(prisma, m.orgId) : undefined;
+        try { return await connectors.send(ctx, { to: m.to, text: m.text, key: m.idempotencyKey, ...(email ? { email } : {}) }); }
+        catch (e) { if (e instanceof AuthError) await flagNeedsAttention(prisma, m.orgId, c.id, e.message); throw e; }
       },
     };
   }
