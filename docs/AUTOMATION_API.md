@@ -108,4 +108,27 @@ The automation layer reads facts and asks the owning services to act; it does no
 - **Agent management.** There is no agent model, AI node or agent table anywhere in the platform (AI features are planned: `packages/ai`). A CRUD for something that does not exist would be a fake endpoint. Worker processes are covered by `/v1/workers`.
 - **Integration configuration** already exists as `/v1/connections` (catalog, connect, check, disconnect, OAuth). Publishing validates that a node's connection belongs to the company.
 - Node catalog for an editor (names and config schemas of node types) is not exposed yet; the zod config schemas need a serialiser.
-- No screens yet.
+- Screens: built in Chunk 08 (section 6).
+
+## 6. Additions for the dashboard (Chunk 08)
+
+The dashboard needed a few things the first API did not give. They are additions; nothing above changed shape.
+
+| Route or parameter | P | Notes |
+|---|---|---|
+| `GET /v1/workflows?sort=created\|updated\|name&trigger=EVENT\|SCHEDULE\|MANUAL\|WEBHOOK` | read | `name` pages A to Z. `trigger` filters by the kind of trigger on the live version. Workflows have no category field, so the dashboard's category filter is the trigger kind |
+| each row of `GET /v1/workflows` | read | adds `ownerName`, `triggerKinds[]` and `stats {runs, completed, failed, successRate, lastRunAt, lastRunStatus, lastExecutionId}` |
+| `POST /v1/workflows/:id/duplicate` | write | `{name}` → 201, a new draft with the graph of the draft (else live) version; audited as `workflow.duplicate` |
+| `DELETE /v1/workflows/:id` | publish | 204. Only a workflow that was never published and never ran; otherwise 409 (published versions are immutable, so it can only be archived). Audited as `workflow.delete` |
+| `GET /v1/executions?q=` | read | a full execution id, or part of the workflow name |
+| `GET /v1/automation-analytics` | read | adds `workflows {total, draft, active, paused, archived}` |
+| `GET /v1/flow-schedules` | read | each schedule adds `workflowName` |
+
+### The web module
+
+- Route: `/automationengine` (group `(exporter)`), code in `apps/web/src/features/automation`, shared pieces in `components/automation` and `lib/automation`.
+- The browser never holds tokens. Calls go to `/api/exora/*`, a server route that reads the httpOnly cookies, adds `Authorization` and `X-Org-Id`, refreshes once on 401 (single flight per refresh token), and rejects writes without `X-Exora-Client: web` and a matching `Origin`.
+- Navigation follows the role (`ROLE_PERMISSIONS` from `@exora/shared`); the server still checks every call. A supervisor sees no queue, integrations or audit; a worker sees no automation data.
+- The API is scoped to one company, so the "tenant" shown with executions is that company (sidebar header, with a switcher for people in several).
+- AI agents, Models and Business rules are "Soon" pages with no controls: there is no backend for them.
+- The Builder is read-only (structure, check, versions, restore as draft). The visual editor is not built.

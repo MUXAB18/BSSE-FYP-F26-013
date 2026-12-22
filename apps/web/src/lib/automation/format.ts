@@ -35,3 +35,17 @@ export const titleCase = (s: string) => s.toLowerCase().replace(/_/g, " ").repla
 /** ISO date 'n' days back from today at local midnight, for the date filters. */
 export const startOfDayIso = (yyyyMmDd: string) => new Date(`${yyyyMmDd}T00:00:00`).toISOString();
 export const endOfDayIso = (yyyyMmDd: string) => new Date(new Date(`${yyyyMmDd}T00:00:00`).getTime() + 86_400_000).toISOString();
+
+export interface DayPoint { day: string; total: number; completed: number; failed: number }
+/** One point per calendar day (UTC) between two instants, with zeros for the quiet days, so a chart axis has no gaps. */
+export function fillDays(points: DayPoint[], from: string, to: string): DayPoint[] {
+  const by = new Map(points.map((p) => [p.day, p]));
+  const out: DayPoint[] = [];
+  const end = new Date(to.slice(0, 10) + "T00:00:00Z");
+  for (let d = new Date(from.slice(0, 10) + "T00:00:00Z"); d <= end && out.length < 400; d = new Date(d.getTime() + 86_400_000)) {
+    const key = d.toISOString().slice(0, 10);
+    out.push(by.get(key) ?? { day: key, total: 0, completed: 0, failed: 0 });
+  }
+  return out;
+}
+

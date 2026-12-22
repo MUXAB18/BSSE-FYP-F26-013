@@ -1,21 +1,11 @@
 "use client";
 
 import { useState } from "react";
-import { shortDateTime } from "@/lib/automation/format";
+import { fillDays, shortDateTime, type DayPoint } from "@/lib/automation/format";
 
-export interface DayPoint { day: string; total: number; completed: number; failed: number }
+export { fillDays };
+
 /** Every calendar day of the period, with 0 where the API reported nothing. The API returns only days that had runs. */
-export function fillDays(points: DayPoint[], from: string, to: string): DayPoint[] {
-  const by = new Map(points.map((p) => [p.day, p]));
-  const out: DayPoint[] = [];
-  const end = new Date(to.slice(0, 10) + "T00:00:00Z");
-  for (let d = new Date(from.slice(0, 10) + "T00:00:00Z"); d <= end && out.length < 400; d = new Date(d.getTime() + 86_400_000)) {
-    const key = d.toISOString().slice(0, 10);
-    out.push(by.get(key) ?? { day: key, total: 0, completed: 0, failed: 0 });
-  }
-  return out;
-}
-
 /**
  * Executions per day: the solid part completed, the red part failed. Hover or focus a column for its numbers; the full values are in
  * the table under "Show as table". Axis labels are in plain text so they scale with the page.

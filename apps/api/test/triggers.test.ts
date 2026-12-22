@@ -136,6 +136,7 @@ describe("running by hand, schedules, events", () => {
     const call = (m: "GET" | "POST", p: string, who = owner) => A().call(m, p, { token: who.token, org: who.orgId });
     const [s] = (await call("GET", `/v1/flow-schedules?workflowId=${wf}`)).json();
     expect(s).toMatchObject({ kind: "DAILY", timezone: "Asia/Karachi", enabled: true, paused: false, nextFireAt: "2027-03-01T04:00:00.000Z" });
+    expect(s.workflowName).toMatch(/^wf-/);
     expect((await call("POST", `/v1/flow-schedules/${s.id}/pause`)).json()).toMatchObject({ enabled: false, paused: true });
     const resumed = (await call("POST", `/v1/flow-schedules/${s.id}/resume`)).json();
     expect(resumed).toMatchObject({ enabled: true, paused: false });

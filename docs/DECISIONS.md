@@ -181,3 +181,12 @@
 - **Boundary:** a test forbids the workflow package from writing business tables. Nodes that change business data must go through a port to the owning service.
 - **Not built:** agent management (no such concept exists yet).
 - **Consequences:** Chunk 06 list routes changed from arrays to `{items, nextCursor}` and from `automations.manage` to the new permissions. `automations.manage` still guards the classic automations.
+
+### ADR-030: Automation dashboard served through a cookie-aware proxy route (Chunk 08)
+- **Status:** built and tested locally (December 2026).
+- **Decision:** the dashboard lives at `/automationengine` and reads only the automation API. Browser code calls `/api/exora/*`; that Next route handler attaches the bearer token and company header from httpOnly cookies, so tokens never reach page scripts. Sign-in is the app's own `/login` (F-AUTH-01), not a second form.
+- **Backend additions:** list stats, `sort` and `trigger` on workflows, duplicate, delete of never-published workflows, execution search `q`, workflow counts in analytics, `workflowName` on schedules (see AUTOMATION_API.md section 6).
+- **Rules chosen:** delete is allowed only for a workflow that was never published and never ran (published versions are immutable); everything else is archived. "Category" filter means trigger kind because workflows have no category.
+- **Not built:** AI agents, models and business rules screens (no backend); the visual workflow editor.
+- **Consequences:** `next.config.ts` transpiles `@exora/shared` so the role map is shared with the server. Pages export `instant = false` because they are gated behind the session check.
+
