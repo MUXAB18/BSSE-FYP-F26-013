@@ -1,4 +1,5 @@
 export * from "./permissions";
+export * from "./invoices";
 export * from "./automation";
 import { z } from "zod";
 

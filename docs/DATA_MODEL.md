@@ -237,5 +237,11 @@ All have `org_id` and RLS except jobs, attempts, schedules and schedule executio
 
 Extends `automation_triggers` (node key, encrypted webhook secrets, rate limit), `automation_events` (target trigger, retry time, lease), `automation_schedules` (kind, spec, start and end, grace, catch-up limit, pause, lease) and `schedule_executions` (`late_ms`). New: `webhook_deliveries` (append-only call log, RLS) and `rate_limit_windows` (counters, no company data). `outbox.ingested_at` marks rows copied into events. Postgres functions `emit_business_event` and the `*_emit` triggers write business events; `app_system(purpose)` backs the two narrow cross-company policies (event dispatch, webhook lookup). `schedule_executions` and `webhook_deliveries` reject update and delete. Details in [TRIGGERS.md](TRIGGERS.md).
 
-### Invoice tracking on a payment milestone (web demo store)
-`Milestone` has two optional fields: `sentAt` (when the invoice was sent to the buyer) and `reminders` (when reminders were sent). The invoice status (draft, sent, due today, overdue, partly paid, paid) is derived from them, the due date and the receipts; it is not stored. Taking a payment back ("mark as unpaid") removes the last receipt and logs an order event. The API and database do not carry these fields yet.
+### Invoices (built: migration `20261222150000_invoices`)
+**invoices**: `id, org_id, order_id, seq, label, amount_minor, currency, issued_on, due_date, before_shipment, created_at`. Unique `(order_id, seq)` and `(org_id, id)`; `amount_minor > 0` is a CHECK. The number `INV-<order>-NN` and the status (draft, sent, due today, overdue, partly paid, paid) are derived, not stored.
+
+**invoice_receipts**: `id, org_id, invoice_id, amount_minor, received_at, method, reference, idempotency_key, recorded_by, voided_at, void_reason`. Unique `(org_id, idempotency_key)`. **Never deleted**: taking a payment back sets `voided_at` and a reason.
+
+**invoice_sends**: `id, org_id, invoice_id, reminder, sent_by, sent_at`. One row each time an invoice or reminder was prepared for the buyer (Exora sends no mail itself).
+
+All three have row-level security (`org_id = app_org_id()`) and a composite foreign key `(org_id, invoice_id)`, so a row can never name another company's invoice. In the web demo store the same facts are the optional `Milestone.sentAt` and `Milestone.reminders`; the web screens do not read the API yet.

@@ -5,6 +5,8 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import type { PrismaClient } from "@exora/db";
 import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
+import { InvoicesController } from "./invoices.controller";
+import { InvoicesService } from "./invoices.service";
 import { ApprovalsController, ExecutionsController, OperationsController, TemplatesController, WorkflowsController } from "./flow.controllers";
 import { ExecutionsService } from "./executions.service";
 import { OperationsService } from "./operations.service";
@@ -25,11 +27,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController],
+      controllers: [InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        AuthService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        AuthService, InvoicesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }

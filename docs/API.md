@@ -152,6 +152,21 @@ Command result statuses: `applied`, `duplicate` (already applied, success), `lat
 | POST | `/milestones/{id}/receipts` | E owner (Idempotency-Key required) |
 | GET | `/payments/overview` | E owner (produced vs paid, ageing) |
 
+#### Invoices (F-PAY-08, built)
+An invoice is one payment of an order. Number `INV-<order code without EX->-NN`; status is derived (`draft`, `sent`, `due_today`, `overdue`, `partially_paid`, `paid`), never stored. Rules: `packages/shared/src/invoices.ts`. Money is in minor units; currencies are never added together.
+
+| Method | Path | Needs | Notes |
+|---|---|---|---|
+| GET | `/v1/invoices?status=&customerId=&limit=` | `payments.read` | `{ items: InvoiceDto[] }`, by due date |
+| GET | `/v1/invoices/{id}` | `payments.read` | includes receipts (voided ones marked) |
+| GET | `/v1/payments/overview` | `payments.read` | per currency: open count, outstanding, overdue, aging `[current, 1-30, 31-60, 60+]` |
+| POST | `/v1/invoices` | `orders.write` | `{ orderId, label, amountMinor, dueDate?, beforeShipment? }`. Currency comes from the order. 422 if the order's invoices would add up to more than its value. |
+| POST | `/v1/invoices/{id}/send` | `payments.receipt` | `{ reminder? }`. Notes that the invoice or a reminder was prepared; Exora sends no mail. 409 if already paid. |
+| POST | `/v1/invoices/{id}/receipts` | `payments.receipt` | `{ amountMinor, receivedAt, method?, reference? }` with an **`Idempotency-Key` header (required, 8-100 chars)**. A repeat of the same key returns the first result; the same key on another invoice is 409. 422 if more than the balance, 409 if already paid. The invoice row is locked, so simultaneous payments cannot overpay. |
+| POST | `/v1/invoices/{id}/receipts/reverse` | `payments.receipt` | `{ reason? }`. "Mark as unpaid": voids the latest payment (kept, with reason). 409 when there is none. |
+
+Every send, payment and void writes an audit entry (`invoice.sent`, `invoice.reminder`, `invoice.payment_recorded`, `invoice.payment_voided`, `invoice.created`).
+
 ### Reports
 | Method | Path | Who |
 |---|---|---|

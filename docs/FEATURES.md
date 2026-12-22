@@ -187,6 +187,7 @@ Details: [DELIVERY_PROMISE_ENGINE.md](DELIVERY_PROMISE_ENGINE.md).
 | F-PAY-05 | Automated reminders to the buyer (polite, LLM-drafted, approve-first) and to the owner | S | todo | |
 | F-PAY-06 | Buyer sees their own milestones and status in the portal | S | todo | |
 | F-PAY-07 | Receivables ageing report | C | todo | |
+| F-PAY-08 | **Invoices**: one per payment milestone, with status (draft, sent, due today, overdue, partly paid, paid), send and reminder records, record a payment, take the last payment back (void, kept on record), receivables overview | M | partial | API, database and web demo done (`/v1/invoices`, tables `invoices`, `invoice_receipts`, `invoice_sends`). The web screens still read the demo store, not the API. Exora does not send mail itself yet; "send" notes that the invoice was prepared. |
 | F-PAY-08 | Payment gateway or bank integration | W | — | Out of scope. We track payments only. |
 
 ## 11. Buyer portal and traceability (`F-BUY`, `F-TRC`)

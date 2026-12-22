@@ -70,12 +70,12 @@ enum DeliveryStatus {
 
 model Organisation {
   workflowTemplates WorkflowTemplate[]
-  id        String   @id @default(uuid()) @db.Uuid
-  kind      OrgKind  @default(exporter)
-  name      String
-  slug      String   @unique
-  country   String   @default("Pakistan")
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id                String             @id @default(uuid()) @db.Uuid
+  kind              OrgKind            @default(exporter)
+  name              String
+  slug              String             @unique
+  country           String             @default("Pakistan")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 
   memberships Membership[]
   customers   Customer[]
@@ -84,6 +84,7 @@ model Organisation {
   sections    Section[]
   vendors     Vendor[]
   orders      Order[]
+  invoices    Invoice[]
   workflows   Workflow[]
   flowEvents  AutomationEvent[]
 
@@ -92,13 +93,13 @@ model Organisation {
 
 model User {
   templatesCreated WorkflowTemplate[] @relation("TemplateCreator")
-  id           String   @id @default(uuid()) @db.Uuid
-  name         String
-  email        String?  @unique
-  phoneE164    String?  @unique @map("phone_e164")
-  passwordHash String?  @map("password_hash")
-  locale       String   @default("en")
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  id               String             @id @default(uuid()) @db.Uuid
+  name             String
+  email            String?            @unique
+  phoneE164        String?            @unique @map("phone_e164")
+  passwordHash     String?            @map("password_hash")
+  locale           String             @default("en")
+  createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 
   memberships Membership[]
   sessions    Session[]
@@ -519,6 +520,7 @@ model Order {
   org      Organisation @relation(fields: [orgId], references: [id])
   customer Customer     @relation(fields: [customerId], references: [id])
   lines    OrderLine[]
+  invoices Invoice[]
 
   @@unique([orgId, code])
   @@index([orgId, status])
@@ -1388,4 +1390,72 @@ model WorkflowTemplate {
   @@unique([orgId, name])
   @@index([orgId, category])
   @@map("workflow_templates")
+}
+
+// ─── Invoices (F-PAY-01) ────────────────────────────────────────────────────
+
+/// One payment of an order. The number (INV-<order>-NN) and the status (draft, sent, overdue, paid…) are derived,
+/// not stored: see packages/shared/src/invoices.ts. Money is in minor units of the order currency.
+model Invoice {
+  id             String    @id @default(uuid()) @db.Uuid
+  orgId          String    @map("org_id") @db.Uuid
+  orderId        String    @map("order_id") @db.Uuid
+  /// 1, 2, 3… within the order. With the order code it gives the invoice number.
+  seq            Int
+  label          String
+  amountMinor    BigInt    @map("amount_minor")
+  currency       String    @db.Char(3)
+  issuedOn       DateTime  @default(now()) @map("issued_on") @db.Date
+  dueDate        DateTime? @map("due_date") @db.Date
+  beforeShipment Boolean   @default(false) @map("before_shipment")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  org      Organisation     @relation(fields: [orgId], references: [id])
+  order    Order            @relation(fields: [orderId], references: [id])
+  receipts InvoiceReceipt[]
+  sends    InvoiceSend[]
+
+  @@unique([orderId, seq])
+  /// Lets receipts and sends point at (org, invoice) together, so a row can never name another company's invoice.
+  @@unique([orgId, id])
+  @@index([orgId, dueDate])
+  @@map("invoices")
+}
+
+/// Money received against an invoice. Never deleted: taking a payment back sets `voidedAt` and keeps the row.
+model InvoiceReceipt {
+  id             String    @id @default(uuid()) @db.Uuid
+  orgId          String    @map("org_id") @db.Uuid
+  invoiceId      String    @map("invoice_id") @db.Uuid
+  amountMinor    BigInt    @map("amount_minor")
+  receivedAt     DateTime  @map("received_at") @db.Date
+  method         String    @default("TT")
+  reference      String    @default("")
+  /// Client-chosen key. A repeat of the same key returns the first receipt instead of adding another.
+  idempotencyKey String    @map("idempotency_key")
+  recordedBy     String?   @map("recorded_by") @db.Uuid
+  voidedAt       DateTime? @map("voided_at") @db.Timestamptz()
+  voidReason     String?   @map("void_reason")
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  invoice Invoice @relation(fields: [orgId, invoiceId], references: [orgId, id])
+
+  @@unique([orgId, idempotencyKey])
+  @@index([invoiceId])
+  @@map("invoice_receipts")
+}
+
+/// A record that the invoice (or a reminder for it) was prepared for the buyer. Exora does not send mail itself.
+model InvoiceSend {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  invoiceId String   @map("invoice_id") @db.Uuid
+  reminder  Boolean  @default(false)
+  sentBy    String?  @map("sent_by") @db.Uuid
+  sentAt    DateTime @default(now()) @map("sent_at") @db.Timestamptz()
+
+  invoice Invoice @relation(fields: [orgId, invoiceId], references: [orgId, id])
+
+  @@index([invoiceId, sentAt])
+  @@map("invoice_sends")
 }
