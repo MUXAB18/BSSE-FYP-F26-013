@@ -378,7 +378,7 @@ Neon is hosted Postgres. The app needs no code change to use it: only two connec
 3. Edit the root `.env` yourself: comment out the local `DATABASE_URL`, add the two Neon lines (see `.env.example`). Copy each string whole, `?sslmode=require` included. Do not paste them into a chat, an issue or a commit.
 4. `npm run db:check` must print `Ready.` for both connections.
 5. `npm run db:deploy` creates every table, policy and trigger (migrations run on the direct string).
-6. `npm run db:seed` for the demo company and a sample customer, then `npm run db:seed:automation` to make `admin@exora.com` its owner.
+6. `npm run db:seed` for the demo company and a sample customer, then `npm run db:seed:automation` to make `admin@exora.com` its owner. `npm run db:seed:flows` then adds the built-in workflows to that workspace as drafts, so `/automation/workflows` has something to open.
 7. Restart `npm run dev:api` and `npm run dev:worker`. The web app never touches the database.
 
 **With the Neon CLI signed in** (`neon login`, once), the strings need not be copied by hand: `neon cs production --project-id <id> --pooled` prints the pooled one and the same without `--pooled` the direct one. Drop `&channel_binding=require` from them (the `pg` driver and Prisma do not use it). On the pooled `DATABASE_URL` write `sslmode=verify-full`: it is what `pg` does for `require` anyway, without its warning on every start.
