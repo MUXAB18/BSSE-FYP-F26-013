@@ -12,6 +12,7 @@ import { useSession } from "@/lib/automation/session";
 import { useToast } from "@/lib/automation/toast";
 import type { TemplateRow, WorkflowBase, WorkflowRow } from "@/lib/automation/types";
 import { BLANK_GRAPH, TRIGGER_LABEL, TRIGGER_OPTIONS, useGo } from "./shared";
+import { Starters } from "./starters";
 
 type Dialog =
   | { kind: "create" } | { kind: "edit"; w: WorkflowRow } | { kind: "duplicate"; w: WorkflowRow }
@@ -67,7 +68,7 @@ export function WorkflowsPage() {
           <SelectField label="Sort by" value={sort} onChange={setSort} options={SORT_OPTIONS} />
         </Toolbar></div>
         <DataTable caption="Workflows" columns={columns} list={list} rowKey={(w) => w.id}
-          empty={filtered ? <EmptyState title="No workflows match">Try a different search or clear a filter.</EmptyState> : <EmptyState title="No workflows yet">{can("workflows.write") ? "Create one to start automating." : "Ask a manager to create one."}</EmptyState>} />
+          empty={filtered ? <EmptyState title="No workflows match">Try a different search or clear a filter.</EmptyState> : <Starters canWrite={can("workflows.write")} onBlank={() => setDialog({ kind: "create" })} />} />
       </Panel>
 
       {dialog?.kind === "create" && <CreateDialog onClose={() => setDialog(null)} onDone={(id) => { done(); go(`/automation/builder?workflow=${id}`); }} />}

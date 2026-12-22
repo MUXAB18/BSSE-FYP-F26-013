@@ -63,7 +63,7 @@ function ViewDialog({ t, onClose }: { t: TemplateRow; onClose: () => void }) {
   const q = useQuery<TemplateRow & { graph: { nodes: GraphNode[]; edges: GraphEdge[] } }>(`/workflow-templates/${encodeURIComponent(t.id)}`);
   return <Modal title={t.name} onClose={onClose} wide>{q.error ? <ErrorState compact error={q.error} onRetry={q.reload} /> : !q.data ? <Skeleton className="h-24 w-full" /> : <>{t.description && <p className="mb-3 text-[14px] text-muted">{t.description}</p>}<GraphSummary graph={q.data.graph} /></>}</Modal>;
 }
-function UseDialog({ t, onClose, onDone }: { t: TemplateRow; onClose: () => void; onDone: (id: string) => void }) {
+export function UseDialog({ t, onClose, onDone }: { t: TemplateRow; onClose: () => void; onDone: (id: string) => void }) {
   const [name, setName] = useState(t.name), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
   const submit = async (e: FormEvent) => {
     e.preventDefault();

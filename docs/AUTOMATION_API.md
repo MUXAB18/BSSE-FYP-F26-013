@@ -176,3 +176,9 @@ Full detail in `docs/AGENTS.md`. Routes under `/v1/agents` (permissions in brack
 ## 11. Switch and web request nodes (Chunk 14)
 
 `GET /v1/node-types` also lists `control.switch` (a multi-way If), `net.http_get` and `net.http_send` (read or change something on a public https address). No new routes. The editor needs nothing special: outputs, configuration forms and validation come from the catalog. Rules, limits and `FLOW_HTTP_ALLOW_HOSTS`: `docs/WORKFLOW_ENGINE.md` (Switch and web request nodes), ADR-038.
+
+### Starter workflows (Chunk 15)
+
+`GET /v1/workflow-templates` now returns eleven built-in starters (`packages/workflow/src/templates.ts`). The new six: `overdue-invoice-escalation` (daily; oldest overdue invoice decides whether the owner, a manager or nobody is asked, using a Switch), `delivery-risk-to-agent`, `route-incoming-by-type` (webhook, Switch), `intake-check-then-approve` (webhook, field check), `order-confirmed-notify-system` (sign-off, then a web request) and `watch-web-address` (every 15 minutes, a manager is asked when the address fails). A test validates all of them against the real registry and runs each on paper, working out every expression as it would be at run time.
+
+Built-ins are laid out when the file loads (one column per step of the longest path, one row per step in a column), so a copy opens tidy in the builder instead of every step stacked at one corner. Saved company templates keep the positions they were saved with. The Workflows page, when a company has none, shows six of the starters as cards (use one, start blank, or see all); a company that already has workflows sees the table as before.

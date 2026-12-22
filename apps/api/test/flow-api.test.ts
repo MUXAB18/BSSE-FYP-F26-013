@@ -377,6 +377,26 @@ describe("audit logs", () => {
   });
 });
 
+describe("starter templates", () => {
+  it("every built-in one copies into a draft with no errors, laid out so no two steps overlap, and the ones with a schedule publish", async () => {
+    const owner = await A().signup("Starter");
+    const list = (await call(owner, "GET", "/v1/workflow-templates?limit=100")).json().builtin as { id: string; name: string }[];
+    expect(list.map((t) => t.id)).toEqual(expect.arrayContaining(["builtin:overdue-invoice-escalation", "builtin:route-incoming-by-type", "builtin:intake-check-then-approve", "builtin:order-confirmed-notify-system", "builtin:watch-web-address", "builtin:delivery-risk-to-agent"]));
+    for (const t of list) {
+      const made = await call(owner, "POST", `/v1/workflow-templates/${encodeURIComponent(t.id)}/instantiate`, { name: `Copy of ${t.name}` });
+      expect(made.statusCode, `${t.id}: ${made.body}`).toBe(201);
+      expect(made.json().issues.filter((i: { level: string }) => i.level === "error"), t.id).toEqual([]);
+      const draft = (await call(owner, "GET", `/v1/workflows/${made.json().workflow.id}/versions/1`)).json();
+      const places = draft.graph.nodes.map((n: { position: { x: number; y: number } }) => `${n.position.x},${n.position.y}`);
+      expect(new Set(places).size, t.id).toBe(places.length);
+      if (["builtin:overdue-invoice-escalation", "builtin:watch-web-address", "builtin:order-confirmed-notify-system"].includes(t.id)) {
+        const pub = await call(owner, "POST", `/v1/workflows/${made.json().workflow.id}/publish`);
+        expect(pub.statusCode, `${t.id}: ${pub.body}`).toBe(200);
+      }
+    }
+  });
+});
+
 describe("templates", () => {
   it("lists built-in and saved templates, saves from a workflow, copies into a draft, and deletes only its own", async () => {
     const owner = await A().signup("Olive"), other = await A().signup("Other");
