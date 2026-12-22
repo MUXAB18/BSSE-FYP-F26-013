@@ -24,7 +24,12 @@ export const workflowListQuery = pageQuery.extend({
   status: z.enum(WORKFLOW_STATUSES).optional(),
   q: text(80).optional(),
   includeArchived: z.enum(["true", "false"]).default("false").transform((v) => v === "true"),
+  /** created and updated: newest first. name: A to Z. */
+  sort: z.enum(["created", "updated", "name"]).default("created"),
+  /** Only workflows whose live version starts from this kind of trigger. */
+  trigger: z.enum(["EVENT", "SCHEDULE", "MANUAL", "WEBHOOK"]).optional(),
 }).strict();
+export const duplicateWorkflowBody = z.object({ name: text(120) }).strict();
 export const createWorkflowBody = z.object({ name: text(120), description: z.string().trim().max(500).optional(), graph: graphBody.optional() }).strict();
 export const updateWorkflowBody = z.object({ name: text(120).optional(), description: z.string().trim().max(500).nullable().optional() }).strict()
   .refine((b) => b.name !== undefined || b.description !== undefined, { message: "Send a name or a description" });
@@ -48,6 +53,8 @@ export const cancelBody = z.object({ reason: z.string().trim().max(300).optional
 export const replayBody = z.object({ shadow: z.boolean().optional() }).strict();
 export const executionListQuery = pageQuery.extend({
   workflowId: id.optional(), status: z.enum(EXECUTION_STATUSES).optional(), triggerKind: z.enum(["EVENT", "SCHEDULE", "MANUAL", "WEBHOOK"]).optional(),
+  /** A full execution id, or part of the workflow name. */
+  q: text(80).optional(),
   from: when.optional(), to: when.optional(), shadow: z.enum(["true", "false"]).optional().transform((v) => (v === undefined ? undefined : v === "true")),
 }).strict();
 export const logQuery = z.object({ after: z.coerce.number().int().min(0).default(0), limit: z.coerce.number().int().min(1).max(500).default(100), level: z.enum(["DEBUG", "INFO", "WARN", "ERROR"]).optional() }).strict();

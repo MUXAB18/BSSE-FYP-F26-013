@@ -150,8 +150,11 @@ export class OperationsService {
         FROM automation_approvals WHERE org_id = ${orgId}::uuid AND created_at >= ${from} AND created_at < ${to}`;
       const schedules = await tx.$queryRaw<{ status: string; total: number; avg_late_ms: number | null }[]>`SELECT status::text, count(*)::int total, (avg(late_ms))::float avg_late_ms FROM schedule_executions WHERE org_id = ${orgId}::uuid AND fire_at >= ${from} AND fire_at < ${to} GROUP BY 1 ORDER BY 1`;
       const webhooks = await tx.$queryRaw<{ result: string; total: number }[]>`SELECT result::text, count(*)::int total FROM webhook_deliveries WHERE org_id = ${orgId}::uuid AND created_at >= ${from} AND created_at < ${to} GROUP BY 1 ORDER BY 1`;
+      const wfCounts = await tx.$queryRaw<{ status: string; total: number }[]>`SELECT status::text, count(*)::int total FROM workflows WHERE org_id = ${orgId}::uuid GROUP BY 1`;
+      const wfBy = Object.fromEntries(wfCounts.map((w) => [w.status, w.total])) as Record<string, number>;
       const done = totals.completed + totals.failed + totals.timed_out;
       return {
+        workflows: { total: wfCounts.reduce((n, w) => n + w.total, 0), draft: wfBy.DRAFT ?? 0, active: wfBy.ACTIVE ?? 0, paused: wfBy.PAUSED ?? 0, archived: wfBy.ARCHIVED ?? 0 },
         period: { from: from.toISOString(), to: to.toISOString(), workflowId: q.workflowId ?? null },
         executions: { total: totals.total, completed: totals.completed, failed: totals.failed, cancelled: totals.cancelled, timedOut: totals.timed_out, inProgress: totals.running, waitingApproval: totals.waiting, shadow: totals.shadow, successRate: done ? Math.round((totals.completed / done) * 1000) / 1000 : null, durationMs: { avg: totals.avg, p50: totals.p50, p95: totals.p95 } },
         perDay: perDay.map((d) => ({ day: d.day, total: d.total, completed: d.completed, failed: d.failed })),

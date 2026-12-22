@@ -94,7 +94,12 @@ export class TriggersService {
     } catch (e) { return asHttp(e); }
   }
 
-  schedules(orgId: string, workflowId?: string) { return listSchedules(this.prisma, orgId, { workflowId }); }
+  /** Schedules with the name of the workflow each belongs to, so a screen need not look every workflow up. */
+  async schedules(orgId: string, workflowId?: string) {
+    const rows = await listSchedules(this.prisma, orgId, { workflowId });
+    const names = new Map((await this.db(orgId).workflow.findMany({ where: { id: { in: [...new Set(rows.map((r) => r.workflowId))] } }, select: { id: true, name: true } })).map((w) => [w.id, w.name]));
+    return rows.map((r) => ({ ...r, workflowName: names.get(r.workflowId) ?? null }));
+  }
   async pause(a: Actor, id: string) { try { const r = await pauseSchedule(this.prisma, a.orgId, id); await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "schedule.pause", entity: "automation_schedule", entityId: id }); return r; } catch (e) { return asHttp(e); } }
   async resume(a: Actor, id: string) { try { const r = await resumeSchedule(this.prisma, a.orgId, id); await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "schedule.resume", entity: "automation_schedule", entityId: id }); return r; } catch (e) { return asHttp(e); } }
   async history(orgId: string, id: string, q: { limit: number; cursor?: string }) {

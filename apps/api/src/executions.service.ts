@@ -16,6 +16,8 @@ const safe = (v: unknown) => redact(v);
  * Starting, watching and stopping executions, and answering approvals. Everything goes through the ExecutionEngine of
  * @exora/workflow (the same engine the workers use); this class only checks the company, maps results to DTOs and writes the audit log.
  */
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 @Injectable()
 export class ExecutionsService {
   readonly engine: ExecutionEngine;
@@ -55,9 +57,9 @@ export class ExecutionsService {
   private summary(e: { id: string; workflowId: string; status: string; triggerKind: string; shadow: boolean; correlationId: string | null; startedBy: string | null; createdAt: Date; startedAt: Date | null; finishedAt: Date | null; error: string | null; workflow?: { name: string }; version?: { versionNo: number } }) {
     return { id: e.id, workflowId: e.workflowId, workflowName: e.workflow?.name ?? null, versionNo: e.version?.versionNo ?? null, status: e.status, triggerKind: e.triggerKind, shadow: e.shadow, correlationId: e.correlationId, startedBy: e.startedBy, createdAt: iso(e.createdAt), startedAt: iso(e.startedAt), finishedAt: iso(e.finishedAt), durationMs: e.startedAt && e.finishedAt ? e.finishedAt.getTime() - e.startedAt.getTime() : null, error: e.error };
   }
-  async list(orgId: string, q: { workflowId?: string; status?: string; triggerKind?: string; from?: string; to?: string; shadow?: boolean; limit: number; cursor?: string }) {
+  async list(orgId: string, q: { q?: string; workflowId?: string; status?: string; triggerKind?: string; from?: string; to?: string; shadow?: boolean; limit: number; cursor?: string }) {
     const rows = await this.db(orgId).workflowExecution.findMany({
-      where: { ...(q.workflowId ? { workflowId: q.workflowId } : {}), ...(q.status ? { status: q.status as never } : {}), ...(q.triggerKind ? { triggerKind: q.triggerKind as never } : {}), ...(q.shadow === undefined ? {} : { shadow: q.shadow }), ...dateRange("createdAt", q.from, q.to), ...beforeCursor("createdAt", decodeCursor(q.cursor)) },
+      where: { ...(q.q ? { OR: [...(UUID.test(q.q) ? [{ id: q.q }] : []), { workflow: { name: { contains: q.q, mode: "insensitive" as const } } }] } : {}), ...(q.workflowId ? { workflowId: q.workflowId } : {}), ...(q.status ? { status: q.status as never } : {}), ...(q.triggerKind ? { triggerKind: q.triggerKind as never } : {}), ...(q.shadow === undefined ? {} : { shadow: q.shadow }), ...dateRange("createdAt", q.from, q.to), ...beforeCursor("createdAt", decodeCursor(q.cursor)) },
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: q.limit + 1, include: { workflow: { select: { name: true } }, version: { select: { versionNo: true } } },
     });
     const p = pageOf(rows, q.limit, (r) => encodeCursor(r.createdAt, r.id));

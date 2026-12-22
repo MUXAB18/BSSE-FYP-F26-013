@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import {
-  analyticsQuery, approvalDecisionBody, approvalListQuery, auditListQuery, cancelBody, compareQuery, createTemplateBody, createWorkflowBody, deadLetterQuery, eventListQuery, executionListQuery, instantiateTemplateBody, jobListQuery, logQuery,
+  analyticsQuery, approvalDecisionBody, approvalListQuery, auditListQuery, cancelBody, compareQuery, createTemplateBody, createWorkflowBody, deadLetterQuery, duplicateWorkflowBody, eventListQuery, executionListQuery, instantiateTemplateBody, jobListQuery, logQuery,
   replayBody, resolveDeadLetterBody, saveDraftBody, startExecutionBody, templateListQuery, updateWorkflowBody, uuid, validateBody, versionNo, workflowListQuery,
 } from "@exora/shared";
 import { Auth, Requires, type AuthContext } from "./auth.guard";
@@ -38,6 +38,8 @@ export class WorkflowsController {
   @Post(":id/pause") @Requires("workflows.publish") @HttpCode(200) pause(@Auth() a: Actor, @Param("id") id: string) { return this.s.pause(asActor(a), uuid.parse(id)); }
   @Post(":id/resume") @Requires("workflows.publish") @HttpCode(200) resume(@Auth() a: Actor, @Param("id") id: string) { return this.s.resume(asActor(a), uuid.parse(id)); }
   @Post(":id/archive") @Requires("workflows.publish") @HttpCode(200) archive(@Auth() a: Actor, @Param("id") id: string) { return this.s.archive(asActor(a), uuid.parse(id)); }
+  @Post(":id/duplicate") @Requires("workflows.write") duplicate(@Auth() a: Actor, @Param("id") id: string, @Body() b: unknown) { return this.s.duplicate(asActor(a), uuid.parse(id), duplicateWorkflowBody.parse(b).name); }
+  @Delete(":id") @Requires("workflows.publish") @HttpCode(204) async remove(@Auth() a: Actor, @Param("id") id: string) { await this.s.remove(asActor(a), uuid.parse(id)); }
 
   @Post(":id/executions") @Requires("workflows.run") @HttpCode(202) start(@Auth() a: Actor, @Param("id") id: string, @Body() b: unknown) { return this.ex.start(asActor(a), uuid.parse(id), startExecutionBody.parse(b ?? {})); }
   @Get(":id/executions") @Requires("workflows.read") executions(@Auth() a: Actor, @Param("id") id: string, @Query() query: unknown) { return this.ex.list(a.orgId, { ...q(executionListQuery.omit({ workflowId: true }), query), workflowId: uuid.parse(id) }); }

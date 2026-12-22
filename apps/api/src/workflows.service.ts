@@ -43,13 +43,38 @@ export class WorkflowsService {
   }
   private readonly withVersions = { versions: { select: { id: true, versionNo: true, status: true }, orderBy: { versionNo: "desc" as const } } };
 
-  async list(orgId: string, q: { status?: string; q?: string; includeArchived: boolean; limit: number; cursor?: string }): Promise<Page<ReturnType<WorkflowsService["dto"]>>> {
-    const rows = await this.db(orgId).workflow.findMany({
-      where: { ...(q.status ? { status: q.status as never } : q.includeArchived ? {} : { status: { not: "ARCHIVED" as never } }), ...(q.q ? { name: { contains: q.q, mode: "insensitive" as const } } : {}), ...beforeCursor("createdAt", decodeCursor(q.cursor)) },
-      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: q.limit + 1, include: this.withVersions,
-    });
-    const page = pageOf(rows as WorkflowRow[], q.limit, (r) => encodeCursor(r.createdAt, r.id));
-    return { items: page.items.map((w) => this.dto(w)), nextCursor: page.nextCursor };
+  async list(orgId: string, q: { status?: string; q?: string; includeArchived: boolean; sort: "created" | "updated" | "name"; trigger?: string; limit: number; cursor?: string }) {
+    const db = this.db(orgId), cur = decodeCursor(q.cursor);
+    // Newest first for the two date sorts, A to Z for names. Each is a keyset on (sort column, id), so paging never repeats or skips a row.
+    const keyset = !cur ? {} : q.sort === "name" ? { OR: [{ name: { gt: cur.sort } }, { name: cur.sort, id: { gt: cur.id } }] } : beforeCursor(q.sort === "updated" ? "updatedAt" : "createdAt", cur);
+    const order = q.sort === "name" ? [{ name: "asc" as const }, { id: "asc" as const }] : q.sort === "updated" ? [{ updatedAt: "desc" as const }, { id: "desc" as const }] : [{ createdAt: "desc" as const }, { id: "desc" as const }];
+    const rows = await db.workflow.findMany({
+      where: { AND: [
+        q.status ? { status: q.status as never } : q.includeArchived ? {} : { status: { not: "ARCHIVED" as never } },
+        q.q ? { name: { contains: q.q, mode: "insensitive" as const } } : {},
+        q.trigger ? { activeVersion: { triggers: { some: { kind: q.trigger as never } } } } : {}, keyset] },
+      orderBy: order, take: q.limit + 1, include: this.withVersions,
+    }) as unknown as WorkflowRow[];
+    const page = pageOf(rows, q.limit, (r) => encodeCursor(q.sort === "name" ? r.name : q.sort === "updated" ? r.updatedAt : r.createdAt, r.id));
+    const ids = page.items.map((w) => w.id), versionIds = page.items.flatMap((w) => (w.activeVersionId ? [w.activeVersionId] : []));
+    const [counts, last, triggers, owners] = ids.length ? await Promise.all([
+      db.workflowExecution.groupBy({ by: ["workflowId", "status"], where: { workflowId: { in: ids }, shadow: false }, _count: { _all: true } }),
+      db.workflowExecution.findMany({ where: { workflowId: { in: ids } }, orderBy: [{ workflowId: "asc" }, { createdAt: "desc" }], distinct: ["workflowId"], select: { workflowId: true, status: true, createdAt: true, id: true } }),
+      versionIds.length ? db.automationTrigger.findMany({ where: { versionId: { in: versionIds } }, select: { versionId: true, kind: true } }) : Promise.resolve([] as { versionId: string; kind: string }[]),
+      db.membership.findMany({ where: { userId: { in: [...new Set(page.items.map((w) => w.ownerId))] } }, select: { user: { select: { id: true, name: true } } } }),
+    ]) : [[], [], [], []];
+    const ownerName = new Map(owners.map((m) => [m.user.id, m.user.name]));
+    const stats = new Map<string, { runs: number; completed: number; failed: number }>();
+    for (const c of counts) { const s = stats.get(c.workflowId) ?? { runs: 0, completed: 0, failed: 0 }; s.runs += c._count._all; if (c.status === "COMPLETED") s.completed += c._count._all; if (c.status === "FAILED" || c.status === "TIMED_OUT") s.failed += c._count._all; stats.set(c.workflowId, s); }
+    const lastBy = new Map(last.map((l) => [l.workflowId, l]));
+    return {
+      items: page.items.map((w) => {
+        const s = stats.get(w.id) ?? { runs: 0, completed: 0, failed: 0 }, l = lastBy.get(w.id), done = s.completed + s.failed;
+        return { ...this.dto(w), ownerName: ownerName.get(w.ownerId) ?? null, triggerKinds: [...new Set(triggers.filter((t) => t.versionId === w.activeVersionId).map((t) => t.kind))].sort(),
+          stats: { runs: s.runs, completed: s.completed, failed: s.failed, successRate: done ? Math.round((s.completed / done) * 1000) / 1000 : null, lastRunAt: l?.createdAt.toISOString() ?? null, lastRunStatus: l?.status ?? null, lastExecutionId: l?.id ?? null } };
+      }),
+      nextCursor: page.nextCursor,
+    };
   }
   private async row(orgId: string, id: string): Promise<WorkflowRow> {
     const w = await this.db(orgId).workflow.findFirst({ where: { id }, include: this.withVersions });
@@ -180,6 +205,40 @@ export class WorkflowsService {
       await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "workflow.archive", entity: "workflow", entityId: id, ip: a.ip, userAgent: a.userAgent });
       return this.get(a.orgId, id);
     });
+  }
+  /** Copies the workflow's current graph (its draft if it has one, else the live version) into a new draft workflow with a new name. */
+  duplicate(a: Actor, id: string, name: string) {
+    return guard(async () => {
+      const w = await this.row(a.orgId, id);
+      const no = w.versions?.find((v) => v.status === "DRAFT")?.versionNo ?? w.versions?.find((v) => v.id === w.activeVersionId)?.versionNo ?? w.versions?.[0]?.versionNo;
+      if (!no) throw new ConflictException("This workflow has no graph to copy");
+      const src = await this.version(a.orgId, id, no);
+      const made = await this.create(a, { name, ...(w.description ? { description: w.description } : {}), graph: src.graph as never });
+      await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "workflow.duplicate", entity: "workflow", entityId: made.workflow.id, meta: { from: id }, ip: a.ip, userAgent: a.userAgent });
+      return made;
+    });
+  }
+  /**
+   * Removes a workflow that was never published and never ran. A published version is frozen for good (the database refuses to delete
+   * it, so what ran can always be shown), so anything that was ever published, or has run, is archived instead.
+   */
+  async remove(a: Actor, id: string) {
+    const w = await this.row(a.orgId, id);
+    if (w.versions?.some((v) => v.status !== "DRAFT")) throw new ConflictException("This workflow has been published, so it cannot be deleted. Archive it instead");
+    const runs = await this.db(a.orgId).workflowExecution.count({ where: { workflowId: id } });
+    if (runs > 0) throw new ConflictException("This workflow has run before, so it cannot be deleted. Archive it instead");
+    await this.switchTriggers(a.orgId, id, false);
+    try {
+      await this.prisma.$transaction(async (tx) => {
+        await tx.$executeRaw`SELECT set_config('app.org_id', ${a.orgId}, true)`;
+        await tx.workflow.update({ where: { id }, data: { activeVersionId: null } });
+        await tx.workflow.delete({ where: { id } });
+      });
+    } catch (e) {
+      if ((e as { code?: string }).code === "P2003" || (e as { code?: string }).code === "P2014") throw new ConflictException("This workflow is still referenced by other records, so it cannot be deleted. Archive it instead");
+      throw e;
+    }
+    await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "workflow.delete", entity: "workflow", entityId: id, meta: { name: w.name }, ip: a.ip, userAgent: a.userAgent });
   }
   private async switchTriggers(orgId: string, workflowId: string, on: boolean) {
     if (on) { await syncTriggers(this.prisma, orgId, workflowId, { encryptionKey: this.key }); return; }

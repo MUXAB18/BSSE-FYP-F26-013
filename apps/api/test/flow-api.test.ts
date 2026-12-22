@@ -407,3 +407,64 @@ describe("templates", () => {
     expect((await call(owner, "GET", `/v1/workflow-templates/${tplId}`)).statusCode).toBe(404);
   });
 });
+
+describe("what the dashboard needs: list stats, sorting, duplicate, delete, search", () => {
+  it("workflow rows carry the owner, trigger kinds and run statistics, and can be sorted and filtered by trigger", async () => {
+    const owner = await A().signup("Olive");
+    const hook = { nodes: [node("start", "trigger.webhook"), node("done", "control.end")], edges: [edge("start", "done")] };
+    const a = await workflow(owner, "bravo"), b = await workflow(owner, "alpha", hook), c = await workflow(owner, "charlie", simple(), false);
+    for (let i = 0; i < 3; i++) await call(owner, "POST", `/v1/workflows/${a}/executions`, { requestId: `s${i}` });
+    const list = (await call(owner, "GET", "/v1/workflows?sort=name")).json();
+    expect(list.items.map((w: { name: string }) => w.name)).toEqual(["alpha", "bravo", "charlie"]);
+    const bravo = list.items.find((w: { name: string }) => w.name === "bravo");
+    expect(bravo).toMatchObject({ ownerName: "Olive", triggerKinds: ["MANUAL"], stats: { runs: 3, completed: 3, failed: 0, successRate: 1, lastRunStatus: "COMPLETED" } });
+    expect(bravo.stats.lastRunAt).toBeTruthy();
+    expect(list.items.find((w: { name: string }) => w.name === "charlie").stats).toMatchObject({ runs: 0, successRate: null, lastRunAt: null });
+    expect((await call(owner, "GET", "/v1/workflows?trigger=WEBHOOK")).json().items.map((w: { id: string }) => w.id)).toEqual([b]);
+    // name paging: A to Z across pages with no repeats
+    const p1 = (await call(owner, "GET", "/v1/workflows?sort=name&limit=2")).json(), p2 = (await call(owner, "GET", `/v1/workflows?sort=name&limit=2&cursor=${p1.nextCursor}`)).json();
+    expect([...p1.items, ...p2.items].map((w: { name: string }) => w.name)).toEqual(["alpha", "bravo", "charlie"]); expect(p2.nextCursor).toBeNull();
+    expect((await call(owner, "GET", "/v1/workflows?sort=updated&limit=1")).json().items).toHaveLength(1);
+    expect((await call(owner, "GET", "/v1/workflows?sort=oldest")).statusCode).toBe(400);
+    void c;
+  });
+  it("duplicates a workflow's graph under a new name, and refuses a taken name", async () => {
+    const { owner, supervisor } = await team(), id = await workflow(owner, "original", approvalGraph());
+    expect((await call(supervisor, "POST", `/v1/workflows/${id}/duplicate`, { name: "x" })).statusCode).toBe(403);
+    const dup = await call(owner, "POST", `/v1/workflows/${id}/duplicate`, { name: "original (copy)" });
+    expect(dup.statusCode, dup.body).toBe(201);
+    expect(dup.json().workflow).toMatchObject({ name: "original (copy)", status: "DRAFT" });
+    const copy = (await call(owner, "GET", `/v1/workflows/${dup.json().workflow.id}/versions/1`)).json();
+    expect(copy.graph.nodes.map((n: { id: string }) => n.id).sort()).toEqual(["ask", "late", "no", "start", "yes"]);
+    expect((await call(owner, "POST", `/v1/workflows/${id}/duplicate`, { name: "original (copy)" })).statusCode).toBe(409);
+    expect((await call(owner, "POST", `/v1/workflows/${id}/duplicate`, { name: "" })).statusCode).toBe(400);
+    expect((await call(await A().signup("Other"), "POST", `/v1/workflows/${id}/duplicate`, { name: "stolen" })).statusCode).toBe(404);
+  });
+  it("deletes a workflow that was never published, and refuses one that was published", async () => {
+    const { owner, manager, supervisor } = await team(), fresh = await workflow(owner, "fresh", simple(), false), used = await workflow(owner, "used");
+    await call(owner, "POST", `/v1/workflows/${used}/executions`, {});
+    const published = await workflow(owner, "published-never-run");
+    expect((await call(owner, "DELETE", `/v1/workflows/${published}`)).statusCode).toBe(409);
+    expect((await call(supervisor, "DELETE", `/v1/workflows/${fresh}`)).statusCode).toBe(403);
+    expect((await call(await A().signup("Other"), "DELETE", `/v1/workflows/${fresh}`)).statusCode).toBe(404);
+    expect((await call(owner, "DELETE", `/v1/workflows/${used}`)).statusCode).toBe(409);
+    expect((await call(manager, "DELETE", `/v1/workflows/${fresh}`)).statusCode).toBe(204);
+    expect((await call(owner, "GET", `/v1/workflows/${fresh}`)).statusCode).toBe(404);
+    expect((await call(owner, "GET", `/v1/workflows/${used}`)).statusCode).toBe(200);
+    expect((await call(owner, "GET", "/v1/audit-logs?action=workflow.delete")).json().items).toHaveLength(1);
+    // a draft that was never published can be deleted too, and its name is free again
+    const draft = await workflow(owner, "draft-only", simple(), false);
+    expect((await call(owner, "DELETE", `/v1/workflows/${draft}`)).statusCode).toBe(204);
+    expect((await call(owner, "POST", "/v1/workflows", { name: "draft-only" })).statusCode).toBe(201);
+  });
+  it("searches executions by workflow name or full id, and analytics count workflows by status", async () => {
+    const owner = await A().signup("Olive"), a = await workflow(owner, "Invoice follow-up"), b = await workflow(owner, "Stock check"), paused = await workflow(owner, "Sleepy");
+    await workflow(owner, "Just a draft", simple(), false);
+    await call(owner, "POST", `/v1/workflows/${paused}/pause`);
+    const r1 = (await call(owner, "POST", `/v1/workflows/${a}/executions`, {})).json(); await call(owner, "POST", `/v1/workflows/${b}/executions`, {});
+    expect((await call(owner, "GET", "/v1/executions?q=invoice")).json().items.map((e: { id: string }) => e.id)).toEqual([r1.executionId]);
+    expect((await call(owner, "GET", `/v1/executions?q=${r1.executionId}`)).json().items.map((e: { id: string }) => e.id)).toEqual([r1.executionId]);
+    expect((await call(owner, "GET", "/v1/executions?q=nothing-like-this")).json().items).toEqual([]);
+    expect((await call(owner, "GET", "/v1/automation-analytics")).json().workflows).toEqual({ total: 4, draft: 1, active: 2, paused: 1, archived: 0 });
+  });
+});

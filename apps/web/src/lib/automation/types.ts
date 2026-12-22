@@ -20,8 +20,10 @@ export interface ExecutionRow {
   id: string; workflowId: string; workflowName: string | null; versionNo: number | null; status: ExecutionStatus; triggerKind: TriggerKind; shadow: boolean;
   correlationId: string | null; startedBy: string | null; createdAt: string | null; startedAt: string | null; finishedAt: string | null; durationMs: number | null; error: string | null;
 }
-export interface NodeRun { id: string; type: string; status: string; attempts?: number; startedAt?: string | null; finishedAt?: string | null; error?: string | null }
-export interface ExecutionDetail extends ExecutionRow { nodes: NodeRun[]; approvals: { id: string; status: string; title: string }[]; input?: unknown; output?: unknown }
+export interface NodeRun { id: string; type: string; status: string; attempt: number; errorKind: string | null; error: string | null; startedAt: string | null; finishedAt: string | null }
+export interface ExecutionDetail extends ExecutionRow { nodes: NodeRun[]; approvals: { id: string; status: string; title: string }[]; input: unknown; output: unknown; deadlineAt: string | null }
+export interface LogLine { id: number; at: string | null; level: string; message: string; nodeExecutionId?: string | null; data: unknown }
+export interface NodeDetail extends NodeRun { input: unknown; output: unknown; attempts: { jobId: string; attemptNo: number; workerId: string | null; outcome: string; error: string | null; startedAt: string | null; finishedAt: string | null }[]; logs: LogLine[]; artifacts: { key: string; kind: string; sizeBytes: number; createdAt: string | null }[]; approval: { id: string; status: string; title: string; decidedAt: string | null } | null }
 
 export interface ApprovalRow {
   id: string; executionId: string; workflowName: string | null; status: string; title: string; summary: string | null; subject: { entity: string; id: string | null } | null;
@@ -32,7 +34,7 @@ export interface TriggerRow {
   id: string; kind: TriggerKind; enabled: boolean; workflowId: string; workflowName: string; versionNo: number; current: boolean; nodeKey: string | null; topic: string | null;
   filter: string | null; lastFiredAt: string | null; webhook?: { ratePerMinute: number }; schedule?: { id: string; kind: string; nextFireAt: string | null; paused: boolean };
 }
-export interface ScheduleRow { id: string; workflowId: string; triggerId: string; kind: string; spec: unknown; cron: string | null; timezone: string; startsAt: string | null; endsAt: string | null; misfire: string; enabled: boolean; paused: boolean; completed: boolean; nextFireAt: string | null; lastFiredAt: string | null }
+export interface ScheduleRow { id: string; workflowId: string; workflowName: string | null; triggerId: string; kind: string; spec: unknown; cron: string | null; timezone: string; startsAt: string | null; endsAt: string | null; misfire: string; enabled: boolean; paused: boolean; completed: boolean; nextFireAt: string | null; lastFiredAt: string | null }
 export interface ScheduleRun { fireAt: string; status: string; executionId: string | null; note: string | null; lateMs: number | null }
 export interface EventRow { id: string; type: string; entity: string | null; entityId: string | null; status: string; attempts: number; lastError: string | null; occurredAt: string | null; receivedAt: string | null; processedAt: string | null }
 export interface EventDetail extends EventRow { correlationId: string | null; payload: unknown; deliveries: { triggerId: string; status: string; attempts: number; lastError: string | null; executionId: string | null; deliveredAt: string | null; workflowId: string; workflowName: string; nodeKey: string | null }[] }
