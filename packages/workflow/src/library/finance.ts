@@ -1,0 +1,82 @@
+import { answers, ask, askParams, doc, edge, finish, onError, step, timeParam, weekdayParam } from "./kit";
+import type { LibraryTemplate } from "./types";
+
+export const FINANCE_TEMPLATES: LibraryTemplate[] = [
+  // 21 --------------------------------------------------------------------------------------------------------------------
+  {
+    id: "library:milestone-invoice-draft", name: "Milestone invoice draft", category: "finance", version: 1, risks: ["financial_document", "business_record"],
+    description: "When an order is confirmed, an owner approves creating a deposit invoice draft for a share of the order total. The draft is never sent by this workflow.",
+    trigger: { kind: "event", summary: "An order is confirmed (order.approved)" },
+    graph: {
+      nodes: [step("start", "Order confirmed", "trigger.event", { config: { topic: "order.approved" } }),
+        step("order", "Read the order", "sialtrace.order.get", { inputs: { orderId: "trigger.orderId" } }),
+        ask("confirm", "Owner approves the draft", '"Create a " + "Deposit" + " invoice draft for order " + trigger.code + "?"',
+          '"Amount: " + string(round(nodes.order.output.order.totalAmountMinor * 30 / 100, 0)) + " (minor units of " + nodes.order.output.order.currency + "), 30% of the order total. It stays a draft until someone sends it."', { role: "owner" }),
+        step("create", "Create the invoice draft", "sialtrace.invoice.create_draft", { inputs: { orderId: "trigger.orderId", label: '"Deposit"', amountMinor: "round(nodes.order.output.order.totalAmountMinor * 30 / 100, 0)", dueDate: "substring(string(addDays(now(), 14)), 0, 10)", beforeShipment: "true" } }),
+        finish("drafted", "Invoice draft created"), finish("declined", "No invoice drafted"), finish("unanswered", "Nobody answered", "failure"), finish("failed", "The invoice service refused the draft", "failure"), finish("unreadable", "The order could not be read", "failure")],
+      edges: [edge("start", "order"), edge("order", "confirm"), onError("order", "unreadable"), ...answers("confirm", { approved: "create", rejected: "declined", timeout: "unanswered" }), edge("create", "drafted"), onError("create", "failed")],
+    },
+    params: [
+      { key: "label", label: "Invoice label", help: "What the invoice is called, for example Deposit or Advance.", type: "text", required: false, default: "Deposit", max: 60, sample: "Advance",
+        targets: [{ node: "create", at: "inputs.label" }, { node: "confirm", at: "inputs.title", template: '"Create a " + {{value}} + " invoice draft for order " + trigger.code + "?"' }] },
+      { key: "percent", label: "Share of the order total (%)", help: "The invoice amount is this share of the order total, rounded to a whole minor unit.", type: "integer", required: false, default: 30, min: 1, max: 100, sample: 40,
+        targets: [{ node: "create", at: "inputs.amountMinor", template: "round(nodes.order.output.order.totalAmountMinor * {{value}} / 100, 0)" },
+          { node: "confirm", at: "inputs.summary", template: '"Amount: " + string(round(nodes.order.output.order.totalAmountMinor * {{value}} / 100, 0)) + " (minor units of " + nodes.order.output.order.currency + "), {{value}}% of the order total. It stays a draft until someone sends it."' }] },
+      { key: "dueDays", label: "Due in (days)", help: "The due date is this many days from the day the invoice is drafted.", type: "integer", required: false, default: 14, min: 0, max: 365, sample: 30, targets: [{ node: "create", at: "inputs.dueDate", template: "substring(string(addDays(now(), {{value}})), 0, 10)" }] },
+      ...askParams(["confirm"], { role: "owner" }),
+    ],
+    approvals: ["An owner must approve before the invoice draft exists. Without that approval the create step never runs.", "The draft is only a draft: sending it is a separate action by a person on the Invoices page."],
+    failureHandling: ["If the order cannot be read the run ends as failed.", "A question nobody answers closes as not answered and nothing is created.", "The invoice service refuses amounts over the order value; the run then ends as failed and nothing is created.", "A repeated run for the same order does not create a second draft: the service checks the run's key."],
+    documentation: doc("Starts the money conversation the moment an order is confirmed.",
+      ["Starts when an order is confirmed.", "Reads the order's total.", "Asks an owner to approve a draft for the share you set.", "Creates a milestone invoice draft (marked as before shipment) through the invoice service."],
+      ["It never sends the invoice or marks it paid.", "It never creates a draft without an owner's approval.", "It does not change the order."],
+      ["Amounts are in minor units (for example paisa or cents) of the order's currency.", "Publishing needs a confirmation because it creates a financial document."]),
+  },
+  // 22 --------------------------------------------------------------------------------------------------------------------
+  {
+    id: "library:overdue-payment-reminder", name: "Overdue payment reminder", category: "finance", version: 1, risks: ["financial_document", "buyer_message", "business_record"],
+    description: "Every day, finds an overdue invoice that has not been reminded yet and asks an owner to record a payment reminder. The reminder is recorded; nothing is sent by this workflow.",
+    trigger: { kind: "schedule", summary: "Every day at a time you choose" },
+    graph: {
+      nodes: [step("start", "Every day", "trigger.schedule", { config: { kind: "daily", time: "10:00", timezone: "Asia/Karachi" } }),
+        step("list", "List overdue invoices", "sialtrace.invoice.list", { inputs: { status: '"overdue"' } }),
+        step("fresh", "Keep those never reminded", "data.filter", { config: { field: "reminders", op: "missing" }, inputs: { items: "nodes.list.output.items" } }),
+        step("any", "Any left?", "control.branch", { config: { expr: "nodes.fresh.output.count > 0" } }),
+        step("get", "Read the first one", "sialtrace.invoice.get", { inputs: { invoiceId: "nodes.fresh.output.items[0].id" } }),
+        ask("confirm", "Owner approves the reminder", '"Record a payment reminder for invoice " + nodes.get.output.invoice.number + "?"',
+          'nodes.get.output.invoice.customerName + " owes " + string(nodes.get.output.invoice.owedMinor) + " " + nodes.get.output.invoice.currency + ", " + string(nodes.get.output.invoice.daysLate) + " day(s) late. Approving records the reminder; it does not send a message by itself."', { role: "owner" }),
+        step("record", "Record the reminder", "sialtrace.invoice.record_reminder", { inputs: { invoiceId: "nodes.get.output.invoice.id" } }),
+        finish("recorded", "Reminder recorded"), finish("declined", "No reminder recorded"), finish("unanswered", "Nobody answered", "failure"), finish("none", "No overdue invoice needs a reminder"), finish("failed", "The reminder could not be recorded", "failure"), finish("unreadable", "The invoices could not be read", "failure"), finish("invoice_unreadable", "The invoice could not be read", "failure")],
+      edges: [edge("start", "list"), edge("list", "fresh"), onError("list", "unreadable"), edge("fresh", "any"), edge("any", "get", "true"), edge("any", "none", "false"), onError("get", "invoice_unreadable"),
+        edge("get", "confirm"), ...answers("confirm", { approved: "record", rejected: "declined", timeout: "unanswered" }), edge("record", "recorded"), onError("record", "failed")],
+    },
+    params: [timeParam("start", "10:00"), ...askParams(["confirm"], { role: "owner" })],
+    approvals: ["An owner must approve each reminder before it is recorded. The record-reminder step is refused by the validator unless it follows an approval."],
+    failureHandling: ["If the invoices cannot be read the run ends as failed.", "A question nobody answers closes as not answered and nothing is recorded.", "If the invoice service refuses to record the reminder the run ends as failed.", "An invoice that already has a reminder is not picked again."],
+    documentation: doc("Keeps overdue money moving, one invoice at a time.",
+      ["Runs every day at the time you set.", "Lists overdue invoices (up to 50) and keeps those never reminded.", "Reads the first one with what is owed and how late it is.", "Asks an owner to approve, then records the reminder on the invoice."],
+      ["It does not send a message to the buyer: recording a reminder only notes that one was prepared.", "It handles one invoice per run. Run it more often to work through a backlog.", "It never records a reminder without an approval."],
+      ["Publishing needs a confirmation because it touches a financial document and is aimed at a buyer."]),
+  },
+  // 23 --------------------------------------------------------------------------------------------------------------------
+  {
+    id: "library:payment-status-reconciliation-reminder", name: "Payment status reconciliation reminder", category: "finance", version: 1, risks: [],
+    description: "Every week, counts the partly paid invoices and what is still owed, and reminds a manager to match receipts against the bank.",
+    trigger: { kind: "schedule", summary: "Every week on a day and time you choose" },
+    graph: {
+      nodes: [step("start", "Every week", "trigger.schedule", { config: { kind: "weekly", days: [1], time: "09:00", timezone: "Asia/Karachi" } }),
+        step("part", "List partly paid invoices", "sialtrace.invoice.list", { inputs: { status: '"partially_paid"' } }),
+        step("owed", "Add up what is owed", "data.aggregate", { config: { op: "sum", field: "owedMinor" }, inputs: { items: "nodes.part.output.items" } }),
+        step("any", "Any partly paid?", "control.branch", { config: { expr: "nodes.part.output.count > 0" } }),
+        ask("note", "Manager reconciles", '"Reconcile " + string(nodes.part.output.count) + " partly paid invoice(s)"', '"Together they still owe " + string(nodes.owed.output.value) + " (minor units; see each invoice for its currency). Check receipts against the bank statement."', { hours: 72 }),
+        finish("done", "Reconciled"), finish("later", "Not now"), finish("unanswered", "Nobody answered", "failure"), finish("none", "Nothing is partly paid"), finish("unreadable", "The invoices could not be read", "failure")],
+      edges: [edge("start", "part"), onError("part", "unreadable"), edge("part", "owed"), edge("owed", "any"), edge("any", "note", "true"), edge("any", "none", "false"), ...answers("note", { approved: "done", rejected: "later", timeout: "unanswered" })],
+    },
+    params: [weekdayParam("start", "1"), timeParam("start", "09:00"), ...askParams(["note"], { hours: 72 })],
+    approvals: ["A manager acknowledges the reminder. It records nothing about payments."],
+    failureHandling: ["If the invoices cannot be read the run ends as failed.", "A reminder nobody answers closes as not answered and the run ends as failed.", "A week with nothing partly paid ends quietly as success."],
+    documentation: doc("A weekly nudge to match the books to the bank.",
+      ["Runs every week.", "Lists partly paid invoices (up to 50) and adds up what is still owed.", "If there are any, asks a manager to reconcile."],
+      ["It does not mark anything paid or record receipts.", "It does not message buyers.", "The total adds minor units across currencies, so treat it as a count of effort, not a balance, if you invoice in several currencies."]),
+  },
+];

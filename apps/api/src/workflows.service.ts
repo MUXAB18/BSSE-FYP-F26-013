@@ -1,8 +1,8 @@
-import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
+import { BadRequestException, ConflictException, ForbiddenException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { parseKey, tenantClient, type PrismaClient } from "@exora/db";
 import { can, type createWorkflowBody, type Permission } from "@exora/shared";
 import type { z } from "zod";
-import { BUILTIN_TEMPLATES, builtinTemplate, graphSchema, nodeCatalog, previewRun, validateGraph, WorkflowVersioning, type GraphDef, type GraphInput, type ValidationContext } from "@exora/workflow";
+import { applyConfig, BUILTIN_TEMPLATES, builtinTemplate, describeTemplate, graphSchema, isLibraryId, LIBRARY_CATEGORIES, LIBRARY_TEMPLATES, libraryTemplate, nodeCatalog, previewRun, RISK_LABEL, summarizeTemplate, validateGraph, WorkflowVersioning, type GraphDef, type GraphInput, type LibraryTemplate, type ValidationContext } from "@exora/workflow";
 import { PrismaStore } from "@exora/workflow/prisma";
 import { setTriggerEnabled, syncTriggers } from "@exora/workflow/triggers";
 import { audit } from "./audit";
@@ -178,9 +178,15 @@ export class WorkflowsService {
    * Validates, compiles and freezes the draft, makes it the version new runs start on, and creates its triggers.
    * A webhook's secret is created here and shown once; only people who may manage integrations are shown it.
    */
-  publish(a: Actor, id: string) {
+  publish(a: Actor, id: string, opts: { confirm?: boolean } = {}) {
     return guard(async () => {
       const before = await this.editable(a.orgId, id);
+      // A workflow installed from a library template that could reach a buyer, change a record or create a financial document
+      // goes live only when the person says so in so many words.
+      const from = await this.origin(a.orgId, id);
+      if (from && from.template.risks.length > 0 && opts.confirm !== true) {
+        throw new ConflictException({ message: `"${from.template.name}" can lead to real effects once it is live. Publish again with confirm to go ahead`, errors: from.template.risks.map((r) => RISK_LABEL[r]), issues: { code: "confirmation_required", template: from.template.id, risks: from.template.risks } });
+      }
       const v = await this.versioning.publish(a.orgId, id, { publishedBy: a.userId }, await this.context(a));
       const sync = await syncTriggers(this.prisma, a.orgId, id, { encryptionKey: this.key });
       const reveal = can(a.role, "integrations.manage");
@@ -270,9 +276,15 @@ export class WorkflowsService {
       orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: q.limit + 1,
     });
     const page = pageOf(rows, q.limit, (r) => encodeCursor(r.createdAt, r.id));
-    return { builtin: q.cursor ? [] : builtin, items: page.items.map((t) => this.tplDto(t, "organisation")), nextCursor: page.nextCursor };
+    const library = q.cursor ? [] : LIBRARY_TEMPLATES.filter((t) => (!q.category || t.category === q.category) && (like(t.name) || like(t.description))).map((t) => ({ ...summarizeTemplate(t), source: "library" as const }));
+    return { builtin: q.cursor ? [] : builtin, library, libraryCategories: LIBRARY_CATEGORIES, items: page.items.map((t) => this.tplDto(t, "organisation")), nextCursor: page.nextCursor };
   }
   async template(orgId: string, id: string) {
+    if (isLibraryId(id)) {
+      const l = libraryTemplate(id);
+      if (!l) throw new NotFoundException("Template not found");
+      return this.libraryDto(l);
+    }
     const b = builtinTemplate(id);
     if (b) return { ...this.tplDto(b, "builtin"), graph: b.graph };
     if (!/^[0-9a-f-]{36}$/.test(id)) throw new NotFoundException("Template not found");
@@ -280,6 +292,60 @@ export class WorkflowsService {
     if (!t) throw new NotFoundException("Template not found");
     return { ...this.tplDto(t, "organisation"), graph: t.graph, sourceWorkflowId: t.sourceWorkflowId, sourceVersionNo: t.sourceVersionNo };
   }
+  /** Everything a person needs to decide about a library template before installing it. The graph comes with it so the wizard can show the steps. */
+  private libraryDto(t: LibraryTemplate) {
+    const d = describeTemplate(t, this.flow.defs);
+    return {
+      id: t.id, name: t.name, description: t.description, category: t.category, source: "library" as const, createdAt: null,
+      version: t.version, trigger: t.trigger, risks: t.risks.map((kind) => ({ kind, label: RISK_LABEL[kind] })),
+      params: t.params, approvals: t.approvals, approvalSteps: d.approvalSteps, failureHandling: t.failureHandling, documentation: t.documentation,
+      permissions: { steps: d.permissions, install: d.install, test: d.test, publish: d.publish },
+      testPayload: t.testPayload ?? null, graph: t.graph,
+    };
+  }
+
+  /**
+   * Installs a library template as a draft workflow of the company: checks the caller may use every step, copies the graph, writes the
+   * settings into the copy, validates it and saves it. It never publishes: the draft is tested and then published by a separate,
+   * explicit call (and a template that could reach a buyer, change a record or create a financial document asks for a confirmation there).
+   */
+  install(a: Actor, id: string, body: { name: string; description?: string; config?: Record<string, unknown> }) {
+    return guard(async () => {
+      const t = libraryTemplate(id);
+      if (!t) throw new NotFoundException("Template not found");
+      // 1. the person must be allowed to use everything the template does
+      const d = describeTemplate(t, this.flow.defs);
+      const lacking = d.install.filter((p) => !can(a.role, p as Permission));
+      if (lacking.length) throw new ForbiddenException({ message: `Installing "${t.name}" needs permissions you do not have: ${lacking.join(", ")}`, errors: lacking });
+      // 4. the settings, checked by what each one is
+      const cfg = applyConfig(t, body.config ?? {});
+      if (cfg.errors.length) throw new UnprocessableEntityException({ message: "Some settings are not acceptable", errors: cfg.errors.map((e) => `${e.key}: ${e.message}`) });
+      // 2, 3, 5, 6. a draft with a copy of the graph, validated and saved (issues are reported, not hidden: a draft may be incomplete)
+      const wf = await this.versioning.createWorkflow(a.orgId, { name: body.name, ownerId: a.userId });
+      await this.db(a.orgId).workflow.update({ where: { id: wf.id }, data: { description: body.description ?? t.description } });
+      const saved = await this.versioning.saveDraft(a.orgId, wf.id, this.parseGraph(cfg.graph), await this.context(a), { changeNote: `Installed from library template "${t.name}" v${t.version}` });
+      await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "template.install", entity: "workflow", entityId: wf.id, meta: { templateId: t.id, templateVersion: t.version, name: body.name, settings: cfg.applied, missing: cfg.missing }, ip: a.ip, userAgent: a.userAgent });
+      const issues = saved.issues.map(issueDto);
+      return {
+        workflow: await this.get(a.orgId, wf.id), issues, missing: cfg.missing, applied: cfg.applied,
+        template: { id: t.id, name: t.name, version: t.version },
+        /** True while it cannot be published: settings are missing or the graph has errors. */
+        incomplete: cfg.missing.length > 0 || issues.some((i) => i.level === "error"),
+        requiresConfirmation: t.risks.length > 0,
+        risks: t.risks.map((kind) => ({ kind, label: RISK_LABEL[kind] })),
+        nextSteps: ["Test it with Run (a rehearsal: nothing is sent or created).", "Publish it only when you are sure. Publishing is a separate step and never happens on install."],
+      };
+    });
+  }
+
+  /** What a draft came from, if it was installed from a library template (the audit trail is the record). */
+  private async origin(orgId: string, workflowId: string): Promise<{ template: LibraryTemplate; version: number } | null> {
+    const row = await this.db(orgId).auditLog.findFirst({ where: { action: "template.install", entity: "workflow", entityId: workflowId }, orderBy: { id: "desc" } });
+    const meta = row?.meta as { templateId?: string; templateVersion?: number } | null | undefined;
+    const t = meta?.templateId ? libraryTemplate(meta.templateId) : undefined;
+    return t ? { template: t, version: Number(meta?.templateVersion ?? t.version) } : null;
+  }
+
   createTemplate(a: Actor, body: { name: string; description?: string; category?: string; graph?: unknown; fromWorkflowId?: string; fromVersionNo?: number }) {
     return guard(async () => {
       let graph: GraphDef | GraphInput, sourceVersionNo: number | null = null;
@@ -303,6 +369,7 @@ export class WorkflowsService {
   }
   /** Makes a new workflow whose draft is a copy of the template. Nothing runs until someone publishes it. */
   instantiate(a: Actor, id: string, body: { name: string; description?: string }) {
+    if (isLibraryId(id)) return this.install(a, id, body);
     return guard(async () => {
       const t = await this.template(a.orgId, id);
       const r = await this.create(a, { name: body.name, description: body.description ?? t.description ?? undefined, graph: t.graph as never });

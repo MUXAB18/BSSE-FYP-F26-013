@@ -6,7 +6,7 @@ import { ArrowLeft, Copy, LayoutGrid, PanelBottom, PanelLeft, PanelRight, Play, 
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { Confirm, ErrorState, Skeleton, StatusBadge } from "@/components/automation/kit";
 import { Button, Field, Modal, PageHeader } from "@/components/ui";
-import { api } from "@/lib/automation/api";
+import { api, ApiError } from "@/lib/automation/api";
 import { useQuery } from "@/lib/automation/hooks";
 import { errorText } from "@/lib/automation/hooks";
 import { useSession } from "@/lib/automation/session";
@@ -168,7 +168,7 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
   const issueMap = useMemo(() => issuesByNode(val?.issues ?? []), [val]);
 
   // ---- save / publish / lifecycle
-  const [busy, setBusy] = useState<string | null>(null), [dialog, setDialog] = useState<null | "publish" | "pause" | "resume" | "settings" | "duplicate" | "discard-open" | { rename: string } | { edit: number } | { reveal: { url: string; secret?: string }[] }>(null);
+  const [busy, setBusy] = useState<string | null>(null), [dialog, setDialog] = useState<null | "publish" | "pause" | "resume" | "settings" | "duplicate" | "discard-open" | { rename: string } | { risky: string[] } | { edit: number } | { reveal: { url: string; secret?: string }[] }>(null);
   const save = useCallback(async (note?: string): Promise<boolean> => {
     if (!canEdit) return false;
     setBusy("save");
@@ -178,9 +178,15 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
       return true;
     } catch (e) { toast.fail(errorText(e)); return false; } finally { setBusy(null); }
   }, [canEdit, wf.id, graphNow, fp, reload, toast]);
-  const publish = async () => {
+  const publish = async (confirm = false) => {
     if (dirty && !(await save())) throw new Error("Save failed, so nothing was published.");
-    const r = await api.post<{ versionNo: number; triggers: { kind: string; webhook?: { url: string; secret?: string } }[] }>(`/workflows/${wf.id}/publish`, {});
+    let r: { versionNo: number; triggers: { kind: string; webhook?: { url: string; secret?: string } }[] };
+    try { r = await api.post(`/workflows/${wf.id}/publish`, confirm ? { confirm: true } : {}); }
+    catch (e) {
+      // A workflow installed from a library template that could reach a buyer, change a record or create a financial document asks for a second, explicit yes.
+      if (e instanceof ApiError && e.code === "confirmation_required") { setTimeout(() => setDialog({ risky: e.problems }), 50); return; }
+      throw e;
+    }
     toast.ok(`Published v${r.versionNo}. It is now live.`);
     const hooks = r.triggers.filter((t) => t.webhook).map((t) => t.webhook!);
     reload(); reopen(r.versionNo);
@@ -392,8 +398,15 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
       })()}
 
       {dialog === "publish" && (
-        <Confirm title="Publish this workflow?" confirm="Publish and go live" onClose={() => setDialog(null)} onConfirm={publish}>
+        <Confirm title="Publish this workflow?" confirm="Publish and go live" onClose={() => setDialog(null)} onConfirm={() => publish()}>
           This freezes the draft as a new version that can never be edited, and makes it the live one. {liveNo ? `Runs already in progress finish on v${liveNo}; new runs use the new version.` : "Its triggers switch on."} {dirty ? "Your unsaved changes are saved first. " : ""}The server checks the graph again and refuses if it is not valid.
+        </Confirm>
+      )}
+      {typeof dialog === "object" && dialog && "risky" in dialog && (
+        <Confirm title="This workflow can have real effects" confirm="Yes, publish and go live" onClose={() => setDialog(null)} onConfirm={() => publish(true)}>
+          <p>Once it is live, this workflow can:</p>
+          <ul className="my-2 list-disc pl-5">{dialog.risky.map((m) => <li key={m}>{m}</li>)}</ul>
+          <p>Each of those steps still waits for a person to approve it first. Publish only if you have tested it.</p>
         </Confirm>
       )}
       {dialog === "pause" && <Confirm title="Pause this workflow?" confirm="Pause" onClose={() => setDialog(null)} onConfirm={() => act("pause", "Workflow paused")}>New runs stop and its triggers switch off. Runs in progress carry on.</Confirm>}

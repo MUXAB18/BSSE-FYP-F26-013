@@ -4,7 +4,7 @@
  * is named in X-Org-Id; the server checks membership on every call, so the header is a request, never proof.
  */
 export class ApiError extends Error {
-  constructor(readonly status: number, message: string, readonly problems: string[] = []) { super(message); this.name = "ApiError"; }
+  constructor(readonly status: number, message: string, readonly problems: string[] = [], /** A machine-readable reason some refusals carry (for example `confirmation_required`). */ readonly code?: string) { super(message); this.name = "ApiError"; }
 }
 
 export const BASE = "/api/exora";
@@ -27,12 +27,13 @@ export const queryString = (q?: Query) => {
 
 /** One place that turns a failed response (RFC 7807 problem+json from the API) into an ApiError with a sentence a person can read. */
 async function fail(res: Response): Promise<never> {
-  let title = `The request failed (${res.status})`, problems: string[] = [];
+  let title = `The request failed (${res.status})`, problems: string[] = [], code: string | undefined;
   try {
-    const j = (await res.json()) as { title?: string; message?: string; errors?: string[] };
+    const j = (await res.json()) as { title?: string; message?: string; errors?: string[]; issues?: { code?: unknown } };
     title = j.title ?? j.message ?? title; problems = Array.isArray(j.errors) ? j.errors : [];
+    if (j.issues && typeof j.issues === "object" && typeof j.issues.code === "string") code = j.issues.code;
   } catch { /* not JSON: keep the generic text */ }
-  throw new ApiError(res.status, title, problems);
+  throw new ApiError(res.status, title, problems, code);
 }
 
 export interface RequestOptions { query?: Query; body?: unknown; signal?: AbortSignal; noCompany?: boolean }

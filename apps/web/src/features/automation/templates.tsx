@@ -9,10 +9,12 @@ import { relative, titleCase } from "@/lib/automation/format";
 import { errorText, useDebounced, useQuery } from "@/lib/automation/hooks";
 import { useSession } from "@/lib/automation/session";
 import { useToast } from "@/lib/automation/toast";
+import type { LibraryCategory, LibrarySummary } from "@/lib/automation/library";
 import type { GraphEdge, GraphNode, Page, TemplateRow, WorkflowBase, WorkflowRow } from "@/lib/automation/types";
+import { LibraryShelf } from "./library";
 import { useGo } from "./shared";
 
-type TemplateList = { builtin: TemplateRow[]; items: TemplateRow[]; nextCursor: string | null };
+type TemplateList = { builtin: TemplateRow[]; items: TemplateRow[]; nextCursor: string | null; library?: LibrarySummary[]; libraryCategories?: LibraryCategory[] };
 /** Templates: ready-made graphs that ship with the platform, and ones this company saved from its own workflows. */
 export function TemplatesPage() {
   const { can } = useSession(), toast = useToast(), go = useGo();
@@ -37,6 +39,7 @@ export function TemplatesPage() {
       <PageHeader title="Templates" sub="Start a workflow from a proven pattern">
         {can("workflows.write") && <Button variant="primary" onClick={() => setDialog({ kind: "save" })}><Plus size={16} aria-hidden />Save a workflow as template</Button>}
       </PageHeader>
+      <LibraryShelf items={data.data?.library ?? []} categories={data.data?.libraryCategories ?? []} canWrite={can("workflows.write")} />
       <Panel flush>
         <div className="pt-4"><Toolbar><SearchField value={search} onChange={setSearch} placeholder="Search templates" label="Search templates" /><SelectField label="Category" value={category} onChange={setCategory} options={[["", "All categories"], ...categories.map((c): [string, string] => [c, titleCase(c)])]} /></Toolbar></div>
         <DataTable caption="Templates" columns={cols} rowKey={(t) => t.id} rows={{ items: rows, loading: data.loading, error: data.error, reload: data.reload }} empty={<EmptyState title="No templates match" />} />

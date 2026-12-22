@@ -161,7 +161,7 @@ const RAW: readonly BuiltinTemplate[] = [
  * Where each step sits on the canvas, worked out when the file loads, so a template opens laid out instead of every step stacked at the corner:
  * one column per step of the longest path from the start, one row per step in a column, a column centred on the middle.
  */
-function laidOut(graph: GraphInput): GraphInput {
+export function laidOut(graph: GraphInput): GraphInput {
   const out = new Map<string, string[]>(), indeg = new Map<string, number>();
   for (const n of graph.nodes) { out.set(n.id!, []); indeg.set(n.id!, 0); }
   for (const e of graph.edges) if (out.has(e.from) && out.has(e.to)) { out.get(e.from)!.push(e.to); indeg.set(e.to, (indeg.get(e.to) ?? 0) + 1); }

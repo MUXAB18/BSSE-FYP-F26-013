@@ -20,6 +20,27 @@ describe("data nodes", () => {
     expect(defs.get("data.filter")!.validate!({ field: "qty", op: "gt" } as never, {})).toHaveLength(1);
     await expect(run("data.filter", { items: "x" }, { field: "qty", op: "exists" })).rejects.toBeInstanceOf(PermanentError);
   });
+  it("filter keeps items whose field is missing, and items whose date is older than some hours", async () => {
+    const items = [{ id: 1, po: "A", reminders: [], at: "2027-01-01T00:00:00Z" }, { id: 2, reminders: [{}], at: "2027-01-10T11:00:00Z" }, { id: 3, po: "  ", at: "not a date" }, { id: 4, po: null }];
+    const withNow = (now: string) => ({ ...ctx, log() {}, now: new Date(now) }) as unknown as NodeContext;
+    const exec = async (cfg: unknown, now = "2027-01-10T12:00:00Z") => impls.get("data.filter")!.execute(withNow(now), { items } as never, defs.get("data.filter")!.config.parse(cfg) as never) as Promise<{ output: { items: { id: number }[]; count: number } }>;
+    expect((await exec({ field: "po", op: "missing" })).output.items.map((i) => i.id)).toEqual([2, 3, 4]);
+    expect((await exec({ field: "reminders", op: "missing" })).output.items.map((i) => i.id)).toEqual([1, 3, 4]);
+    expect((await exec({ field: "at", op: "older_than_hours", value: 48 })).output.items.map((i) => i.id)).toEqual([1]);
+    expect((await exec({ field: "at", op: "older_than_hours", value: 0.5 })).output.items.map((i) => i.id)).toEqual([1, 2]);
+    expect((await exec({ field: "at", op: "older_than_hours", value: 48 }, "2027-01-02T00:00:00Z")).output.count).toBe(0);
+    expect(defs.get("data.filter")!.validate!({ field: "at", op: "older_than_hours" } as never, {})).toHaveLength(1);
+    expect(defs.get("data.filter")!.validate!({ field: "at", op: "older_than_hours", value: "soon" } as never, {})).toHaveLength(1);
+    expect(defs.get("data.filter")!.validate!({ field: "po", op: "missing" } as never, {})).toEqual([]);
+  });
+  it("set values builds an object from fixed values, on top of an optional source", async () => {
+    expect(await run("data.set_fields", { source: { orderId: "o1", language: "en" } }, { values: { language: "ur", purpose: "status_update", urgent: true, count: 3 } })).toEqual({ output: { orderId: "o1", language: "ur", purpose: "status_update", urgent: true, count: 3 } });
+    expect(await run("data.set_fields", {}, { values: { focus: "overview" } })).toEqual({ output: { focus: "overview" } });
+    expect(await run("data.set_fields", { source: ["not", "an", "object"] }, { values: { a: "b" } })).toEqual({ output: { a: "b" } });
+    expect(defs.get("data.set_fields")!.config.safeParse({ values: {} }).success).toBe(false);
+    expect(defs.get("data.set_fields")!.config.safeParse({ values: { "bad name": "x" } }).success).toBe(false);
+    expect(defs.get("data.set_fields")!.config.safeParse({ values: { a: { nested: 1 } } }).success).toBe(false);
+  });
   it("aggregate counts, sums, averages and refuses an empty min", async () => {
     const items = [{ q: 2 }, { q: 4 }, { q: "x" }, {}];
     expect(await run("data.aggregate", { items }, { op: "count" })).toEqual({ output: { value: 4, count: 4 } });

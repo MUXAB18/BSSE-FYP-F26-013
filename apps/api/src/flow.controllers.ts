@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import {
   analyticsQuery, approvalDecisionBody, approvalListQuery, auditListQuery, cancelBody, compareQuery, createTemplateBody, createWorkflowBody, deadLetterQuery, duplicateWorkflowBody, eventListQuery, executionListQuery, instantiateTemplateBody, jobListQuery, logQuery,
-  previewBody, replayBody, resolveDeadLetterBody, saveDraftBody, startExecutionBody, templateListQuery, updateWorkflowBody, uuid, validateBody, versionNo, workflowListQuery,
+  previewBody, installTemplateBody, publishBody, replayBody, resolveDeadLetterBody, saveDraftBody, startExecutionBody, templateListQuery, updateWorkflowBody, uuid, validateBody, versionNo, workflowListQuery,
 } from "@exora/shared";
 import { Auth, Requires, type AuthContext } from "./auth.guard";
 import { ExecutionsService } from "./executions.service";
@@ -35,7 +35,7 @@ export class WorkflowsController {
   @Post(":id/draft") @Requires("workflows.write") @HttpCode(200) startDraft(@Auth() a: Actor, @Param("id") id: string) { return this.s.startDraft(asActor(a), uuid.parse(id)); }
   @Post(":id/validate") @Requires("workflows.read") @HttpCode(200) validateStored(@Auth() a: Actor, @Param("id") id: string) { return this.s.validateStored(asActor(a), uuid.parse(id)); }
 
-  @Post(":id/publish") @Requires("workflows.publish") @HttpCode(200) publish(@Auth() a: Actor, @Param("id") id: string) { return this.s.publish(asActor(a), uuid.parse(id)); }
+  @Post(":id/publish") @Requires("workflows.publish") @HttpCode(200) publish(@Auth() a: Actor, @Param("id") id: string, @Body() b: unknown) { return this.s.publish(asActor(a), uuid.parse(id), publishBody.parse(b ?? {})); }
   @Post(":id/pause") @Requires("workflows.publish") @HttpCode(200) pause(@Auth() a: Actor, @Param("id") id: string) { return this.s.pause(asActor(a), uuid.parse(id)); }
   @Post(":id/resume") @Requires("workflows.publish") @HttpCode(200) resume(@Auth() a: Actor, @Param("id") id: string) { return this.s.resume(asActor(a), uuid.parse(id)); }
   @Post(":id/archive") @Requires("workflows.publish") @HttpCode(200) archive(@Auth() a: Actor, @Param("id") id: string) { return this.s.archive(asActor(a), uuid.parse(id)); }
@@ -92,5 +92,6 @@ export class TemplatesController {
   @Get(":id") @Requires("workflows.read") get(@Auth() a: Actor, @Param("id") id: string) { return this.s.template(a.orgId, id.slice(0, 80)); }
   @Post() @Requires("workflows.write") create(@Auth() a: Actor, @Body() b: unknown) { return this.s.createTemplate(asActor(a), createTemplateBody.parse(b)); }
   @Delete(":id") @Requires("workflows.write") @HttpCode(204) async remove(@Auth() a: Actor, @Param("id") id: string) { await this.s.deleteTemplate(asActor(a), id.slice(0, 80)); }
+  @Post(":id/install") @Requires("workflows.write") install(@Auth() a: Actor, @Param("id") id: string, @Body() b: unknown) { return this.s.install(asActor(a), id.slice(0, 80), installTemplateBody.parse(b)); }
   @Post(":id/instantiate") @Requires("workflows.write") instantiate(@Auth() a: Actor, @Param("id") id: string, @Body() b: unknown) { return this.s.instantiate(asActor(a), id.slice(0, 80), instantiateTemplateBody.parse(b)); }
 }

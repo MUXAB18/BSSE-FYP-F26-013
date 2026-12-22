@@ -93,6 +93,13 @@ export const createTemplateBody = z.object({
 }).strict().refine((b) => (b.graph ? 1 : 0) + (b.fromWorkflowId ? 1 : 0) === 1, { message: "Send either graph or fromWorkflowId" })
   .refine((b) => b.fromVersionNo === undefined || b.fromWorkflowId !== undefined, { message: "fromVersionNo needs fromWorkflowId" });
 export const instantiateTemplateBody = z.object({ name: text(120), description: z.string().trim().max(500).optional() }).strict();
+/** Installing a library template: the name of the new draft and the settings the template asks for (each is checked by its own kind). */
+export const installTemplateBody = z.object({
+  name: text(120), description: z.string().trim().max(500).optional(),
+  config: z.record(z.string().regex(/^[a-zA-Z][a-zA-Z0-9]{0,39}$/), z.union([z.string().max(2000), z.number(), z.array(z.string().max(100)).max(20)])).default({}),
+}).strict();
+/** Publishing. `confirm` is how a person says "yes, make it live" for a workflow that could reach a buyer, change a record or create a financial document. */
+export const publishBody = z.object({ confirm: z.boolean().optional() }).strict();
 
 // ---- triggers
 export const triggerListQuery = pageQuery.extend({ workflowId: id.optional(), kind: z.enum(["EVENT", "SCHEDULE", "MANUAL", "WEBHOOK"]).optional(), enabled: z.enum(["true", "false"]).optional().transform((v) => (v === undefined ? undefined : v === "true")) }).strict();

@@ -38,16 +38,34 @@ const mapImpl: NodeImplementation<MapCfg, { source: unknown }, Record<string, un
   },
 };
 
+// ---- Set fields -------------------------------------------------------------------------------------------------------
+export const SET_FIELDS = "data.set_fields";
+interface SetCfg { values: Record<string, string | number | boolean> }
+const setDef: NodeDefinition<SetCfg> = {
+  ...pure, type: SET_FIELDS, name: "Set values", description: "Builds an object from fixed values you type in (a language, a tone, a focus), optionally on top of fields copied from another object. Use it to give a later step the settings it needs.",
+  input: t.object({ source: t.opt(t.any(), "An object to start from; the fixed values are added on top") }), output: t.any(), outputs: ["default"],
+  config: z.object({ values: z.record(z.string().regex(/^[A-Za-z_][A-Za-z0-9_]*$/, "Names use letters, digits and underscores"), z.union([z.string().max(500), z.number(), z.boolean()])).refine((m) => Object.keys(m).length >= 1 && Object.keys(m).length <= 40, { message: "Set between 1 and 40 values" }) }).strict(),
+};
+const setImpl: NodeImplementation<SetCfg, { source?: unknown }, Record<string, unknown>> = {
+  type: SET_FIELDS, version: 1,
+  execute(_ctx, input, cfg) {
+    const base = input.source && typeof input.source === "object" && !Array.isArray(input.source) ? (input.source as Record<string, unknown>) : {};
+    return { output: { ...base, ...cfg.values } };
+  },
+};
+
 // ---- Filter -----------------------------------------------------------------------------------------------------------
 export const FILTER = "data.filter";
-const OPS = ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists"] as const;
+const OPS = ["eq", "neq", "gt", "gte", "lt", "lte", "contains", "exists", "missing", "older_than_hours"] as const;
+const NEEDS_NUMBER = new Set<string>(["older_than_hours"]);
 interface FilterCfg { field: string; op: (typeof OPS)[number]; value?: string | number | boolean }
 const filterDef: NodeDefinition<FilterCfg> = {
-  ...pure, type: FILTER, name: "Filter list", description: "Keeps the items of a list whose field passes a comparison.",
+  ...pure, type: FILTER, name: "Filter list", description: "Keeps the items of a list whose field passes a comparison. Besides equal, greater and so on: `missing` keeps items where the field is empty or absent, and `older_than_hours` keeps items whose date field is more than that many hours ago.",
   input: t.object({ items: t.req(t.array(t.any()), "The list to filter") }),
   output: t.object({ items: t.req(t.array(t.any())), count: t.req(t.number(), "How many items were kept") }), outputs: ["default"],
   config: z.object({ field: path, op: z.enum(OPS), value: z.union([z.string().max(200), z.number(), z.boolean()]).optional() }).strict(),
-  validate: (c) => (c.op !== "exists" && c.value === undefined ? [{ level: "error", code: "needs_value", message: "This comparison needs a value to compare with" }] : []),
+  validate: (c) => (c.op !== "exists" && c.op !== "missing" && c.value === undefined ? [{ level: "error", code: "needs_value", message: "This comparison needs a value to compare with" }]
+    : NEEDS_NUMBER.has(c.op) && typeof c.value !== "number" ? [{ level: "error", code: "needs_number", message: "This comparison needs a number (hours)" }] : []),
 };
 const filterImpl: NodeImplementation<FilterCfg, { items: unknown[] }, { items: unknown[]; count: number }> = {
   type: FILTER, version: 1,
@@ -58,6 +76,12 @@ const filterImpl: NodeImplementation<FilterCfg, { items: unknown[] }, { items: u
       const v = getPath(it, cfg.field);
       switch (cfg.op) {
         case "exists": return v !== undefined && v !== null;
+        case "missing": return v === undefined || v === null || (typeof v === "string" && v.trim() === "") || (Array.isArray(v) && v.length === 0);
+        case "older_than_hours": {
+          if (typeof v !== "string" || typeof cfg.value !== "number") return false;
+          const at = Date.parse(v);
+          return Number.isFinite(at) && ((ctx.now ?? new Date()).getTime() - at) / 3_600_000 > cfg.value;
+        }
         case "eq": return v === cfg.value;
         case "neq": return v !== cfg.value;
         case "contains": return typeof v === "string" ? v.includes(String(cfg.value)) : Array.isArray(v) && v.includes(cfg.value);
@@ -113,6 +137,6 @@ const valImpl: NodeImplementation<ValCfg, { data: unknown }, { missing: string[]
 };
 
 export function registerDataNodes(defs: DefinitionRegistry, impls: ImplementationRegistry): void {
-  defs.register(mapDef).register(filterDef).register(aggDef).register(valDef);
-  impls.register(mapImpl).register(filterImpl).register(aggImpl).register(valImpl);
+  defs.register(mapDef).register(setDef).register(filterDef).register(aggDef).register(valDef);
+  impls.register(mapImpl).register(setImpl).register(filterImpl).register(aggImpl).register(valImpl);
 }
