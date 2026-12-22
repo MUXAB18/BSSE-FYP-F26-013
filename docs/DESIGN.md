@@ -213,3 +213,7 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - **`/inbox` (`features/inbox.tsx`)**: every logged conversation for leads and customers, newest first, with a "waiting for you" filter, thread, suggested replies and a composer. Nothing is sent from Exora; it logs the message.
 - **Calendar**: Month/Week toggle. The week view lists items per day (the data has dates, not times, so there is no hour grid).
 - **Not built**: the call recap screen (no recordings or transcripts exist) and the revenue "Won" chart with hover tooltips.
+
+#### Login and pipeline footers (second pass on the Mo CRM video)
+- **Login**: form card on the left (email and password with icons, Show/Hide, Keep me signed in, Forgot password, Sign in with a spinner, Continue with SSO), sample cards on the right from `lg:`. Still a demo: nothing is sent, SSO and "keep me signed in" do nothing real, and "Forgot password" says it is not set up.
+- **Pipeline**: each column ends with a footer: weighted value (value times the stage guess in `ODDS`, exported from `features/deal.tsx`) and average age in days. The Leads switch gained a Forecast tab that opens `/forecast`.

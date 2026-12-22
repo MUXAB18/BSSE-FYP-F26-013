@@ -7,9 +7,10 @@ import { useState } from "react";
 import { Avatar, btn, Button, Field, Modal, PageHeader, Panel, Tabs } from "@/components/ui";
 import { templateById, templates, TODAY } from "@/lib/demo/catalog";
 import { canConvert, isOpen, LEAD_STAGES, nextTask, scoreLead, stageLabel } from "@/lib/domain/leads";
-import { addDays, fmtDate, money, num, plural } from "@/lib/format";
+import { addDays, diffDays, fmtDate, money, num, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Currency, Lead, LeadStage } from "@/lib/types";
+import { ODDS } from "./deal";
 import { contactError, ContactsPanel, MessagesPanel, QuickActions, TasksPanel } from "./crm-panels";
 
 const grade = { Hot: "bg-amber text-on-accent", Warm: "bg-lime text-on-accent", Cold: "bg-sunken text-muted" };
@@ -35,7 +36,7 @@ export function Leads() {
   return (
     <>
       <PageHeader title="Leads" sub={`${plural(open.length, "open lead")}, ${open.filter((l) => scoreLead(l, TODAY).grade === "Hot").length} hot`}>
-        <Tabs label="View" value={view} onChange={(v) => router.replace(v === "pipeline" ? "/leads?view=pipeline" : "/leads", { scroll: false })} items={[["list", "Work list"], ["pipeline", "Pipeline"]]} />
+        <Tabs label="View" value={view} onChange={(v) => (v === "forecast" ? router.push("/forecast") : router.replace(v === "pipeline" ? "/leads?view=pipeline" : "/leads", { scroll: false }))} items={[["list", "Work list"], ["pipeline", "Pipeline"], ["forecast", "Forecast"]]} />
         <Link href="/leads?new=1" scroll={false} className={btn("primary")}><Plus size={17} aria-hidden />Add lead</Link>
       </PageHeader>
       {view === "pipeline" ? <Pipeline /> : (
@@ -110,6 +111,11 @@ function Score({ lead }: { lead: Lead }) {
 }
 
 /** Money per currency, never added across currencies. */
+const weighted = (ls: Lead[]) => {
+  const m = new Map<Currency, number>();
+  for (const l of ls) m.set(l.currency, (m.get(l.currency) ?? 0) + Math.round(l.valueMinor * ODDS[l.stage]));
+  return [...m].map(([c, v]) => money(v, c)).join(" · ") || "–";
+};
 const totals = (ls: Lead[]) => {
   const m = new Map<Currency, number>();
   for (const l of ls) m.set(l.currency, (m.get(l.currency) ?? 0) + l.valueMinor);
@@ -144,6 +150,7 @@ function Pipeline() {
                 {isOpen(l) && <p className={`mt-2 truncate text-[11px] ${isLate ? "font-semibold text-danger-ink" : "text-muted"}`}>{n ? `${isLate ? "Late: " : ""}${n.text}, ${fmtDate(n.due)}` : "No next step"}</p>}
                 {isOpen(l) && <select aria-label={`Move ${l.company}`} value={l.stage} onChange={(e) => dispatch({ type: "moveLead", leadId: l.id, to: e.target.value as LeadStage })} className="mt-2.5 min-h-8 w-full rounded-full bg-sunken px-3 text-[12px]">{LEAD_STAGES.filter((x) => x.code !== "won").map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select>}
               </li>); })}{!rows.length && <li className="rounded-[18px] border border-dashed border-fg/20 p-4 text-center text-[12px] text-muted">{drop ? "No leads at this step" : "Quoted leads you make customers show here"}</li>}</ul>
+            <div className="mt-auto flex items-end justify-between gap-2 border-t border-line/60 px-1.5 pt-3 text-[11px] text-muted"><span>{s.code === "won" ? "Won" : "Weighted"}<b className="figure mt-0.5 block text-[14px] text-fg tabular-nums">{s.code === "won" ? totals(rows) : weighted(rows)}</b></span><span className="text-right">Avg age<b className="mt-0.5 block text-[14px] text-fg tabular-nums">{rows.length ? `${Math.round(rows.reduce((t, l) => t + diffDays(l.createdAt, TODAY), 0) / rows.length)}d` : "–"}</b></span></div>
           </section>); })}
       </div>
     </>

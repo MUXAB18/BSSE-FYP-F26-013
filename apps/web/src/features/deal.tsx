@@ -13,7 +13,7 @@ import type { CrmMessage, LeadStage } from "@/lib/types";
 import { Chip, Head } from "./dashboard-overview";
 import { QuickActions } from "./crm-panels";
 
-const ODDS: Record<LeadStage, number> = { new: 0.1, contacted: 0.25, sampling: 0.45, quoted: 0.7, won: 1, lost: 0 };
+export const ODDS: Record<LeadStage, number> = { new: 0.1, contacted: 0.25, sampling: 0.45, quoted: 0.7, won: 1, lost: 0 };
 export const CHANNEL = { WhatsApp: MessageCircle, Email: Mail, Call: Phone } as const;
 const glass = "rounded-card bg-surface p-5";
 
