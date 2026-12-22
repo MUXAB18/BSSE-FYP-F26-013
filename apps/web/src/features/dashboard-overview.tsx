@@ -34,6 +34,7 @@ const Delta = ({ pct, suffix = "%" }: { pct: number; suffix?: string }) => (
 
 export function Overview() {
   const { orders, promises, buyers, leads, dailyOutput, buyerName, vendors, sections } = useApp();
+  const [hover, setHover] = useState<number | null>(null);
   const active = orders.filter(isActive);
   const running = orders.filter((o) => promises.has(o.id));
   const risk = (r: string) => running.filter((o) => promises.get(o.id)!.risk === r).length;
@@ -62,16 +63,20 @@ export function Overview() {
         </div>
         <p className="mt-6 flex items-baseline gap-2"><span className="figure text-[52px] font-semibold tabular-nums sm:text-[58px]">{num(total)}</span><span className="text-[13px] text-muted">of {num(pieces)} in production</span></p>
         <p className="mt-1 text-[12px] text-muted">{overall}% of the pieces in production are finished · {num(Math.round(pieces - made))} to go</p>
-        <div className="mt-6 flex h-[150px] items-end gap-[5px]">{dailyOutput.map((d, i) => {
-          const lastOne = i === dailyOutput.length - 1, c = cum[i];
-          return (
-            <span key={d.date} title={`${fmtDate(d.date)}: ${num(c)} pieces so far (${d.qty ? `${num(d.qty)} that day` : "closed"})`} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end">
-              {lastOne && <span className="absolute z-10 -translate-y-2 rounded-full bg-primary px-2.5 py-1.5 text-[10px] leading-none font-bold whitespace-nowrap text-on-primary shadow-float" style={{ bottom: `calc(${(c / total) * 86}% + 10px)`, right: -2 }}>{num(c)} now</span>}
-              {d.qty === 0 && <span className="absolute bottom-0 -translate-y-1 rounded-full bg-sunken px-1.5 py-0.5 text-[9px] font-semibold text-muted" style={{ bottom: `calc(${(c / total) * 86}% + 12px)` }}>closed</span>}
-              <span className={`w-px ${lastOne ? "bg-fg" : "bg-fg/30"}`} style={{ height: `${Math.max((c / total) * 86, 3)}%` }} />
-              <span className={`shrink-0 rounded-full ${lastOne ? "h-2.5 w-2.5 bg-fg" : "h-[7px] w-[7px] bg-fg/70"}`} style={{ order: -1 }} />
-            </span>);
-        })}</div>
+        <div className="relative mt-6 h-[150px]" onMouseLeave={() => setHover(null)}>
+          {(() => { const hi = hover ?? dailyOutput.length - 1, hd = dailyOutput[hi], hc = cum[hi]; return (
+            <span role="status" aria-live="polite" className="pointer-events-none absolute z-10 -translate-x-1/2 rounded-[14px] bg-primary px-3 py-2 whitespace-nowrap text-on-primary shadow-float transition-[left,bottom] duration-150" style={{ bottom: `calc(${(hc / total) * 86}% + 18px)`, left: `${Math.min(88, Math.max(12, ((hi + 0.5) / dailyOutput.length) * 100))}%` }}>
+              <span className="block text-[10px] opacity-70">{hover === null ? "Now" : fmtDate(hd.date)}{hd.qty ? ` · +${num(hd.qty)} that day` : " · closed"}</span><span className="block text-[15px] leading-tight font-bold tabular-nums">{num(hc)} pieces</span></span>); })()}
+          <div className="flex h-full items-end gap-[5px]">{dailyOutput.map((d, i) => {
+            const lastOne = i === dailyOutput.length - 1, c = cum[i], on = (hover ?? dailyOutput.length - 1) === i;
+            return (
+              <span key={d.date} tabIndex={0} aria-label={`${fmtDate(d.date)}: ${num(c)} pieces so far (${d.qty ? `${num(d.qty)} that day` : "closed"})`} onMouseEnter={() => setHover(i)} onFocus={() => setHover(i)} onBlur={() => setHover(null)} className="relative flex h-full min-w-0 flex-1 flex-col items-center justify-end rounded-md outline-none focus-visible:ring-2 focus-visible:ring-fg/40">
+                {d.qty === 0 && !on && <span className="absolute -translate-y-1 rounded-full bg-sunken px-1.5 py-0.5 text-[9px] font-semibold text-muted" style={{ bottom: `calc(${(c / total) * 86}% + 12px)` }}>closed</span>}
+                <span className={`w-px transition-colors ${on ? "bg-fg" : "bg-fg/30"}`} style={{ height: `${Math.max((c / total) * 86, 3)}%` }} />
+                <span className={`shrink-0 rounded-full transition-all ${on ? "h-2.5 w-2.5 bg-fg" : lastOne ? "h-[7px] w-[7px] bg-fg" : "h-[7px] w-[7px] bg-fg/70"}`} style={{ order: -1 }} />
+              </span>);
+          })}</div>
+        </div>
         <div className="mt-1.5 flex justify-between text-[11px] text-muted"><span>{fmtDate(dailyOutput[0].date)}</span><span>{fmtDate(dailyOutput[7].date)}</span><span className="font-bold text-fg">Today</span></div>
       </section>
 

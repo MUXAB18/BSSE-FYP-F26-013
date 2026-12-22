@@ -25,6 +25,7 @@ export function Forecast() {
   const live = orders.filter((o) => !["draft", "cancelled"].includes(o.status));
   const currencies = (["EUR", "USD", "GBP"] as Currency[]).filter((c) => live.some((o) => o.currency === c) || leads.some((l) => l.currency === c));
   const [cur, setCur] = useState<Currency>(currencies[0] ?? "EUR");
+  const [hov, setHov] = useState<number | null>(null);
   const start = monthKey(TODAY);
   const keys = Array.from({ length: MONTHS }, (_, i) => addMonths(start, i));
   const slot = (iso: string | null) => { if (!iso) return -1; const i = keys.indexOf(monthKey(iso)); return iso < TODAY ? 0 : i; };
@@ -54,11 +55,14 @@ export function Forecast() {
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
         <section aria-labelledby="months" className="rounded-card bg-surface p-5">
           <div className="flex items-baseline justify-between gap-3"><h2 id="months" className="text-[15px] font-semibold">Month by month</h2><span className="flex items-center gap-3 text-[11px] text-muted"><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-fg" />Cash due</span><span className="flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-fg/30" />Orders shipping</span></span></div>
-          <div className="mt-5 grid h-[220px] grid-cols-6 gap-3">{keys.map((k, i) => (
-            <div key={k} className="flex flex-col items-center justify-end gap-2"><div className="flex h-full w-full items-end justify-center gap-1.5">
-              <span title={`${label(k)} cash due: ${money(cash[i], cur)}`} className="w-full max-w-[26px] rounded-t-[8px] bg-fg" style={{ height: `${Math.max((cash[i] / top) * 100, cash[i] ? 3 : 0)}%` }} />
-              <span title={`${label(k)} shipping: ${money(ships[i], cur)}`} className="w-full max-w-[26px] rounded-t-[8px] bg-fg/30" style={{ height: `${Math.max((ships[i] / top) * 100, ships[i] ? 3 : 0)}%` }} /></div>
-              <span className="text-[11px] text-muted">{i === 0 ? "Now" : label(k)}</span></div>))}</div>
+          <div className="relative mt-5 grid h-[220px] grid-cols-6 gap-3" onMouseLeave={() => setHov(null)}>
+            {hov !== null && <span role="status" aria-live="polite" className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-[14px] bg-primary px-3 py-2 whitespace-nowrap text-on-primary shadow-float" style={{ left: `${((hov + 0.5) / keys.length) * 100}%` }}>
+              <span className="block text-[10px] opacity-70">{hov === 0 ? "Now and earlier" : label(keys[hov])}{ships[hov] ? ` · ${money(ships[hov], cur)} shipping` : ""}</span><span className="block text-[15px] leading-tight font-bold tabular-nums">{money(cash[hov], cur)} due</span></span>}
+            {keys.map((k, i) => (
+            <div key={k} tabIndex={0} aria-label={`${label(k)}: ${money(cash[i], cur)} cash due, ${money(ships[i], cur)} shipping`} onMouseEnter={() => setHov(i)} onFocus={() => setHov(i)} onBlur={() => setHov(null)} className={`flex flex-col items-center justify-end gap-2 rounded-[14px] pt-12 outline-none transition-colors focus-visible:ring-2 focus-visible:ring-fg/40 ${hov === i ? "bg-sunken/70" : ""}`}><div className="flex h-full w-full items-end justify-center gap-1.5">
+              <span className={`w-full max-w-[26px] rounded-t-[8px] transition-colors ${hov === null || hov === i ? "bg-fg" : "bg-fg/40"}`} style={{ height: `${Math.max((cash[i] / top) * 100, cash[i] ? 3 : 0)}%` }} />
+              <span className="w-full max-w-[26px] rounded-t-[8px] bg-fg/30" style={{ height: `${Math.max((ships[i] / top) * 100, ships[i] ? 3 : 0)}%` }} /></div>
+              <span className={`text-[11px] ${hov === i ? "font-bold text-fg" : "text-muted"}`}>{i === 0 ? "Now" : label(k)}</span></div>))}</div>
           <details className="mt-4 text-[13px]"><summary className="cursor-pointer text-muted">Show as table</summary>
             <table className="mt-2 w-full"><thead><tr><th className="th pl-0!">Month</th><th className="th text-right!">Cash due</th><th className="th text-right!">Orders shipping</th></tr></thead><tbody>{keys.map((k, i) => <tr key={k}><td className="td pl-0!">{i === 0 ? `${label(k)} and earlier` : label(k)}</td><td className="td text-right tabular-nums">{money(cash[i], cur)}</td><td className="td text-right tabular-nums">{money(ships[i], cur)}</td></tr>)}</tbody></table></details>
         </section>
