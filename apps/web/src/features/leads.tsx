@@ -1,9 +1,9 @@
 "use client";
 
-import { ArrowLeft, CalendarCheck, Check, ExternalLink, Funnel, Gauge, MapPin, Plus, Scale, Search, TriangleAlert, UserCheck } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, Funnel, Gauge, MapPin, Plus, Scale, TriangleAlert, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Avatar, btn, Button, Field, Modal, PageHeader, Panel, Tabs } from "@/components/ui";
 import { templateById, templates, TODAY } from "@/lib/demo/catalog";
 import { canConvert, isOpen, LEAD_STAGES, nextTask, scoreLead, stageLabel } from "@/lib/domain/leads";
@@ -25,19 +25,14 @@ export function Leads() {
   const router = useRouter();
   const params = useSearchParams();
   const view = params.get("view") === "pipeline" ? "pipeline" : "list";
-  const [search, setSearch] = useState("");
-  const asked = params.get("view");
-  useEffect(() => { if (asked === "forecast") router.replace("/forecast"); }, [asked, router]);
   const picked = leads.find((l) => l.id === params.get("id"));
   const add = params.has("new");
-  const needle = search.trim().toLowerCase();
-  const matches = (l: Lead) => !needle || `${l.company} ${l.city} ${l.country} ${l.crm.contacts.map((c) => c.name).join(" ")}`.toLowerCase().includes(needle);
-  const open = leads.filter((l) => isOpen(l) && matches(l)).sort((a, b) => (nextTask(a.crm.tasks)?.due ?? "9").localeCompare(nextTask(b.crm.tasks)?.due ?? "9"));
+  const open = leads.filter(isOpen).sort((a, b) => (nextTask(a.crm.tasks)?.due ?? "9").localeCompare(nextTask(b.crm.tasks)?.due ?? "9"));
   const show = picked ?? open[0] ?? leads[0];
   const due = (l: Lead) => nextTask(l.crm.tasks)?.due;
   const groups: [string, Lead[]][] = [
     ["Late", open.filter((l) => (due(l) ?? "9") < TODAY)], ["Today", open.filter((l) => due(l) === TODAY)],
-    ["Coming up", open.filter((l) => (due(l) ?? "") > TODAY)], ["No next step", open.filter((l) => !due(l))], ["Won and lost", leads.filter((l) => !isOpen(l) && matches(l))],
+    ["Coming up", open.filter((l) => (due(l) ?? "") > TODAY)], ["No next step", open.filter((l) => !due(l))], ["Won and lost", leads.filter((l) => !isOpen(l))],
   ];
   return (
     <>
@@ -48,14 +43,12 @@ export function Leads() {
       {view === "pipeline" ? <Pipeline /> : (
         <div className="grid grid-cols-1 items-start gap-5 lg:grid-cols-[300px_minmax(0,1fr)]">
           <div className={`space-y-4 lg:sticky lg:top-22 lg:max-h-[calc(100dvh-104px)] lg:overflow-y-auto lg:rounded-card ${picked ? "max-lg:hidden" : ""}`}>
-            <label className="relative block"><Search size={15} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search leads" placeholder="Search leads" value={search} onChange={(e) => setSearch(e.target.value)} className="min-h-[42px] w-full rounded-full bg-surface pr-4 pl-10 text-[14px] ring-1 ring-white/80 outline-none ring-inset focus:ring-2 focus:ring-fg dark:ring-line" /></label>
-            {!groups.some(([, g]) => g.length) && <p className="rounded-card bg-surface p-4 text-[13px] text-muted">No lead matches “{search}”.</p>}
             {groups.filter(([, g]) => g.length).map(([name, g]) => (
               <section key={name}><h2 className="mb-2 flex items-center gap-2 px-2 font-semibold">{name}<span className="grid h-6 min-w-6 place-items-center rounded-full bg-surface px-1.5 text-[13px]">{g.length}</span></h2>
                 <ul className="space-y-2">{g.map((l) => { const on = show?.id === l.id; const n = nextTask(l.crm.tasks); return (
                   <li key={l.id}><Link href={`/leads?id=${l.id}`} scroll={false} aria-current={on ? "true" : undefined} className={`flex items-center gap-3 rounded-[20px] p-3 transition-colors ${on ? "lg:bg-primary lg:text-white lg:dark:text-on-primary max-lg:bg-surface" : "bg-surface hover:bg-sunken"}`}>
                     <Avatar name={l.crm.contacts[0]?.name ?? l.company} size={42} />
-                    <span className="min-w-0 flex-1"><span className="flex items-baseline justify-between gap-2"><span className="truncate font-medium">{l.company}</span><span className={`shrink-0 text-[12px] tabular-nums ${on ? "max-lg:text-muted lg:opacity-80" : "text-muted"}`}>{money(l.valueMinor, l.currency)}</span></span><span className={`block truncate text-[12px] ${on ? "max-lg:text-muted lg:opacity-80" : "text-muted"}`}>{stageLabel(l.stage)}{isOpen(l) ? ` · ${n?.text ?? "Plan the next step"}` : ""}</span></span><ScoreDot lead={l} />
+                    <span className="min-w-0 flex-1"><span className="block truncate font-medium">{l.company}</span><span className={`block truncate text-[13px] ${on ? "max-lg:text-muted lg:opacity-80" : "text-muted"}`}>{isOpen(l) ? n?.text ?? "Plan the next step" : stageLabel(l.stage)}</span></span><ScoreDot lead={l} />
                   </Link></li>); })}</ul></section>))}
           </div>
           {show && <div className={picked ? "" : "max-lg:hidden"}><LeadDetail key={show.id} lead={show} /></div>}
@@ -81,7 +74,6 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
           <Avatar name={c?.name ?? l.company} size={72} />
           <div className="min-w-0 flex-1"><h2 className="text-[28px] leading-tight font-semibold tracking-tight">{l.company}</h2><p>{c ? `${c.name}${c.title ? `, ${c.title}` : ""}` : "No contact yet"}</p><p className="mt-1 flex items-center gap-1.5 text-[13px] text-muted"><MapPin size={14} aria-hidden />{l.city}, {l.country}</p></div>
           <div className="flex flex-wrap gap-2">
-            <Link href={`/leads/${l.id}`} className={btn()}><ExternalLink size={15} aria-hidden />Full page</Link>
             {isOpen(l) && <Button variant="danger" onClick={() => setLose(true)}>Mark lost</Button>}
             {l.buyerId ? <Link href={`/buyers?id=${l.buyerId}`} className={btn("primary")}>Open customer</Link> : isOpen(l) && <Button variant="primary" disabled={!canConvert(l)} title={canConvert(l) ? undefined : "Move the lead to Quoted first"} onClick={convert}><UserCheck size={17} aria-hidden />Make customer</Button>}
             {l.stage === "lost" && <Button onClick={() => dispatch({ type: "moveLead", leadId: l.id, to: "contacted" })}>Reopen lead</Button>}
@@ -94,10 +86,9 @@ function LeadDetail({ lead: l }: { lead: Lead }) {
                 className={`flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full px-3 text-sm font-medium whitespace-nowrap transition-colors ${i === at ? "bg-primary text-on-primary" : done ? "bg-surface" : "text-muted enabled:hover:bg-surface"}`}>{done && i !== at && <Check size={14} aria-label="Done" />}{s.label}</button></li>); })}
           </ol>)}
       </section>
-      <dl className="grid grid-cols-2 gap-3 xl:grid-cols-4">{([["Deal value", money(l.valueMinor, l.currency)], ["Chance to win", isOpen(l) ? `${Math.round(ODDS[l.stage] * 100)}%` : l.stage === "won" ? "Won" : "Lost"], ["Next step", nextTask(l.crm.tasks) ? (nextTask(l.crm.tasks)!.due < TODAY ? "Late, " : "") + fmtDate(nextTask(l.crm.tasks)!.due) : "None planned"], ["Handled by", l.owner]] as const).map(([k, v]) => <div key={k} className="rounded-card bg-surface px-4 py-3"><dt className="text-[12px] text-muted">{k}</dt><dd className="figure mt-0.5 truncate text-[18px] font-semibold">{v}</dd></div>)}</dl>
       <div className="grid grid-cols-1 items-start gap-5 xl:grid-cols-2">
         <div className="space-y-5"><Score lead={l} />
-        <Panel title="What they want"><dl className="space-y-3">{([["Product", templateById(l.templateId).name], ["Quantity", `${num(l.quantity)} pieces`], ["Found us through", l.source], ["Added", fmtDate(l.createdAt)]]).map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-b border-line pb-3 last:border-0 last:pb-0"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl><div className="mt-5"><QuickActions c={c} /></div></Panel>
+        <Panel title="What they want"><dl className="space-y-3">{([["Product", templateById(l.templateId).name], ["Quantity", `${num(l.quantity)} pieces`], ["Expected value", money(l.valueMinor, l.currency)], ["Found us through", l.source], ["Handled by", l.owner], ["Added", fmtDate(l.createdAt)]]).map(([k, v]) => <div key={k} className="flex justify-between gap-4 border-b border-line pb-3 last:border-0 last:pb-0"><dt className="text-muted">{k}</dt><dd className="text-right font-medium">{v}</dd></div>)}</dl><div className="mt-5"><QuickActions c={c} /></div></Panel>
         </div>
         <div className="space-y-5"><TasksPanel on={on} crm={l.crm} title="Up next" /><ContactsPanel on={on} crm={l.crm} /><MessagesPanel on={on} crm={l.crm} name={c?.name ?? l.company} /></div>
       </div>
@@ -171,7 +162,7 @@ function Pipeline() {
             <span aria-hidden className="mx-1.5 mt-2.5 mb-3 block h-1 overflow-hidden rounded-full bg-fg/10"><span className={`block h-full rounded-full ${s.code === "won" ? "bg-ok" : "bg-fg"}`} style={{ width: `${(rows.length / max) * 100}%` }} /></span>
             <ul className="space-y-2.5">{rows.map((l) => { const sc = scoreLead(l, TODAY); const n = nextTask(l.crm.tasks); const isLate = isOpen(l) && n && n.due < TODAY; return (
               <li key={l.id} draggable={isOpen(l)} onDragStart={(e) => e.dataTransfer.setData("text/plain", l.id)} className={`rounded-[18px] bg-solid p-3.5 shadow-[0_6px_18px_-12px_rgb(40_52_100/0.5)] ring-1 ring-white/80 dark:ring-line ${isOpen(l) ? "cursor-grab active:cursor-grabbing" : ""}`}>
-                <div className="flex items-start gap-2.5"><Avatar name={l.crm.contacts[0]?.name ?? l.company} size={32} /><span className="min-w-0 flex-1"><Link href={`/leads/${l.id}`} className="line-clamp-2 text-[14px] leading-tight font-semibold hover:underline">{l.company}</Link><span className="block truncate text-[12px] text-muted">{templateById(l.templateId).name}</span></span>
+                <div className="flex items-start gap-2.5"><Avatar name={l.crm.contacts[0]?.name ?? l.company} size={32} /><span className="min-w-0 flex-1"><Link href={`/leads/${l.id}`} className="block truncate text-[14px] font-semibold hover:underline">{l.company}</Link><span className="block truncate text-[12px] text-muted">{templateById(l.templateId).name}</span></span>
                   <span title={`${sc.grade} lead`} className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${sc.grade === "Hot" ? "bg-danger-soft text-danger-ink" : sc.grade === "Warm" ? "bg-warn-soft text-warn-ink" : "bg-sunken text-muted"}`}>{sc.score}<span className="sr-only"> points, {sc.grade}</span></span></div>
                 <div className="mt-3 flex items-end justify-between gap-2"><span className="figure text-[18px] font-semibold tabular-nums">{money(l.valueMinor, l.currency)}</span><span className="text-[11px] text-muted">{num(l.quantity)} pcs</span></div>
                 {isOpen(l) && <span className="mt-2.5 flex items-center gap-2" title={`${Math.round(ODDS[l.stage] * 100)}% chance, a planning guess by step`}><span aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-fg/10"><span className="block h-full rounded-full bg-fg" style={{ width: `${ODDS[l.stage] * 100}%` }} /></span><span className="text-[11px] font-semibold text-muted tabular-nums">{Math.round(ODDS[l.stage] * 100)}%</span></span>}

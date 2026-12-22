@@ -260,3 +260,7 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - Overview adds average order, last order, average days to pay and payment terms, plus the private notes and tags.
 - Invoices tab lists every invoice for the customer with status and amount still owed, linked to the invoice page.
 - Business details (tax or VAT number, invoice email, usual payment terms and delivery term, address, website, tags, private notes) are optional fields on the customer. Terms and delivery term pre-fill a new order for that customer; the tax number prints on the invoice. Demo state only for now; the database and API for these fields are not added yet.
+
+#### Leads restored, Customers aligned with the deal page
+- The Leads list-and-detail layout is back to the earlier version (rail, score ring, Up next, People, Messages); the search box and summary tiles added on 22 Dec were removed.
+- The customer profile now follows the deal page and the support ticket customer card in the reference videos: a compact header (photo, name, status, contact line, actions), a row of four summary tiles (total ordered, still owed, active orders, late or at risk), then the tabs. Overview shows a snapshot, private notes and the three latest orders. Neither video has a customer list page, so the rail on the left is ours.

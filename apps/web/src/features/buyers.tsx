@@ -76,42 +76,30 @@ function Profile({ b }: { b: Buyer }) {
   const milestones = live.flatMap((o) => o.milestones);
   const last = live.map((o) => issuedOn(o)).filter((d): d is string => !!d).sort().at(-1);
   const payDays = live.flatMap((o) => o.milestones.map((m) => daysToPay(o, m)).filter((d): d is number => d !== null));
-  const paid = milestones.filter((m) => milestoneStatus(m, TODAY) === "paid").length;
   const overdueSum = totals(live, (o) => o.milestones.filter((m) => milestoneStatus(m, TODAY) === "overdue").reduce((t, m) => t + outstanding(m), 0));
-  const facts = [[Phone, "Phone number", c?.phone || "Not set"], [AtSign, "Email", b.contactEmail || "Not set"], [MapPin, "Location", b.address || `${b.city}, ${b.country}`], [Briefcase, "Contact", c ? `${c.name}${c.title ? `, ${c.title}` : ""}` : "No contact yet"]] as [LucideIcon, string, string][];
   return (
     <div className="grid items-start gap-5 2xl:grid-cols-[minmax(0,1fr)_350px]">
       <div className="min-w-0 space-y-5">
         <Link href="/buyers" className="inline-flex items-center gap-1.5 font-medium lg:hidden"><ArrowLeft size={16} />All customers</Link>
-        <section className="rounded-card bg-surface p-5 sm:p-6">
-          <div className="flex flex-wrap items-start gap-x-7 gap-y-6">
-            <PhotoPicker name={b.name} photo={b.photo} size={148} onPick={(photo) => dispatch({ type: "updateBuyer", buyerId: b.id, patch: { photo } })} />
-            <div className="min-w-0 flex-1 basis-72">
-              <div className="flex flex-wrap items-start justify-between gap-3">
-                <div><h2 className="text-[28px] leading-tight font-semibold tracking-tight">{b.name}</h2><p className="mt-1.5 flex flex-wrap items-center gap-2 text-[13px] text-muted"><Pill tone={tone}>{label}</Pill>Customer since {b.since.slice(0, 4)}{b.website && `, ${b.website}`}</p></div>
-                <div className="flex gap-2"><button type="button" aria-pressed={b.favourite} aria-label="Favourite" title="Favourite" onClick={() => dispatch({ type: "updateBuyer", buyerId: b.id, patch: { favourite: !b.favourite } })} className={iconBtn}><Star size={17} fill={b.favourite ? "currentColor" : "none"} /></button><button type="button" aria-label="Edit customer" title="Edit" onClick={() => setEdit(true)} className={iconBtn}><Pencil size={16} /></button></div>
-              </div>
-              <dl className="mt-5 grid grid-cols-[repeat(auto-fit,minmax(220px,1fr))] gap-x-6 gap-y-4">{facts.map(([Icon, k, v]) => <div key={k} className="flex items-center gap-3"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-sunken"><Icon size={17} aria-hidden /></span><div className="min-w-0"><dt className="text-[13px] text-muted">{k}</dt><dd className="leading-snug font-semibold [overflow-wrap:anywhere]">{v}</dd></div></div>)}</dl>
-              <div className="mt-6 flex flex-wrap items-center gap-2"><QuickActions c={c} /><Link href={`/orders/new?buyer=${b.id}`} className={`${btn("primary")} ml-auto`}><Plus size={17} aria-hidden />New order</Link></div>
-            </div>
+        <section className="rounded-card bg-surface p-5">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-4">
+            <PhotoPicker name={b.name} photo={b.photo} size={76} onPick={(photo) => dispatch({ type: "updateBuyer", buyerId: b.id, patch: { photo } })} />
+            <div className="min-w-0 flex-1 basis-60"><h2 className="text-[26px] leading-tight font-semibold tracking-tight">{b.name}</h2>
+              <p className="mt-1 flex flex-wrap items-center gap-2 text-[13px] text-muted"><Pill tone={tone}>{label}</Pill>Customer since {b.since.slice(0, 4)} · {b.city}, {b.country}{b.website && ` · ${b.website}`}</p>
+              <p className="mt-1 text-[13px] text-muted [overflow-wrap:anywhere]">{c ? `${c.name}${c.title ? `, ${c.title}` : ""}` : "No contact yet"}{b.contactEmail && ` · ${b.contactEmail}`}{c?.phone && ` · ${c.phone}`}</p></div>
+            <div className="flex flex-wrap items-center gap-2"><button type="button" aria-pressed={b.favourite} aria-label="Favourite" title="Favourite" onClick={() => dispatch({ type: "updateBuyer", buyerId: b.id, patch: { favourite: !b.favourite } })} className={iconBtn}><Star size={17} fill={b.favourite ? "currentColor" : "none"} /></button><button type="button" aria-label="Edit customer" title="Edit" onClick={() => setEdit(true)} className={iconBtn}><Pencil size={16} /></button><QuickActions c={c} /><Link href={`/orders/new?buyer=${b.id}`} className={btn("primary")}><Plus size={17} aria-hidden />New order</Link></div>
           </div>
         </section>
+        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">{[["Total ordered", totals(live, orderTotal) || "Nothing yet", plural(live.length, "order")], ["Still owed", totals(live, (o) => o.milestones.reduce((t, m) => t + outstanding(m), 0)) || "Nothing", overdue.length ? `${overdueSum} overdue` : "none overdue"], ["Active orders", String(active.length), `of ${plural(mine.length, "order")}`], ["Late or at risk", String(late + risk), late + risk ? `${late} late, ${risk} at risk` : "all on time"]].map(([k, v, n]) => (
+          <div key={k} className="rounded-card bg-surface p-4"><p className="text-[12px] text-muted">{k}</p><p className="figure mt-1 truncate text-[22px] font-semibold tabular-nums">{v}</p><p className="mt-0.5 truncate text-[12px] text-muted">{n}</p></div>))}</div>
         <div>
           <div role="group" aria-label="Customer sections" className="flex gap-1 overflow-x-auto">{([["overview", "Overview"], ["orders", `Orders · ${mine.length}`], ["invoices", `Invoices · ${milestones.length}`], ["people", `People · ${b.crm.contacts.length}`], ["details", "Business details"], ["settings", "Reports and privacy"]] as const).map(([k, text]) => (
             <button key={k} type="button" aria-pressed={tab === k} onClick={() => setTab(k)} className={`min-h-12 flex-1 rounded-t-[22px] px-3 text-[14px] font-semibold whitespace-nowrap transition-colors ${tab === k ? "bg-surface" : "bg-surface/45 text-muted hover:text-fg"}`}>{text}</button>))}</div>
           <div className="[&>section]:rounded-t-none">
-        {tab === "overview" && <Panel>
-          <div className="grid gap-x-8 gap-y-5 sm:grid-cols-2">
-            <div><p className="text-muted">Total ordered</p><p className="figure mt-2 text-[34px]">{totals(live, orderTotal) || "Nothing yet"}</p></div>
-            <div><p className="text-muted">Still owed</p><p className="figure mt-2 text-[34px]">{totals(live, (o) => o.milestones.reduce((t, m) => t + outstanding(m), 0)) || "Nothing"}</p></div>
-          </div>
-          <div className="mt-7 grid gap-x-6 gap-y-7 sm:grid-cols-3">
-            <Block label="Active orders" n={active.length} of={mine.length} cls="bg-amber" note={`of ${plural(mine.length, "order")}`} />
-            <Block label="Late or at risk" n={late + risk} of={active.length} cls="bg-coral" note={late + risk ? `${late} late, ${risk} at risk` : "all on time"} />
-            <Block label="Payments received" n={paid} of={milestones.length} cls="bg-lime" note={overdue.length ? `${overdueSum} overdue` : `of ${milestones.length}, none overdue`} />
-          </div>
-          <dl className="mt-7 grid grid-cols-2 gap-3 border-t border-line pt-5 lg:grid-cols-4">{([["Average order", live.length ? totals(live, (o) => Math.round(orderTotal(o) / live.length)) : "None yet"], ["Last order", last ? fmtDate(last) : "None yet"], ["Pays in about", payDays.length ? `${Math.round(payDays.reduce((t, d) => t + d, 0) / payDays.length)} days` : "No payments yet"], ["Payment terms", b.paymentTerms ?? "Not set"]] as const).map(([k, v]) => <div key={k} className="rounded-[18px] bg-sunken px-4 py-3"><dt className="text-[12px] text-muted">{k}</dt><dd className="figure mt-0.5 text-[17px] font-semibold">{v}</dd></div>)}</dl>
-          {(b.notes || b.tags?.length) && <div className="mt-5 rounded-[18px] bg-sunken p-4">{!!b.tags?.length && <p className="mb-2 flex flex-wrap gap-1.5">{b.tags.map((t) => <Pill key={t} tone="muted">{t}</Pill>)}</p>}{b.notes && <p className="text-[14px] leading-relaxed">{b.notes}</p>}</div>}</Panel>}
+        {tab === "overview" && <Panel title="Snapshot">
+          <dl className="grid grid-cols-2 gap-3 lg:grid-cols-4">{([["Average order", live.length ? totals(live, (o) => Math.round(orderTotal(o) / live.length)) : "None yet"], ["Last order", last ? fmtDate(last) : "None yet"], ["Pays in about", payDays.length ? `${Math.round(payDays.reduce((t, d) => t + d, 0) / payDays.length)} days` : "No payments yet"], ["Payment terms", b.paymentTerms ?? "Not set"]] as const).map(([k, v]) => <div key={k} className="rounded-[18px] bg-sunken px-4 py-3"><dt className="text-[12px] text-muted">{k}</dt><dd className="figure mt-0.5 text-[17px] font-semibold">{v}</dd></div>)}</dl>
+          {(b.notes || b.tags?.length) && <div className="mt-5 rounded-[18px] bg-sunken p-4">{!!b.tags?.length && <p className="mb-2 flex flex-wrap gap-1.5">{b.tags.map((t) => <Pill key={t} tone="muted">{t}</Pill>)}</p>}{b.notes && <p className="text-[14px] leading-relaxed">{b.notes}</p>}</div>}
+          {!!mine.length && <div className="mt-5"><h3 className="mb-2 text-[13px] font-semibold text-muted">Recent orders</h3><ul className="space-y-2">{mine.slice(0, 3).map((o) => <li key={o.id}><Link href={`/orders/${o.id}`} className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-[16px] bg-sunken px-4 py-3 hover:bg-sunken/70"><span className="min-w-0 flex-1"><span className="block truncate font-medium">{o.code}</span><span className="block truncate text-[12px] text-muted">{o.description}</span></span><span className="figure text-[14px]">{money(orderTotal(o), o.currency)}</span><StatusPill status={o.status} /></Link></li>)}</ul></div>}</Panel>}
         {tab === "invoices" && <Panel flush>{milestones.length ? <div className="overflow-x-auto"><table className="w-full min-w-[620px] text-left text-[14px]"><thead className="text-[12px] text-muted"><tr><th className="px-5 py-3 font-medium">Invoice</th><th className="px-3 py-3 font-medium">Order</th><th className="px-3 py-3 font-medium">Due</th><th className="px-3 py-3 text-right font-medium">Amount</th><th className="px-3 py-3 text-right font-medium">Still owed</th><th className="px-5 py-3 font-medium">Status</th></tr></thead><tbody>{live.flatMap((o) => o.milestones.map((m) => <tr key={m.id} className="border-t border-line hover:bg-sunken"><td className="px-5 py-3"><Link href={`/payments/${m.id}`} className="font-semibold hover:underline">{invoiceCode(o, m)}</Link><span className="block text-[12px] text-muted">{m.label}</span></td><td className="px-3 py-3"><Link href={`/orders/${o.id}`} className="hover:underline">{o.code}</Link></td><td className="px-3 py-3">{m.dueDate ? fmtDate(m.dueDate) : "Not set"}</td><td className="figure px-3 py-3 text-right">{money(m.amountMinor, o.currency)}</td><td className="figure px-3 py-3 text-right">{money(outstanding(m), o.currency)}</td><td className="px-5 py-3"><PayPill status={milestoneStatus(m, TODAY)} /></td></tr>))}</tbody></table></div> : <Empty title="No invoices yet">Invoices appear here once this customer has a confirmed order.</Empty>}</Panel>}
         {tab === "details" && <Details b={b} />}
         {tab === "people" && <ContactsPanel on={on} crm={b.crm} />}
@@ -148,16 +136,6 @@ function Details({ b }: { b: Buyer }) {
     </Panel>
   );
 }
-/** A count with a bar that shows its share of the whole. */
-function Block({ label, n, of, cls, note }: { label: string; n: number; of: number; cls: string; note: string }) {
-  const share = of ? n / of : 0;
-  return (
-    <div><p className="text-muted">{label}</p><p className="figure mt-2 text-[56px]">{num(n)}</p>
-      <div className="mt-3 flex h-9 gap-1" aria-hidden>{share > 0 && <span className={`rounded-[10px] ${cls}`} style={{ flexGrow: share }} />}{share < 1 && <span className="tex-hatch rounded-[10px] opacity-60" style={{ flexGrow: 1 - share }} />}</div>
-      <p className="mt-2 text-[13px] text-muted">{note}</p></div>
-  );
-}
-
 function BuyerModal({ buyer, onClose, onSaved }: { buyer?: Buyer; onClose: () => void; onSaved?: (id: string) => void }) {
   const { dispatch } = useApp();
   const [f, setF] = useState({ company: buyer?.name ?? "", country: buyer?.country ?? "", city: buyer?.city ?? "", address: buyer?.address ?? "", website: buyer?.website ?? "", email: buyer?.contactEmail ?? "", name: "", title: "", phone: "" });
