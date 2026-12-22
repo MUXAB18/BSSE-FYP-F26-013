@@ -294,3 +294,7 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - Headings come from `clerkLocalization` ("Welcome back", "Create your account"), so they no longer say "My Application". The name in the Clerk dashboard still shows in emails.
 - `/login` is the sign-in card plus "Open demo workspace" below a divider and the product preview beside it. `/sign-in` and `/sign-up` use the same frame (`components/auth-frame.tsx`). On a phone the card is full width and the footer flows under it.
 - The "Development mode" label and "Secured by Clerk" line are Clerk's and stay until the app is moved to a production instance.
+
+#### Account menu
+- The profile pill in the top bar now opens a dropdown (it used to be a plain link to the profile page). It shows who is signed in (name, role, company, and the Clerk email, or "Demo workspace, sample data"), then My profile, Organisation, Team and roles, Linked accounts, a Dark mode switch and Sign out. It closes on Escape, an outside click or choosing a link, and the chevron turns while it is open. Below the `md` breakpoint the same links are in the side drawer.
+- Fix: the top bar's fade mask used to clip anything that opened below the bar, so the account, notifications and Create menus could not be seen. The blur and fade now sit on their own background layer.

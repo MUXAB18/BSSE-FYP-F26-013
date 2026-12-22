@@ -23,7 +23,7 @@ export function Login() {
         <div className="glass-strong rounded-card w-full max-w-[420px] p-7 max-lg:mx-auto" aria-busy={busy}>
           <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/dashboard" />
           <div className="mt-6 border-t border-line pt-6">
-            <button type="button" disabled={busy} onClick={() => void demo()} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-[14px] font-semibold transition-colors enabled:hover:bg-surface-solid disabled:opacity-80">{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening</> : <><ShieldCheck size={16} aria-hidden />Open demo workspace</>}</button>
+            <button type="button" disabled={busy} onClick={() => void demo()} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-[14px] font-semibold transition-colors enabled:hover:bg-solid disabled:opacity-80">{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening</> : <><ShieldCheck size={16} aria-hidden />Open demo workspace</>}</button>
             <p className="mt-3 text-center text-[12px] text-muted">No account needed. The demo shows sample data and is not connected to your account yet.</p>
           </div>
         </div>

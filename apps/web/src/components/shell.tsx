@@ -3,11 +3,11 @@
 import {
   Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Megaphone, MessagesSquare, Menu, Moon, Zap, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
-import { useClerk } from "@clerk/nextjs";
+import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { TODAY } from "@/lib/demo/catalog";
+import { TODAY, org } from "@/lib/demo/catalog";
 import { suggestions } from "@/lib/domain/crm-ai";
 import { isOpen, nextTask } from "@/lib/domain/leads";
 import { isActive } from "@/lib/domain/orders";
@@ -145,11 +145,17 @@ function Rail({ onGo }: { onGo: () => void }) {
   );
 }
 
-function SignOutButton({ className }: { className: string }) {
+/** Clears the demo workspace, ends the Clerk session, and goes to the sign-in page. */
+function useSignOut() {
   const router = useRouter();
   const { signOut } = useClerk();
   const [busy, setBusy] = useState(false);
   const out = async () => { setBusy(true); await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined); await signOut().catch(() => undefined); router.push("/login"); router.refresh(); };
+  return { out, busy };
+}
+
+function SignOutButton({ className }: { className: string }) {
+  const { out, busy } = useSignOut();
   return (
     <button type="button" onClick={() => void out()} disabled={busy} className={className}>
       <LogOut size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>{busy ? "Signing out" : "Sign out"}</span>
@@ -170,17 +176,55 @@ function ThemeButton({ className }: { className: string }) {
 }
 
 function TopBar({ onMenu, menuOpen, onSearch, setSlot }: { onMenu: () => void; menuOpen: boolean; onSearch: () => void; setSlot: (el: HTMLElement | null) => void }) {
-  const { members } = useApp();
-  const me = members[0];
   return (
-    <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-2.5 px-4 py-4 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-3 lg:px-3 [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]">
+    <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-2.5 px-4 py-4 sm:-mx-6 sm:px-6 lg:-mx-3 lg:px-3">
+      {/* The blur and the fade live on their own layer: a mask on the bar itself would also hide the menus that open below it. */}
+      <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]" />
       <button type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="nav" onClick={onMenu} className="glass grid h-11 w-11 shrink-0 place-items-center rounded-full lg:hidden"><Menu size={19} /></button>
       <div ref={setSlot} className="min-w-0 flex-1" />
       <SearchTrigger onClick={onSearch} />
       <LiveSwitch />
       <Notifications />
-      <Link href="/profile" aria-label={`${me.name}, my profile`} className="glass hidden h-11 shrink-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm font-semibold transition-shadow hover:shadow-float md:flex"><Avatar name={me.name} photo={me.photo} size={32} />{me.name.split(" ")[0]}<ChevronDown size={14} aria-hidden className="text-muted" /></Link>
+      <ProfileMenu />
       <CreateMenu />
+    </div>
+  );
+}
+
+const ROLE = { owner: "Owner", manager: "Manager", supervisor: "Supervisor", worker: "Worker" } as const;
+const ACCOUNT_LINKS: [href: string, label: string, icon: LucideIcon][] = [["/profile", "My profile", Users], ["/settings", "Organisation", Building2], ["/settings?tab=team", "Team and roles", UsersRound], ["/connections", "Linked accounts", Link2]];
+
+/** The person's menu in the top bar: who is signed in, the account pages, dark mode and sign out. */
+function ProfileMenu() {
+  const { members } = useApp();
+  const me = members[0];
+  const { open, setOpen, box } = usePopover();
+  const [theme, setTheme] = usePref("theme");
+  const { user } = useUser();
+  const { out, busy } = useSignOut();
+  const dark = theme === "dark";
+  const email = user?.primaryEmailAddress?.emailAddress;
+  const row = "flex min-h-11 w-full items-center gap-3 rounded-[14px] px-3 text-left text-[14px] font-semibold transition-colors hover:bg-sunken";
+  return (
+    <div ref={box} className="relative hidden shrink-0 md:block">
+      <button type="button" aria-expanded={open} aria-haspopup="true" aria-label={`${me.name}, account menu`} onClick={() => setOpen(!open)} className="glass flex h-11 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm font-semibold transition-shadow hover:shadow-float">
+        <Avatar name={me.name} photo={me.photo} size={32} />{me.name.split(" ")[0]}<ChevronDown size={14} aria-hidden className={`text-muted transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+      {open && (
+        <div className="glass-strong absolute top-full right-0 z-30 mt-2 w-[300px] rounded-[24px] p-2">
+          <div className="flex items-center gap-3 rounded-[18px] bg-sunken p-3">
+            <Avatar name={me.name} photo={me.photo} size={48} />
+            <div className="min-w-0"><p className="truncate font-semibold">{me.name}</p><p className="truncate text-[13px] text-muted">{ROLE[me.role]} · {org.name}</p><p className="truncate text-[12px] text-muted">{email ?? "Demo workspace, sample data"}</p></div>
+          </div>
+          <ul className="mt-2">
+            {ACCOUNT_LINKS.map(([href, label, Icon]) => <li key={href}><Link href={href} onClick={() => setOpen(false)} className={row}><Icon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted" />{label}</Link></li>)}
+            <li><button type="button" role="switch" aria-checked={dark} onClick={() => setTheme(dark ? "" : "dark")} className={row}>
+              <Moon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted dark:hidden" /><Sun size={17} aria-hidden strokeWidth={1.6} className="hidden shrink-0 text-muted dark:block" />Dark mode
+              <span aria-hidden className={`ml-auto h-6 w-10 rounded-full p-0.5 transition-colors ${dark ? "bg-primary" : "bg-fg/15"}`}><span className={`block h-5 w-5 rounded-full bg-solid shadow transition-transform ${dark ? "translate-x-4" : ""}`} /></span></button></li>
+          </ul>
+          <div className="mt-1 border-t border-line pt-1"><button type="button" onClick={() => void out()} disabled={busy} className={`${row} disabled:opacity-60`}><LogOut size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted" />{busy ? "Signing out" : "Sign out"}</button></div>
+        </div>
+      )}
     </div>
   );
 }
