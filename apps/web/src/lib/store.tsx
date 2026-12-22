@@ -45,6 +45,7 @@ export type Action =
   | { type: "addMessage"; on: CrmRef; message: CrmMessage }
   | { type: "saveContact"; on: CrmRef; contact: Contact }
   | { type: "addVendor"; vendor: Vendor }
+  | { type: "updateVendor"; vendorId: string; patch: Partial<Omit<Vendor, "id">> }
   | { type: "inviteMember"; member: Member }
   | { type: "updateMember"; memberId: string; patch: Partial<Pick<Member, "name" | "contact" | "photo">> }
   | { type: "addIssue"; issue: Issue }
@@ -261,6 +262,8 @@ export function reduce(s: AppData, a: Action): AppData {
       return editCrm(s, a.on, (c) => ({ ...c, contacts: c.contacts.some((x) => x.id === a.contact.id) ? c.contacts.map((x) => (x.id === a.contact.id ? a.contact : x)) : [...c.contacts, a.contact] }));
     case "addVendor":
       return { ...s, vendors: [...s.vendors, a.vendor] };
+    case "updateVendor":
+      return { ...s, vendors: s.vendors.map((v) => (v.id === a.vendorId ? { ...v, ...a.patch } : v)) };
     case "inviteMember":
       return { ...s, members: [...s.members, a.member] };
     case "updateMember": {

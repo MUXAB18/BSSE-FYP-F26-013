@@ -56,6 +56,11 @@ export interface Vendor {
   rejectPct: number | null;
   appStatus: "joined" | "invited" | "offline";
   attestations: Attestation[];
+  /** Details kept for the exporter only. Never shown to buyers. */
+  contactPerson?: string;
+  paymentTerms?: string;
+  notes?: string;
+  favourite?: boolean;
 }
 
 export interface Buyer {
