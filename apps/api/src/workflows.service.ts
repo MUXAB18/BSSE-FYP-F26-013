@@ -2,7 +2,7 @@ import { BadRequestException, ConflictException, Inject, Injectable, NotFoundExc
 import { parseKey, tenantClient, type PrismaClient } from "@exora/db";
 import { can, type createWorkflowBody, type Permission } from "@exora/shared";
 import type { z } from "zod";
-import { BUILTIN_TEMPLATES, builtinTemplate, graphSchema, nodeCatalog, validateGraph, WorkflowVersioning, type GraphDef, type GraphInput, type ValidationContext } from "@exora/workflow";
+import { BUILTIN_TEMPLATES, builtinTemplate, graphSchema, nodeCatalog, previewRun, validateGraph, WorkflowVersioning, type GraphDef, type GraphInput, type ValidationContext } from "@exora/workflow";
 import { PrismaStore } from "@exora/workflow/prisma";
 import { setTriggerEnabled, syncTriggers } from "@exora/workflow/triggers";
 import { audit } from "./audit";
@@ -155,6 +155,15 @@ export class WorkflowsService {
   nodeTypes() { return nodeCatalog(this.flow.defs, this.flow.impls); }
 
   async validateGraph(a: Actor, graph: unknown) { return this.result(validateGraph(this.parseGraph(graph), this.flow.defs, await this.context(a))); }
+  /**
+   * Plays a graph on paper for the builder: the path the data takes, step by step. Nothing is saved, no step reaches outside and no worker is needed,
+   * so it works on a draft that was never published. Steps that would read or send something are shown with an example result and marked as such.
+   */
+  async previewGraph(a: Actor, graph: unknown, payload?: Record<string, unknown>) {
+    if (payload && JSON.stringify(payload).length > 100_000) throw new BadRequestException("The test data is too large to play (100 KB at most)");
+    const r = await previewRun(this.parseGraph(graph), this.flow.defs, this.flow.impls, { payload: payload as never, validation: await this.context(a) });
+    return r.ok ? r : { ok: false as const, unsupported: r.unsupported ?? null, issues: r.issues.map(issueDto) };
+  }
   /** Checks the stored draft (or, when there is none, the active version). */
   async validateStored(a: Actor, id: string) {
     await this.row(a.orgId, id);

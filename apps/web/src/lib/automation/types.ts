@@ -71,3 +71,10 @@ export interface CatalogNode {
   exprFields: string[]; sideEffect: "none" | "read" | "write" | "external"; permission: string | null; connector?: { id: string; operation: string; effect: "read" | "write"; approval: "none" | "required"; idempotency: string; maxItems?: number; backedBy: string } | null; requiresApproval?: boolean; timeoutMs: number; retry: { maxAttempts: number; backoff: string; initialMs: number; maxMs: number }; runnable: boolean; summary: { input: string; output: string };
 }
 export interface ValidationResult { ok: boolean; errors: number; warnings: number; issues: Issue[] }
+
+/** What the builder's Play button gets back (POST /v1/workflows/preview): the path the data took, step by step. Mirrors PreviewResult in @exora/workflow. */
+export type PreviewKind = "trigger" | "computed" | "decision" | "sample" | "person" | "engine";
+export interface PreviewStep { nodeId: string; type: string; name: string; kind: PreviewKind; status: "succeeded" | "failed"; input: unknown; output: unknown; ports: string[]; note: string; error: string | null }
+export interface PreviewEdge { id: string; from: string; fromHandle: string; to: string; toHandle: string; state: "fired" | "dead" | "pending" }
+export interface PreviewOk { ok: true; outcome: "succeeded" | "failed" | "stopped"; steps: PreviewStep[]; notReached: string[]; edges: PreviewEdge[]; trigger: { data: unknown; source: "yours" | "sample" } }
+export type PreviewResult = PreviewOk | { ok: false; unsupported: string | null; issues: Issue[] };

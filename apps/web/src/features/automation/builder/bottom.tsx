@@ -5,7 +5,8 @@ import { DataTable, EmptyState, ErrorState, SkeletonRows, StatusBadge, type Colu
 import { Tabs } from "@/components/ui";
 import { dash, dateTime, duration, relative, shortId } from "@/lib/automation/format";
 import { errorText, useQuery } from "@/lib/automation/hooks";
-import type { ExecutionRow, Issue, LogLine, NodeDetail, Page, VersionRow } from "@/lib/automation/types";
+import type { ExecutionRow, Issue, LogLine, NodeDetail, Page, PreviewOk, VersionRow } from "@/lib/automation/types";
+import { chipOf } from "./play-model";
 
 export type BottomTab = "problems" | "runs" | "data" | "versions";
 const Json = ({ value }: { value: unknown }) => <pre className="max-h-56 overflow-auto rounded-field bg-sunken p-3 font-mono text-[12px]">{value === null || value === undefined ? "—" : JSON.stringify(value, null, 2)}</pre>;
@@ -16,6 +17,8 @@ export interface BottomProps {
   workflowId: string; canRun: boolean; canTest: boolean; testHint: string | null; dirty: boolean;
   runId: string | null; onSelectRun: (id: string | null) => void; onTest: (payload: Record<string, unknown>, shadow: boolean) => Promise<void>;
   selectedNodeId: string | null;
+  /** While the Play button is on: what it worked out, and the step whose data to show. */
+  preview?: { result: PreviewOk; nodeId: string | null } | null;
   versions: VersionRow[]; viewNo: number | null; canEdit: boolean; onOpenVersion: (no: number) => void; onRestore: (no: number) => void;
 }
 
@@ -29,7 +32,7 @@ export function BottomPanel(p: BottomProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         {p.tab === "problems" && <Problems {...p} />}
         {p.tab === "runs" && <Runs {...p} />}
-        {p.tab === "data" && <NodeData runId={p.runId} nodeId={p.selectedNodeId} />}
+        {p.tab === "data" && (p.preview ? <PreviewData result={p.preview.result} nodeId={p.preview.nodeId} /> : <NodeData runId={p.runId} nodeId={p.selectedNodeId} />)}
         {p.tab === "versions" && <Versions {...p} />}
       </div>
     </section>
@@ -100,7 +103,7 @@ function Runs(p: BottomProps) {
 
 function NodeData({ runId, nodeId }: { runId: string | null; nodeId: string | null }) {
   const q = useQuery<NodeDetail>(runId && nodeId ? `/executions/${runId}/nodes/${nodeId}` : null);
-  if (!runId) return <div className="p-3 text-[13px] text-muted">Select a run in “Test & runs”, then click a step to see what went into it and came out.</div>;
+  if (!runId) return <div className="p-3 text-[13px] text-muted">Press Play to watch data move through this flow, or select a run in “Test & runs”, then click a step to see what went into it and came out.</div>;
   if (!nodeId) return <div className="p-3 text-[13px] text-muted">Click a step on the canvas to see its data for this run.</div>;
   if (q.error && !q.data) return <div className="p-3"><ErrorState compact error={q.error} onRetry={q.reload} /></div>;
   if (!q.data) return <div className="p-3"><SkeletonRows rows={3} cols={2} /></div>;
@@ -115,6 +118,28 @@ function NodeData({ runId, nodeId }: { runId: string | null; nodeId: string | nu
       <div><h4 className="mb-1 font-semibold">Output</h4><Json value={n.output} /></div>
       {n.logs.length > 0 && <div className="md:col-span-2"><h4 className="mb-1 font-semibold">Log</h4><ul className="space-y-0.5 font-mono text-[12px]">{n.logs.map((l: LogLine) => <li key={l.id}><span className="text-muted">{l.at ? new Date(l.at).toLocaleTimeString("en-GB") : ""}</span> <span className={l.level === "error" ? "text-danger-ink" : ""}>{l.level}</span> {l.message}</li>)}</ul></div>}
       <p className="text-[12px] text-muted md:col-span-2">Data is shown as the server returns it for your role; secret values are removed by the server.</p>
+    </div>
+  );
+}
+
+const KIND_NOTE: Record<string, string> = {
+  trigger: "The start of the flow.", computed: "Really worked out from the data above it.", decision: "Decided by the flow from the data it was given.",
+  sample: "Not called. The result is an example so the steps after it have something to work with.", person: "A real run waits for a person here. The play assumes approved.", engine: "A step the flow handles itself.",
+};
+/** The data at one step of a play: what came in, what went out. */
+function PreviewData({ result, nodeId }: { result: PreviewOk; nodeId: string | null }) {
+  const s = result.steps.find((x) => x.nodeId === nodeId);
+  if (!nodeId) return <div className="p-3 text-[13px] text-muted">Click a step on the canvas to see the data that went into it and came out.</div>;
+  if (!s) return <div className="p-3 text-[13px] text-muted">The data did not reach <b className="font-mono">{nodeId}</b> this time, so it has no data. Change the data it starts with to see another path.</div>;
+  return (
+    <div className="grid gap-3 p-3 text-[13px] md:grid-cols-2">
+      <div className="space-y-1 md:col-span-2">
+        <p className="flex flex-wrap items-center gap-2"><b>{s.name}</b><span className="font-mono text-[12px] text-muted">{s.nodeId}</span><span className="rounded-full bg-sunken px-2 py-0.5 text-[12px] font-semibold">{chipOf(s)}</span></p>
+        <p className="text-muted">{KIND_NOTE[s.kind]}</p>
+        {s.error && <p role="alert" className="rounded-field bg-danger-soft px-3 py-2 text-danger-ink">{s.error}</p>}
+      </div>
+      <div><h4 className="mb-1 font-semibold">Came in</h4><Json value={s.kind === "trigger" ? result.trigger.data : s.input} /></div>
+      <div><h4 className="mb-1 font-semibold">Went out</h4><Json value={s.output} /></div>
     </div>
   );
 }

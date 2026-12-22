@@ -2,8 +2,8 @@
 
 import "@xyflow/react/dist/style.css";
 import { applyEdgeChanges, applyNodeChanges, Background, Controls, MarkerType, MiniMap, ReactFlow, ReactFlowProvider, useReactFlow, type Connection, type EdgeChange, type NodeChange } from "@xyflow/react";
-import { ArrowLeft, Copy, LayoutGrid, PanelBottom, PanelLeft, PanelRight, Redo2, Save, Settings2, Undo2, Upload } from "lucide-react";
-import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { ArrowLeft, Copy, LayoutGrid, PanelBottom, PanelLeft, PanelRight, Play, Redo2, Save, Settings2, Square, Undo2, Upload } from "lucide-react";
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type DragEvent } from "react";
 import { Confirm, ErrorState, Skeleton, StatusBadge } from "@/components/automation/kit";
 import { Button, Field, Modal, PageHeader } from "@/components/ui";
 import { api } from "@/lib/automation/api";
@@ -11,14 +11,20 @@ import { useQuery } from "@/lib/automation/hooks";
 import { errorText } from "@/lib/automation/hooks";
 import { useSession } from "@/lib/automation/session";
 import { useToast } from "@/lib/automation/toast";
-import type { CatalogNode, ExecutionDetail, Issue, VersionDetail, VersionRow, WorkflowBase } from "@/lib/automation/types";
+import type { CatalogNode, ExecutionDetail, Issue, PreviewOk, PreviewResult, VersionDetail, VersionRow, WorkflowBase } from "@/lib/automation/types";
 import { useGo } from "../shared";
 import { BottomPanel, type BottomTab } from "./bottom";
 import { amend, autoLayout, duplicateNodes, edgeKey, fingerprint, fromFlow, idProblem, issuesByNode, newHistory, newNodeId, record, redo, renameNode, toFlow, undo, type FlowEdge, type FlowNode, type GraphDto, type History, type Snapshot } from "./model";
 import { EdgeInspector, DRAG_TYPE, Library, NodeInspector } from "./panels";
+import { PlayBar, PlayDataDialog, PlayEdge, type PlayEdgeData } from "./play";
+import { back, brief, chipOf, edgePhase, nextPos, nodePhase, skipTo, START, stageMs, type Pos } from "./play-model";
 import { StepNode, type RunInfo, type StepView } from "./step-node";
 
-const nodeTypes = { step: StepNode };
+const nodeTypes = { step: StepNode }, edgeTypes = { flow: PlayEdge };
+/** Someone who asks their system for less motion gets a quick, still play: each step simply appears. */
+const motionQuery = "(prefers-reduced-motion: reduce)";
+const onMotion = (cb: () => void) => { const m = window.matchMedia(motionQuery); m.addEventListener("change", cb); return () => m.removeEventListener("change", cb); };
+interface PlayState { result: PreviewOk; pos: Pos; playing: boolean; speed: number; /** A step the person clicked, so the data panel stays on it. */ pin: string | null }
 const clone = (s: Snapshot): Snapshot => ({ nodes: s.nodes.map((n) => ({ ...n, selected: false, data: { ...n.data } })), edges: s.edges.map((e) => ({ ...e, selected: false })) });
 
 /** Container: loads the workflow, its versions and the node catalog, then mounts the editor for the version being looked at. */
@@ -66,7 +72,9 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
   const hasDraft = versions.some((v) => v.status === "DRAFT");
   const canEdit = can("workflows.write") && isDraft && !archived;
   const [runId, setRunId] = useState<string | null>(null);
-  const readOnly = !canEdit || runId !== null;
+  const [play, setPlay] = useState<PlayState | null>(null), [playBusy, setPlayBusy] = useState(false), [playData, setPlayData] = useState(false);
+  const reduced = useSyncExternalStore(onMotion, () => window.matchMedia(motionQuery).matches, () => false);
+  const readOnly = !canEdit || runId !== null || play !== null;
 
   // ---- panels
   const wide = typeof window === "undefined" ? true : window.innerWidth >= 1280;
@@ -193,21 +201,48 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
     return m;
   }, [run.data]);
   const [runSel, setRunSel] = useState<string | null>(null);
-  const selectRun = (id: string | null) => { setRunId(id); setRunSel(null); if (id) setTab("data"); };
+  const selectRun = (id: string | null) => { setRunId(id); setRunSel(null); if (id) { setPlay(null); setTab("data"); } };
+
+  // ---- play: walk the canvas graph (saved or not) and show the data moving through it. The server works the path out; the screen only replays it.
+  const startPlay = useCallback(async (payload?: Record<string, unknown>) => {
+    setPlayBusy(true);
+    try {
+      const r = await api.post<PreviewResult>("/workflows/preview", { graph: graphNow, ...(payload ? { payload } : {}) });
+      if (r.ok) { setRunId(null); setPlay((old) => ({ result: r, pos: START, playing: true, speed: old?.speed ?? 1, pin: null })); setTab("data"); setShowBottom(true); setTimeout(() => void rf.fitView({ padding: 0.12, duration: 350, maxZoom: 1.1 }), 120); }
+      else if (r.issues.length) { toast.fail("This flow has problems to fix before it can play."); void validate(graphNow); setTab("problems"); setShowBottom(true); }
+      else toast.fail(r.unsupported ?? "This flow cannot be played yet.");
+    } catch (e) { toast.fail(errorText(e)); } finally { setPlayBusy(false); }
+  }, [graphNow, toast, validate, rf]);
+  useEffect(() => {
+    if (!play?.playing) return;
+    if (!nextPos(play.result, play.pos)) return;
+    const t = setTimeout(() => setPlay((p) => { const n = p && nextPos(p.result, p.pos); return p && n ? { ...p, pos: n } : p; }), stageMs(play.pos, play.speed, reduced));
+    return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [play?.playing, play?.pos.at, play?.pos.stage, play?.speed, play?.result, reduced]);
+  const playing = play && !runId ? play : null;
+  const playSel = playing ? playing.pin ?? playing.result.steps[playing.pos.at]?.nodeId ?? null : null;
 
   const shown = runId && runFlow ? runFlow : snap;
   const displayNodes = useMemo(() => shown.nodes.map((n): FlowNode => {
     const def = byType.get(n.data.nodeType), r = runId ? runMap.get(n.id) ?? null : null;
-    const view: StepView = { ...n.data, def: def ? { name: def.name, inputs: def.inputs, outputs: def.outputs, category: def.category, runnable: def.runnable } : null, issues: runId ? { errors: 0, warnings: 0 } : issueMap[n.id] ?? { errors: 0, warnings: 0 }, run: r, skipped: !!runId && finished && !r };
-    return { ...n, selected: runId ? n.id === runSel : n.selected, data: view };
-  }), [shown.nodes, byType, runId, runMap, finished, issueMap, runSel]);
+    const step = playing?.result.steps.find((s) => s.nodeId === n.id), phase = playing ? nodePhase(playing.result, playing.pos, n.id) : null;
+    const pv = playing && phase ? { phase, kind: step?.kind ?? null, chip: step ? chipOf(step) : null } : null;
+    const view: StepView = { ...n.data, def: def ? { name: def.name, inputs: def.inputs, outputs: def.outputs, category: def.category, runnable: def.runnable } : null, issues: runId || playing ? { errors: 0, warnings: 0 } : issueMap[n.id] ?? { errors: 0, warnings: 0 }, run: r, skipped: !!runId && finished && !r, play: pv };
+    return { ...n, selected: runId ? n.id === runSel : playing ? n.id === playing.pin : n.selected, data: view };
+  }), [shown.nodes, byType, runId, runMap, finished, issueMap, runSel, playing]);
   const issueEdges = useMemo(() => new Set((val?.issues ?? []).filter((i) => i.level === "error" && i.edgeId).map((i) => i.edgeId!)), [val]);
   const displayEdges = useMemo(() => shown.edges.map((e) => {
     const src = shown.nodes.find((n) => n.id === e.source), outs = byType.get(src?.data.nodeType ?? "")?.outputs ?? [];
     const label = [outs.length > 1 ? e.sourceHandle : "", e.data?.condition ? "if …" : ""].filter(Boolean).join(" ");
+    if (playing) {
+      const pe = playing.result.edges.find((x) => x.id === e.id), from = playing.result.steps.find((s) => s.nodeId === e.source);
+      const data: PlayEdgeData = { phase: pe ? edgePhase(playing.result, playing.pos, pe) : "waiting", chip: from ? brief(from.output) : undefined, label: label || undefined, ms: stageMs({ at: 0, stage: "travel" }, playing.speed, reduced) };
+      return { ...e, type: "flow", label: undefined, markerEnd: { type: MarkerType.ArrowClosed }, data };
+    }
     const bad = !runId && issueEdges.has(e.id);
     return { ...e, label: label || undefined, markerEnd: { type: MarkerType.ArrowClosed }, style: bad ? { stroke: "var(--color-danger)", strokeWidth: 2 } : undefined, labelStyle: { fontSize: 11 } };
-  }), [shown, byType, runId, issueEdges]);
+  }), [shown, byType, runId, issueEdges, playing, reduced]);
 
   // ---- keyboard
   useEffect(() => {
@@ -257,7 +292,10 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
         <Tool label={showInsp ? "Hide settings panel" : "Show settings panel"} onClick={() => setShowInsp((v) => !v)} pressed={showInsp}><PanelRight size={15} /></Tool>
         <Tool label={showBottom ? "Hide bottom panel" : "Show bottom panel"} onClick={() => setShowBottom((v) => !v)} pressed={showBottom}><PanelBottom size={15} /></Tool>
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
-          <Button onClick={() => { void validate(graphNow); setTab("problems"); setShowBottom(true); }} disabled={!!runId || val?.checking}>{val?.checking ? "Checking…" : "Validate"}</Button>
+          {can("workflows.read") && !runId && (playing
+            ? <Button onClick={() => setPlay(null)}><Square size={13} aria-hidden />Stop</Button>
+            : <Button onClick={() => void startPlay()} disabled={!nodes.length || playBusy} className="bg-ok-soft text-ok-ink hover:brightness-95"><Play size={14} aria-hidden />{playBusy ? "Working it out…" : "Play"}</Button>)}
+          <Button onClick={() => { void validate(graphNow); setTab("problems"); setShowBottom(true); }} disabled={!!runId || !!playing || val?.checking}>{val?.checking ? "Checking…" : "Validate"}</Button>
           {can("workflows.write") && <Button onClick={() => setDialog("settings")}><Settings2 size={14} aria-hidden />Settings</Button>}
           {can("workflows.write") && <Button onClick={() => requestOpen(() => setDialog("duplicate"))}>Duplicate workflow</Button>}
           {canEdit && <Button onClick={() => void save()} disabled={!dirty || busy === "save"}><Save size={14} aria-hidden />{busy === "save" ? "Saving…" : "Save draft"}</Button>}
@@ -278,14 +316,19 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
       {archived && <p className="rounded-field bg-warn-soft px-3 py-2 text-[13px] text-warn-ink">This workflow is archived and cannot be edited.</p>}
       {!can("workflows.write") && <p className="rounded-field bg-sunken px-3 py-2 text-[13px] text-muted">Your role can look at this workflow but not change it.</p>}
 
+      {playing && (
+        <PlayBar result={playing.result} pos={playing.pos} playing={playing.playing} speed={playing.speed}
+          onToggle={() => setPlay((p) => p && { ...p, playing: !p.playing })} onNext={() => setPlay((p) => p && { ...p, playing: false, pos: skipTo(p.result, p.pos) })} onBack={() => setPlay((p) => p && { ...p, playing: false, pos: back(p.pos) })}
+          onRestart={() => setPlay((p) => p && { ...p, pos: START, playing: true, pin: null })} onSpeed={(s) => setPlay((p) => p && { ...p, speed: s })} onData={() => setPlayData(true)} onClose={() => setPlay(null)} />
+      )}
       <div className="flex min-h-0 flex-1 gap-2">
-        {showLib && <div className="w-[232px] shrink-0 overflow-hidden rounded-xl bg-surface"><Library catalog={catalog} onAdd={addNode} disabled={readOnly} /></div>}
+        {showLib && !playing && <div className="w-[232px] shrink-0 overflow-hidden rounded-xl bg-surface"><Library catalog={catalog} onAdd={addNode} disabled={readOnly} /></div>}
         <div className="exora-flow relative min-w-0 flex-1 overflow-hidden rounded-xl bg-surface" onDrop={onDrop} onDragOver={(e) => { e.preventDefault(); e.dataTransfer.dropEffect = "move"; }} aria-label="Workflow canvas">
           <ReactFlow
-            nodes={displayNodes} edges={displayEdges} nodeTypes={nodeTypes} onNodesChange={readOnly ? undefined : onNodesChange} onEdgesChange={readOnly ? undefined : onEdgesChange} onConnect={onConnect} isValidConnection={isValidConnection}
+            nodes={displayNodes} edges={displayEdges} nodeTypes={nodeTypes} edgeTypes={edgeTypes} onNodesChange={readOnly ? undefined : onNodesChange} onEdgesChange={readOnly ? undefined : onEdgesChange} onConnect={onConnect} isValidConnection={isValidConnection}
             nodesDraggable={!readOnly} nodesConnectable={!readOnly} elementsSelectable deleteKeyCode={readOnly ? null : ["Delete", "Backspace"]} multiSelectionKeyCode={["Meta", "Control", "Shift"]} selectionKeyCode="Shift"
             fitView fitViewOptions={{ padding: 0.25, maxZoom: 1 }} minZoom={0.2} maxZoom={2} proOptions={{ hideAttribution: true }} snapToGrid snapGrid={[10, 10]}
-            onNodeClick={(_, n) => { if (runId) { setRunSel(n.id); setTab("data"); setShowBottom(true); } }} onPaneClick={() => { if (runId) setRunSel(null); }}
+            onNodeClick={(_, n) => { if (runId) { setRunSel(n.id); setTab("data"); setShowBottom(true); } else if (playing) { setPlay((p) => p && { ...p, pin: n.id }); setTab("data"); setShowBottom(true); } }} onPaneClick={() => { if (runId) setRunSel(null); else if (playing) setPlay((p) => p && { ...p, pin: null }); }}
           >
             <Background gap={20} />
             <Controls showInteractive={false} aria-label="Canvas zoom controls" />
@@ -293,12 +336,12 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
           </ReactFlow>
           {!nodes.length && <p className="pointer-events-none absolute inset-0 grid place-items-center text-[14px] text-muted">Click or drag a node from the library to start.</p>}
         </div>
-        {showInsp && (
+        {showInsp && !playing && (
           <div className="w-[340px] shrink-0 overflow-hidden rounded-xl bg-surface">
-            {oneNode && !runId ? (
+            {oneNode && !runId && !playing ? (
               <NodeInspector node={oneNode} catalog={byType.get(oneNode.data.nodeType)} nodes={nodes} edges={edges} catalogByType={byType} issues={val?.issues ?? []} role={role} readOnly={readOnly} eventTopics={topics}
                 onChange={(patch, key) => patchNode(oneNode.id, patch, key)} onRename={(id) => setDialog({ rename: id })} onDuplicate={duplicateSelected} onDelete={deleteSelected} />
-            ) : oneEdge && !runId ? (
+            ) : oneEdge && !runId && !playing ? (
               <EdgeInspector edge={oneEdge} readOnly={readOnly} onChange={(c) => commit({ nodes, edges: edges.map((e) => (e.id === oneEdge.id ? { ...e, data: c ? { condition: c } : undefined } : e)) }, `edge:${oneEdge.id}`)} onDelete={deleteSelected} />
             ) : (
               <div className="p-4 text-[13px] text-muted">
@@ -316,11 +359,13 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
       {showBottom && (
         <div className="h-[230px] shrink-0 overflow-hidden rounded-xl bg-surface">
           <BottomPanel tab={tab} onTab={setTab} validation={val} onValidate={() => void validate(graphNow)} onFocusNode={focusNode} workflowId={wf.id} canRun={can("workflows.run")} canTest={canTest} testHint={testHint} dirty={!!val && val.key !== JSON.stringify(graphNow)}
-            runId={runId} onSelectRun={selectRun} selectedNodeId={runId ? runSel : null}
+            runId={runId} onSelectRun={selectRun} selectedNodeId={runId ? runSel : null} preview={playing ? { result: playing.result, nodeId: playSel } : null}
             onTest={async (payload, shadow) => { const r = await api.post<{ executionId: string }>(`/workflows/${wf.id}/executions`, { payload, shadow }); toast.ok("Test started"); setRunId(r.executionId); }}
             versions={versions} viewNo={versionNo} canEdit={can("workflows.write") && !archived} onOpenVersion={openVersion} onRestore={(no) => setDialog({ edit: no })} />
         </div>
       )}
+
+      {playData && playing && <PlayDataDialog initial={playing.result.trigger.data} onClose={() => setPlayData(false)} onRun={(d) => { setPlayData(false); void startPlay(d); }} />}
 
       {dialog === "publish" && (
         <Confirm title="Publish this workflow?" confirm="Publish and go live" onClose={() => setDialog(null)} onConfirm={publish}>

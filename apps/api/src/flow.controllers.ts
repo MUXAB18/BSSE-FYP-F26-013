@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query } from "@nestjs/common";
 import {
   analyticsQuery, approvalDecisionBody, approvalListQuery, auditListQuery, cancelBody, compareQuery, createTemplateBody, createWorkflowBody, deadLetterQuery, duplicateWorkflowBody, eventListQuery, executionListQuery, instantiateTemplateBody, jobListQuery, logQuery,
-  replayBody, resolveDeadLetterBody, saveDraftBody, startExecutionBody, templateListQuery, updateWorkflowBody, uuid, validateBody, versionNo, workflowListQuery,
+  previewBody, replayBody, resolveDeadLetterBody, saveDraftBody, startExecutionBody, templateListQuery, updateWorkflowBody, uuid, validateBody, versionNo, workflowListQuery,
 } from "@exora/shared";
 import { Auth, Requires, type AuthContext } from "./auth.guard";
 import { ExecutionsService } from "./executions.service";
@@ -23,6 +23,7 @@ export class WorkflowsController {
   @Get() @Requires("workflows.read") list(@Auth() a: Actor, @Query() query: unknown) { return this.s.list(a.orgId, q(workflowListQuery, query)); }
   @Post() @Requires("workflows.write") create(@Auth() a: Actor, @Body() b: unknown) { return this.s.create(asActor(a), createWorkflowBody.parse(b)); }
   @Post("validate") @Requires("workflows.write") @HttpCode(200) validate(@Auth() a: Actor, @Body() b: unknown) { return this.s.validateGraph(asActor(a), validateBody.parse(b).graph); }
+  @Post("preview") @Requires("workflows.read") @HttpCode(200) preview(@Auth() a: Actor, @Body() b: unknown) { const p = previewBody.parse(b); return this.s.previewGraph(asActor(a), p.graph, p.payload); }
   @Get(":id") @Requires("workflows.read") get(@Auth() a: Actor, @Param("id") id: string) { return this.s.get(a.orgId, uuid.parse(id)); }
   @Patch(":id") @Requires("workflows.write") update(@Auth() a: Actor, @Param("id") id: string, @Body() b: unknown) { return this.s.update(asActor(a), uuid.parse(id), updateWorkflowBody.parse(b)); }
 

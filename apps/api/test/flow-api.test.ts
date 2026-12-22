@@ -397,6 +397,31 @@ describe("starter templates", () => {
   });
 });
 
+describe("playing a graph", () => {
+  it("shows the path the data takes on a draft that was never published, stores nothing, and refuses a graph that cannot be played", async () => {
+    const owner = await A().signup("Player");
+    const graph = { nodes: [node("start", "trigger.manual"), node("pick", "data.map_fields", { config: { mapping: { code: "order.code" } }, inputs: { source: "trigger" } }), node("done", "control.end")], edges: [edge("start", "pick"), edge("pick", "done")] };
+    const r = await call(owner, "POST", "/v1/workflows/preview", { graph, payload: { order: { code: "PO-7" } } });
+    expect(r.statusCode, r.body).toBe(200);
+    const out = r.json();
+    expect(out.ok).toBe(true);
+    expect(out.steps.map((s: { nodeId: string }) => s.nodeId)).toEqual(["start", "pick", "done"]);
+    expect(out.steps[1]).toMatchObject({ kind: "computed", output: { code: "PO-7" } });
+    expect(out.trigger.source).toBe("yours");
+    expect(out.edges.filter((e: { state: string }) => e.state === "fired")).toHaveLength(2);
+    // nothing was started or saved
+    expect((await call(owner, "GET", "/v1/executions")).json().items).toEqual([]);
+    expect((await call(owner, "GET", "/v1/workflows")).json().items).toEqual([]);
+
+    const bad = await call(owner, "POST", "/v1/workflows/preview", { graph: { nodes: [node("start", "trigger.manual"), node("x", "no.such.node")], edges: [edge("start", "x")] } });
+    expect(bad.statusCode, bad.body).toBe(200);
+    expect(bad.json().ok).toBe(false);
+    expect(bad.json().issues.length).toBeGreaterThan(0);
+    expect((await call(owner, "POST", "/v1/workflows/preview", { graph, extra: 1 })).statusCode).toBe(400);
+    expect((await A().call("POST", "/v1/workflows/preview", { body: { graph } })).statusCode).toBe(401);
+  });
+});
+
 describe("templates", () => {
   it("lists built-in and saved templates, saves from a workflow, copies into a draft, and deletes only its own", async () => {
     const owner = await A().signup("Olive"), other = await A().signup("Other");
