@@ -20,11 +20,11 @@ export function Login() {
     <main className="relative min-h-dvh overflow-hidden px-5 py-8 sm:px-10">
       <p className="flex items-center gap-2.5 text-[14px] font-semibold"><span className="relative grid h-9 w-9 place-items-center rounded-[12px] bg-primary text-[16px] font-extrabold text-on-primary shadow-float">E<span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent" /></span>Exora</p>
       <div className="mx-auto mt-6 grid max-w-[1040px] items-center gap-10 lg:mt-[7dvh] lg:grid-cols-[420px_minmax(0,1fr)] lg:gap-14">
-        <div className="w-full max-w-[420px] space-y-4 max-lg:mx-auto" aria-busy={busy}>
-          <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/dashboard" appearance={{ elements: { rootBox: "w-full", cardBox: "w-full shadow-none", card: "glass-strong rounded-card w-full shadow-none" } }} />
-          <div className="glass-strong rounded-card space-y-3 p-5">
-            <button type="button" disabled={busy} onClick={() => void demo()} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-white/70 bg-white/60 text-[14px] font-semibold transition-colors enabled:hover:bg-white/90 disabled:opacity-80 dark:border-line dark:bg-white/6">{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening</> : <><ShieldCheck size={16} aria-hidden />Open demo workspace</>}</button>
-            <p className="rounded-[14px] bg-sunken px-3 py-2.5 text-[12px] text-muted">The workspace still shows sample data: it is not connected to your account yet.</p>
+        <div className="glass-strong rounded-card w-full max-w-[420px] p-7 max-lg:mx-auto" aria-busy={busy}>
+          <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/dashboard" />
+          <div className="mt-6 border-t border-line pt-6">
+            <button type="button" disabled={busy} onClick={() => void demo()} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-line bg-surface text-[14px] font-semibold transition-colors enabled:hover:bg-surface-solid disabled:opacity-80">{busy ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening</> : <><ShieldCheck size={16} aria-hidden />Open demo workspace</>}</button>
+            <p className="mt-3 text-center text-[12px] text-muted">No account needed. The demo shows sample data and is not connected to your account yet.</p>
           </div>
         </div>
         <div aria-hidden className="relative hidden max-w-[560px] space-y-4 lg:block">
@@ -36,7 +36,7 @@ export function Login() {
             <div className="rounded-card bg-surface p-4"><p className="text-[13px] leading-snug">“We always know where every lot is, without a single phone call.”</p><p className="mt-3 text-[12px] font-semibold">Buyer, sample feedback</p><p className="text-[11px] text-muted">Sample quote for this demo</p></div></div>
         </div>
       </div>
-      <p className="absolute bottom-5 left-5 text-[11px] text-muted sm:left-10">© 2027 Exora · Final year project demo</p>
+      <p className="mt-6 text-center text-[11px] text-muted lg:absolute lg:bottom-5 lg:left-10 lg:mt-0 lg:text-left">© 2027 Exora · Final year project demo</p>
     </main>
   );
 }

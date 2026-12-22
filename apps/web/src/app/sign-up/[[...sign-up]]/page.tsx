@@ -1,12 +1,16 @@
 import { SignUp } from "@clerk/nextjs";
+import type { Metadata } from "next";
 import { Suspense } from "react";
+import { AuthFrame } from "@/components/auth-frame";
+
+export const metadata: Metadata = { title: "Create account" };
 
 export default function SignUpPage() {
   return (
-    <div className="flex min-h-screen items-center justify-center">
+    <AuthFrame>
       <Suspense>
-        <SignUp />
+        <SignUp signInUrl="/login" />
       </Suspense>
-    </div>
+    </AuthFrame>
   );
 }

@@ -288,3 +288,9 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 
 #### Invoice stamps
 - An invoice that still has money to pay now carries a red stamp in the same place and style as the green PAID stamp: UNPAID (or PART PAID once something has been received), with a line under it saying how many days overdue, due today, or the due date. It switches to PAID when the invoice is marked paid, and back if it is marked unpaid.
+
+#### Sign-in and sign-up (Clerk)
+- Clerk's prebuilt screens are restyled in `apps/web/src/lib/clerk-appearance.ts` and applied once on `ClerkProvider`: Urbanist, pill fields and buttons, a flat primary button, and colours taken from the app's CSS variables, so dark mode and the accent choice follow along. Clerk's own card is transparent; the page puts it in one frosted-glass card.
+- Headings come from `clerkLocalization` ("Welcome back", "Create your account"), so they no longer say "My Application". The name in the Clerk dashboard still shows in emails.
+- `/login` is the sign-in card plus "Open demo workspace" below a divider and the product preview beside it. `/sign-in` and `/sign-up` use the same frame (`components/auth-frame.tsx`). On a phone the card is full width and the footer flows under it.
+- The "Development mode" label and "Secured by Clerk" line are Clerk's and stay until the app is moved to a production instance.
