@@ -1,19 +1,27 @@
-import { NextResponse, type NextRequest } from "next/server";
+import { clerkMiddleware } from "@clerk/nextjs/server";
+import { NextResponse } from "next/server";
 
 /**
- * Optimistic check: no session cookie, no workspace. This only looks at cookies (the docs say not to fetch
- * here); the API checks the real token on every call. A missing access cookie with a refresh cookie goes
- * through /api/auth/refresh first.
+ * Clerk signs people in. This is the optimistic gate: no Clerk session and no demo workspace, no pages (it only reads the
+ * session; the API checks the real token on every call). API routes answer for themselves, so they are left alone here, but
+ * stay in the matcher so `auth()` works inside them.
  */
-export function proxy(req: NextRequest) {
+export default clerkMiddleware(async (auth, req) => {
   const { pathname, search } = req.nextUrl;
-  const has = (k: string) => !!req.cookies.get(k)?.value;
-  const signedIn = has("exora_access") || has("exora_demo");
+  if (pathname.startsWith("/api") || pathname.startsWith("/trpc")) return NextResponse.next();
+  const demo = !!req.cookies.get("exora_demo")?.value;
+  const { userId } = await auth();
+  const signedIn = !!userId || demo;
+  // Clerk's own pages (sign-in, sign-up, and the steps they redirect through) are always reachable.
+  if (pathname.startsWith("/sign-in") || pathname.startsWith("/sign-up")) return NextResponse.next();
   if (pathname === "/login") return signedIn ? NextResponse.redirect(new URL("/dashboard", req.url)) : NextResponse.next();
   if (signedIn) return NextResponse.next();
-  const next = encodeURIComponent(pathname + search);
-  if (has("exora_refresh")) return NextResponse.redirect(new URL(`/api/auth/refresh?next=${next}`, req.url));
-  return NextResponse.redirect(new URL(`/login?next=${next}`, req.url));
-}
+  return NextResponse.redirect(new URL(`/login?next=${encodeURIComponent(pathname + search)}`, req.url));
+});
 
-export const config = { matcher: ["/((?!api|_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico|txt|xml)$).*)"] };
+export const config = {
+  matcher: [
+    "/((?!_next/static|_next/image|favicon.ico|.*\\.(?:svg|png|jpg|jpeg|webp|ico|txt|xml)$).*)",
+    "/(api|trpc)(.*)",
+  ],
+};

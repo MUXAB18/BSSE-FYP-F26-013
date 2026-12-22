@@ -3,6 +3,7 @@
 import {
   Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Megaphone, MessagesSquare, Menu, Moon, Zap, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
+import { useClerk } from "@clerk/nextjs";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
@@ -146,8 +147,9 @@ function Rail({ onGo }: { onGo: () => void }) {
 
 function SignOutButton({ className }: { className: string }) {
   const router = useRouter();
+  const { signOut } = useClerk();
   const [busy, setBusy] = useState(false);
-  const out = async () => { setBusy(true); await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined); router.push("/login"); router.refresh(); };
+  const out = async () => { setBusy(true); await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined); await signOut().catch(() => undefined); router.push("/login"); router.refresh(); };
   return (
     <button type="button" onClick={() => void out()} disabled={busy} className={className}>
       <LogOut size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>{busy ? "Signing out" : "Sign out"}</span>

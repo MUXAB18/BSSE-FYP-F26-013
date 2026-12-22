@@ -98,6 +98,8 @@ model User {
   email            String?            @unique
   phoneE164        String?            @unique @map("phone_e164")
   passwordHash     String?            @map("password_hash")
+  /// The Clerk user id. Clerk proves who someone is; memberships and roles stay in this database.
+  clerkUserId      String?            @unique @map("clerk_user_id")
   locale           String             @default("en")
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 

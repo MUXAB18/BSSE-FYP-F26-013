@@ -68,4 +68,5 @@ export const loginBody = z.object({ email: emailSchema, password: z.string().min
 export const refreshBody = z.object({ refreshToken: z.string().min(20).max(200) }).strict();
 export const inviteBody = z.object({ email: emailSchema, role: roleSchema }).strict();
 export const acceptInviteBody = z.object({ token: z.string().min(20).max(200), name: z.string().trim().min(1).max(100).optional(), password: passwordSchema.optional() }).strict();
+export const onboardBody = z.object({ orgName: z.string().trim().min(2).max(120) }).strict();
 export const changeRoleBody = z.object({ role: roleSchema }).strict();
