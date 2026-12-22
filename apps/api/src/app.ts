@@ -5,7 +5,11 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import type { PrismaClient } from "@exora/db";
 import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
+import { ApprovalRequestsController } from "./approvals.controller";
+import { ApprovalsService } from "./approvals.service";
 import { InvoicesController } from "./invoices.controller";
+import { RulesController } from "./rules.controller";
+import { RulesService } from "./rules.service";
 import { InvoicesService } from "./invoices.service";
 import { ApprovalsController, ExecutionsController, NodeTypesController, OperationsController, TemplatesController, WorkflowsController } from "./flow.controllers";
 import { ExecutionsService } from "./executions.service";
@@ -27,11 +31,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
+      controllers: [ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        AuthService, InvoicesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        AuthService, InvoicesService, ApprovalsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }

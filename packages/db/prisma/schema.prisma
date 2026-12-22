@@ -131,13 +131,15 @@ model Membership {
 
 /// A company the exporter sells to. Buyer orgs and buyer links come later.
 model Customer {
-  id         String     @id @default(uuid()) @db.Uuid
-  orgId      String     @map("org_id") @db.Uuid
-  name       String
-  email      String?
-  phoneE164  String?    @map("phone_e164")
-  reportMode ReportMode @default(approve_first) @map("report_mode")
-  createdAt  DateTime   @default(now()) @map("created_at") @db.Timestamptz()
+  id          String      @id @default(uuid()) @db.Uuid
+  orgId       String      @map("org_id") @db.Uuid
+  name        String
+  email       String?
+  phoneE164   String?     @map("phone_e164")
+  reportMode  ReportMode  @default(approve_first) @map("report_mode")
+  /// What a rule may do when an invoice milestone is reached: draft it straight away, or ask a person first.
+  invoiceMode InvoiceMode @default(approve_first) @map("invoice_mode")
+  createdAt   DateTime    @default(now()) @map("created_at") @db.Timestamptz()
 
   org      Organisation        @relation(fields: [orgId], references: [id])
   channels ChannelPreference[]
@@ -1460,4 +1462,170 @@ model InvoiceSend {
 
   @@index([invoiceId, sentAt])
   @@map("invoice_sends")
+}
+
+// ============================================================================
+// Approval center and business rules (Chunk 11, ADR-033). Row-level security and the append-only triggers are in the hand-written
+// part of the migration. No foreign key to organisations: org_id + RLS is the wall, like the invoice tables.
+// ============================================================================
+
+enum InvoiceMode {
+  auto_draft
+  approve_first
+}
+
+enum ApprovalKind {
+  order_creation
+  order_change
+  buyer_approval
+  evidence_verification
+  ai_buyer_message
+  generated_report
+  invoice_generation
+  high_risk_action
+  delivery_date_change
+}
+
+enum ApprovalRequestStatus {
+  pending
+  approved
+  rejected
+  changes_requested
+  expired
+  cancelled
+}
+
+enum ApprovalEventAction {
+  created
+  approved
+  rejected
+  changes_requested
+  resubmitted
+  reassigned
+  escalated
+  expired
+  cancelled
+  commented
+}
+
+/// A person is asked to decide something about a business record. The decision does not do the work: the requester (a person,
+/// a rule or a workflow) acts on the `approval.decided` event. Status changes only inside a transaction that locks the row.
+model ApprovalRequest {
+  id              String                @id @default(uuid()) @db.Uuid
+  orgId           String                @map("org_id") @db.Uuid
+  kind            ApprovalKind
+  entityType      String                @map("entity_type")
+  entityId        String                @map("entity_id")
+  /// What will happen if approved, in the requester's words ("confirm order", "move ship date to 2027-03-01").
+  action          String
+  title           String
+  summary         String?
+  /// The parameters of the action (new date, invoice amount…). Reviewed, never executed by the center.
+  payload         Json                  @default("{}")
+  /// Supporting evidence: [{ kind, label, ref }]. References only (file ids, record ids, links), no file content.
+  evidence        Json                  @default("[]")
+  requesterUserId String?               @map("requester_user_id") @db.Uuid
+  /// "user", "rule" or "workflow".
+  source          String                @default("user")
+  sourceRef       String?               @map("source_ref")
+  assigneeRole    Role?                 @map("assignee_role")
+  assigneeUserId  String?               @map("assignee_user_id") @db.Uuid
+  status          ApprovalRequestStatus @default(pending)
+  escalationLevel Int                   @default(0) @map("escalation_level")
+  /// "expire" or "escalate". There is no auto-approve.
+  onExpiry        String                @default("expire") @map("on_expiry")
+  expiresAt       DateTime              @map("expires_at") @db.Timestamptz()
+  decidedAt       DateTime?             @map("decided_at") @db.Timestamptz()
+  decidedBy       String?               @map("decided_by") @db.Uuid
+  decisionComment String?               @map("decision_comment")
+  idempotencyKey  String?               @map("idempotency_key")
+  createdAt       DateTime              @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime              @updatedAt @map("updated_at") @db.Timestamptz()
+
+  events ApprovalEvent[]
+
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, status, expiresAt])
+  @@index([orgId, entityType, entityId])
+  @@index([orgId, assigneeUserId, status])
+  @@map("approval_requests")
+}
+
+/// The history of one approval. Append-only: a database trigger refuses UPDATE and DELETE.
+model ApprovalEvent {
+  id          String              @id @default(uuid()) @db.Uuid
+  orgId       String              @map("org_id") @db.Uuid
+  approvalId  String              @map("approval_id") @db.Uuid
+  action      ApprovalEventAction
+  actorUserId String?             @map("actor_user_id") @db.Uuid
+  comment     String?
+  meta        Json                @default("{}")
+  at          DateTime            @default(now()) @db.Timestamptz()
+
+  approval ApprovalRequest @relation(fields: [approvalId], references: [id], onDelete: Restrict)
+
+  @@index([approvalId, at])
+  @@index([orgId, at])
+  @@map("approval_events")
+}
+
+/// A named business rule inside a rule set. The logic lives in immutable versions; `activeVersionNo` says which one runs (null = off).
+model BusinessRule {
+  id              String    @id @default(uuid()) @db.Uuid
+  orgId           String    @map("org_id") @db.Uuid
+  ruleSet         String    @map("rule_set")
+  name            String
+  description     String?
+  activeVersionNo Int?      @map("active_version_no")
+  /// Who switched the active version on. Its actions run with this person's permissions, never more.
+  activatedBy     String?   @map("activated_by") @db.Uuid
+  activatedAt     DateTime? @map("activated_at") @db.Timestamptz()
+  createdBy       String?   @map("created_by") @db.Uuid
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt       DateTime  @updatedAt @map("updated_at") @db.Timestamptz()
+
+  versions BusinessRuleVersion[]
+
+  @@unique([orgId, ruleSet, name])
+  @@index([orgId, ruleSet])
+  @@map("business_rules")
+}
+
+/// Immutable (a trigger refuses UPDATE and DELETE). Editing a rule adds a version; activating one validates it first.
+model BusinessRuleVersion {
+  id         String   @id @default(uuid()) @db.Uuid
+  orgId      String   @map("org_id") @db.Uuid
+  ruleId     String   @map("rule_id") @db.Uuid
+  versionNo  Int      @map("version_no")
+  priority   Int      @default(100)
+  definition Json
+  note       String?
+  createdBy  String?  @map("created_by") @db.Uuid
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  rule BusinessRule @relation(fields: [ruleId], references: [id], onDelete: Restrict)
+
+  @@unique([ruleId, versionNo])
+  @@index([orgId])
+  @@map("business_rule_versions")
+}
+
+/// What an applied rule did to which record. The unique key is what stops the same rule acting twice on the same record.
+model RuleFiring {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  ruleId      String   @map("rule_id") @db.Uuid
+  versionNo   Int      @map("version_no")
+  entityKey   String   @map("entity_key")
+  dedupeKey   String   @map("dedupe_key")
+  actionIndex Int      @map("action_index")
+  action      String
+  outcome     String
+  resultRef   String?  @map("result_ref")
+  detail      Json     @default("{}")
+  firedAt     DateTime @default(now()) @map("fired_at") @db.Timestamptz()
+
+  @@unique([orgId, ruleId, dedupeKey, actionIndex])
+  @@index([orgId, entityKey])
+  @@map("rule_firings")
 }

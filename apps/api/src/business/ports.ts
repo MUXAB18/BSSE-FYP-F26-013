@@ -1,6 +1,7 @@
 import { HttpException } from "@nestjs/common";
 import { tenantClient, type PrismaClient } from "@exora/db";
 import { PortError, type BusinessPorts, type ConnectorRow as Row } from "@exora/workflow";
+import { ApprovalsService } from "../approvals.service";
 import { InvoicesService } from "../invoices.service";
 import { ReportsService } from "../reports.service";
 import type { ApiConfig } from "../tokens";
@@ -34,6 +35,7 @@ const guard = async <T>(f: () => Promise<T>): Promise<T> => { try { return await
 
 export function createBusinessPorts(prisma: PrismaClient): BusinessPorts {
   const invoices = new InvoicesService(prisma);
+  const approvals = new ApprovalsService(prisma);
   // list() and deliveries() read only; the config (tracking links) is used by approve(), which no connector calls.
   const reports = new ReportsService(prisma, { jwtSecret: "", trackingBaseUrl: "", webBaseUrl: "", encryptionKey: "" } as ApiConfig);
   const db = (orgId: string) => tenantClient(prisma, orgId);
@@ -103,6 +105,18 @@ export function createBusinessPorts(prisma: PrismaClient): BusinessPorts {
       get: (orgId, id) => guard(async () => { try { return (await invoices.get(orgId, id)) as unknown as Row; } catch (e) { if (e instanceof HttpException && e.getStatus() === 404) return null; throw e; } }),
       createDraft: (actor, i, key) => guard(async () => (await invoices.create({ ...actor, sessionId: "", role: "owner", ip: null, userAgent: null }, i, { idempotencyKey: key })) as unknown as Row),
       recordReminder: (actor, id, key) => guard(async () => (await invoices.send({ ...actor, sessionId: "", role: "owner", ip: null, userAgent: null }, id, true, { idempotencyKey: key })) as unknown as Row),
+    },
+    approvals: {
+      request: (actor, i, key) => guard(async () => {
+        const role = await approvals.roleOf(actor.orgId, actor.userId);
+        if (!role) throw new PortError("invalid", "The person this workflow runs as is no longer on the team");
+        const r = await approvals.create({ orgId: actor.orgId, userId: actor.userId, role }, {
+          kind: i.kind, entityType: i.entityType, entityId: i.entityId, action: i.action, title: i.title, summary: i.summary, payload: {}, evidence: [],
+          assigneeRole: i.assigneeRole, expiresInHours: i.expiresInHours, onExpiry: i.onExpiry, idempotencyKey: key,
+        } as never, { source: "workflow", sourceRef: key.split(":")[0] });
+        return drop({ id: r.id, kind: r.kind, entityType: r.entityType, entityId: r.entityId, status: r.status, assigneeRole: r.assigneeRole ?? undefined, escalationLevel: r.escalationLevel, expiresAt: r.expiresAt, decidedAt: r.decidedAt ?? undefined });
+      }),
+      status: (orgId, id) => guard(async () => (await approvals.status(orgId, id)) as Row | null),
     },
     reports: {
       list: (orgId, q) => guard(async () => {

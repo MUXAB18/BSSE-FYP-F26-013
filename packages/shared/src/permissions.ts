@@ -16,17 +16,21 @@ export const PERMISSIONS = [
   // Workflow automation (Chunk 07). read: see workflows and runs. write: edit drafts and templates. publish: activate, pause, archive.
   // run: start and cancel executions. approvals.decide: answer approvals assigned to you. operations.read: queue and workers. operations.manage: resolve stuck jobs.
   "workflows.read", "workflows.write", "workflows.publish", "workflows.run", "approvals.decide", "operations.read", "operations.manage",
+  // Approval center and business rules (Chunk 11). request: ask for a decision. decide (above): answer one assigned to you. manage: see every request,
+  // reassign, escalate, cancel. rules.read: see rules and test them. rules.manage: write, activate and switch off rules.
+  "approvals.request", "approvals.manage", "rules.read", "rules.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 const owner: Permission[] = [...PERMISSIONS];
 const manager: Permission[] = ["team.manage", "templates.manage", "orders.read", "orders.write", "progress.record", "vendors.read", "payments.read", "payments.receipt", "reports.read", "reports.approve", "customers.manage", "automations.manage",
-  "workflows.read", "workflows.write", "workflows.publish", "workflows.run", "approvals.decide", "operations.read", "operations.manage"];
+  "workflows.read", "workflows.write", "workflows.publish", "workflows.run", "approvals.decide", "operations.read", "operations.manage",
+  "approvals.request", "approvals.manage", "rules.read", "rules.manage"];
 
 export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   owner: new Set(owner),
   manager: new Set(manager),
-  supervisor: new Set<Permission>(["orders.read", "progress.record", "vendors.read", "workflows.read", "approvals.decide"]),
+  supervisor: new Set<Permission>(["orders.read", "progress.record", "vendors.read", "workflows.read", "approvals.decide", "approvals.request"]),
   worker: new Set<Permission>(["progress.record"]),
   vendor_admin: new Set<Permission>(["team.manage", "progress.record"]),
   vendor_worker: new Set<Permission>(["progress.record"]),

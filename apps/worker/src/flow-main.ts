@@ -1,6 +1,9 @@
 import { createClient } from "@exora/db";
 import { loadRegistries, nodeModulesFromEnv } from "@exora/workflow";
+import { ApprovalsService } from "../../api/src/approvals.service";
 import { createBusinessPorts } from "../../api/src/business/ports";
+import { InvoicesService } from "../../api/src/invoices.service";
+import { RulesService } from "../../api/src/rules.service";
 import { DbPermissions, ExecutionEngine, WorkerRuntime } from "@exora/workflow/runtime";
 import { TriggerRuntime } from "@exora/workflow/triggers";
 
@@ -38,12 +41,26 @@ const runtime = new WorkerRuntime(prisma, engine, {
 
 const triggers = (process.env.FLOW_TRIGGERS ?? "on") === "off" ? null : new TriggerRuntime(prisma, engine, { pollMs: num("FLOW_TRIGGER_POLL_MS", 500), log });
 
+// Two periodic jobs of the approval center and rules engine (Chunk 11). Each is safe to run from several workers at once: work is claimed under row locks
+// and unique keys. Set the interval to 0 to switch one off.
+const approvalsSvc = new ApprovalsService(prisma);
+const rulesSvc = new RulesService(prisma, approvalsSvc, new InvoicesService(prisma));
+const periodic: NodeJS.Timeout[] = [];
+const every = (name: string, ms: number, job: () => Promise<unknown>) => {
+  if (ms <= 0) return;
+  let busy = false;
+  const t = setInterval(() => { if (busy) return; busy = true; job().then((r) => { const o = r as Record<string, number>; if (Object.values(o).some((n) => n > 0)) log("info", `${name} ran`, o); }).catch((e) => log("error", `${name} failed`, { error: String(e) })).finally(() => { busy = false; }); }, ms);
+  t.unref(); periodic.push(t);
+};
+every("approval expiry", num("APPROVAL_EXPIRY_MS", 30_000), () => approvalsSvc.expireDue({ limit: 200 }));
+every("rules sweep", num("RULES_SWEEP_MS", 60_000), () => rulesSvc.sweepAll());
+
 let stopping = false;
 const shutdown = async (signal: string) => {
   if (stopping) { log("warn", "second signal: exiting now; running jobs will be recovered by their lease expiring"); process.exit(1); }
   stopping = true;
   log("info", `${signal} received: finishing running jobs (up to ${num("FLOW_SHUTDOWN_MS", 25_000)} ms)`);
-  try { await triggers?.stop(); const r = await runtime.stop({ timeoutMs: num("FLOW_SHUTDOWN_MS", 25_000) }); await prisma.$disconnect(); process.exit(r.abandoned ? 1 : 0); }
+  try { periodic.forEach(clearInterval); await triggers?.stop(); const r = await runtime.stop({ timeoutMs: num("FLOW_SHUTDOWN_MS", 25_000) }); await prisma.$disconnect(); process.exit(r.abandoned ? 1 : 0); }
   catch (e) { log("error", "shutdown failed", { error: String(e) }); process.exit(1); }
 };
 process.on("SIGINT", () => void shutdown("SIGINT"));

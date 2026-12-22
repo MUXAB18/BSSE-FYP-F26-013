@@ -1,7 +1,8 @@
 import { z } from "zod";
+import { APPROVAL_ENTITY_TYPES, APPROVAL_KINDS, ESCALATION_LADDER } from "@exora/shared";
 import type { RetryPolicy } from "../registry";
 import { t } from "../schema";
-import type { Connector, ConnectorOperation, OrderRef, Row } from "./types";
+import { PortError, type Connector, type ConnectorOperation, type OrderRef, type Row } from "./types";
 
 const uuid = z.string().uuid();
 const READ_RETRY: RetryPolicy = { maxAttempts: 3, backoff: "exponential", initialMs: 200, maxMs: 2_000 };
@@ -177,9 +178,39 @@ const reporting: Connector = {
   ],
 };
 
-export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting];
+
+// ======================================================================================================== approval center
+const APPROVAL = t.object({
+  id: t.req(t.string()), kind: t.req(t.string()), entityType: t.req(t.string()), entityId: t.req(t.string()), status: t.req(t.string(), "pending, approved, rejected, changes_requested, expired or cancelled"),
+  assigneeRole: t.opt(t.string()), escalationLevel: t.req(t.number()), expiresAt: t.req(t.datetime()), decidedAt: t.opt(t.datetime()),
+});
+const approvals: Connector = {
+  id: "approvals", description: "Ask people to approve something, and read what they decided. A request changes nothing by itself; the decision arrives as the approval.decided event.",
+  operations: [
+    op<{ kind: string; entityType: string; entityId: string; action: string; title: string; summary?: string; assigneeRole?: string; expiresInHours: number; onExpiry: string }, { dryRun: boolean; approval?: Row }, Record<string, never>>({
+      id: "approval.request", name: "Ask for an approval", description: "Creates a request in the approval center for a person to approve, reject or send back. Nothing happens to the record until someone acts on the decision. The center refuses a reviewer who could not decide it and a record from another company.",
+      effect: "write", approval: "none", permission: "approvals.request",
+      idempotency: { kind: "engine_key", service: "ApprovalsService.create (a request with the same key is returned, not repeated)" }, limits: { timeoutMs: 15_000, retry: WRITE_RETRY },
+      input: t.object({ kind: t.req(t.string(), APPROVAL_KINDS.join(", ")), entityType: t.req(t.string(), APPROVAL_ENTITY_TYPES.join(", ")), entityId: t.req(t.string()), action: t.req(t.string(), "What happens if approved"), title: t.req(t.string()),
+        summary: t.opt(t.string()), assigneeRole: t.opt(t.string(), ESCALATION_LADDER.join(", ")), expiresInHours: t.opt(t.number()), onExpiry: t.opt(t.string(), "expire or escalate") }),
+      inputCheck: z.object({
+        kind: z.enum(APPROVAL_KINDS), entityType: z.enum(APPROVAL_ENTITY_TYPES), entityId: uuid, action: z.string().trim().min(1).max(200), title: z.string().trim().min(1).max(120), summary: z.string().trim().max(1000).optional(),
+        assigneeRole: z.enum(ESCALATION_LADDER).optional(), expiresInHours: z.number().int().min(1).max(720).default(72), onExpiry: z.enum(["expire", "escalate"]).default("expire"),
+      }),
+      config: noConfig, backedBy: "ApprovalsService.create", output: t.object({ dryRun: t.req(t.boolean(), "True in a rehearsal: nothing was requested"), approval: t.opt(APPROVAL) }), rehearse: () => ({ dryRun: true }),
+      async run({ ctx, orgId, input, ports }) { return { dryRun: false, approval: await ports.approvals.request({ orgId, userId: ctx.permissions.userId! }, input, ctx.idempotencyKey) }; },
+    }),
+    op<{ approvalId: string }, { approval: Row }, Record<string, never>>({
+      id: "approval.status", name: "Read an approval's status", description: "The current status of one approval request. A request past its deadline is settled (expired or escalated) before it is read.", effect: "read", approval: "none", permission: "approvals.decide",
+      idempotency: none, limits: READ, input: t.object({ approvalId: t.req(t.string()) }), inputCheck: z.object({ approvalId: uuid }), config: noConfig, backedBy: "ApprovalsService.status",
+      output: t.object({ approval: t.req(APPROVAL) }),
+      async run({ orgId, input, ports }) { const a = await ports.approvals.status(orgId, input.approvalId); if (!a) throw new PortError("not_found", "Approval not found"); return { approval: a }; },
+    }),
+  ],
+};
+
+export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting, approvals];
 export const connectorOperations = () => CONNECTORS.flatMap((c) => c.operations.map((o) => ({ connector: c.id, op: o as unknown as ConnectorOperation })));
 export const operationType = (id: string) => `sialtrace.${id}`;
 
-import { PortError } from "./types";
 function found<T>(row: T | null, what: string): T { if (!row) throw new PortError("not_found", `${what} not found`); return row; }

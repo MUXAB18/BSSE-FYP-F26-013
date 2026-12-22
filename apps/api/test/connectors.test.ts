@@ -67,7 +67,7 @@ describe("connector registry", () => {
       if (op.approval === "required") expect(op.effect).toBe("write");
     }
     expect(new Set(ops.map((o) => o.op.id)).size).toBe(ops.length);
-    expect(CONNECTORS.map((c) => c.id)).toEqual(["orders", "production", "vendors", "finance", "reporting"]);
+    expect(CONNECTORS.map((c) => c.id)).toEqual(["orders", "production", "vendors", "finance", "reporting", "approvals"]);
   });
   it("is the API's catalog too, with and without services attached", async () => {
     const w = await A.signup("Musab"); const r = (await A.call("GET", "/v1/node-types", as(w))).json();
@@ -246,6 +246,47 @@ describe("reports and deliveries", () => {
     expect(d.items).toEqual([expect.objectContaining({ channel: "email", status: "failed", error: "mailbox full" })]);
     expect(JSON.stringify(d)).not.toMatch(/buyer@nordball|secret text/);
     expect((await run("notification.deliveries", w, { status: "sent" })).count).toBe(0);
+  });
+});
+
+describe("approvals (through the approval center)", () => {
+  const mgrRole = { role: "manager" as Role };
+  it("asks for an approval as a request only: nothing about the record changes, and a repeat returns the first", async () => {
+    const w = await A.signup("Musab"); const s = await seed(w);
+    const input = { kind: "delivery_date_change", entityType: "order", entityId: s.order.id, action: "Move the ship date to 2027-04-01", title: "Delay shipment", assigneeRole: "manager", expiresInHours: 24 };
+    const first = await run("approval.request", w, input, { key: "exec1:ask" });
+    expect(first).toMatchObject({ dryRun: false, approval: { kind: "delivery_date_change", entityType: "order", entityId: s.order.id, status: "pending", assigneeRole: "manager" } });
+    const again = await run("approval.request", w, input, { key: "exec1:ask" });
+    expect(again.approval.id).toBe(first.approval.id);
+    expect(await prisma.approvalRequest.count()).toBe(1);
+    const row = await prisma.approvalRequest.findFirstOrThrow({});
+    expect(row).toMatchObject({ source: "workflow", sourceRef: "exec1", requesterUserId: null });     // a workflow is not a person, so the owner can still answer it
+    expect(await prisma.order.findFirstOrThrow({ where: { id: s.order.id } })).toMatchObject({ promisedShipDate: null });
+    expect((await run("approval.status", w, { approvalId: first.approval.id })).approval).toMatchObject({ id: first.approval.id, status: "pending" });
+  });
+  it("sees the decision once a person has made it", async () => {
+    const w = await A.signup("Musab"); const s = await seed(w);
+    const r = await run("approval.request", w, { kind: "order_change", entityType: "order", entityId: s.order.id, action: "x", title: "x" });
+    const res = await A.call("POST", `/v1/approval-requests/${r.approval.id}/approve`, { token: w.token, org: w.orgId, body: { comment: "ok" } });
+    expect(res.statusCode).toBe(200);
+    expect((await run("approval.status", w, { approvalId: r.approval.id })).approval).toMatchObject({ status: "approved", decidedAt: expect.any(String) });
+  });
+  it("does nothing in a rehearsal, needs the permission, and refuses bad input, other companies' records and missing approvals", async () => {
+    const w = await A.signup("Musab"); const s = await seed(w); const other = await A.signup("Other"); const o = await seed(other, "EX-2027-0900");
+    const input = { kind: "order_change", entityType: "order", entityId: s.order.id, action: "x", title: "x" };
+    expect(await run("approval.request", w, input, { shadow: true })).toEqual({ dryRun: true });
+    expect(await prisma.approvalRequest.count()).toBe(0);
+    await fails(run("approval.request", w, input, { role: "worker" }), /needs approvals\.request/);
+    await fails(run("approval.request", w, input, { userId: null }), /person|user/i);
+    await fails(run("approval.request", w, { ...input, kind: "made_up" }), /kind/i);
+    await fails(run("approval.request", w, { ...input, kind: "invoice_generation", entityType: "lot_stage" }), /not about|record/i);
+    await fails(run("approval.request", w, { ...input, entityId: o.order.id }), /does not exist in your company/);
+    await fails(run("approval.request", w, { ...input, assigneeRole: "supervisor" }), /cannot approve/);
+    await fails(run("approval.status", w, { approvalId: "00000000-0000-4000-8000-000000000000" }), /not found/);
+    const mine = await run("approval.request", w, input);
+    await fails(run("approval.status", other, { approvalId: mine.approval.id }), /not found/);                                    // another company
+    await fails(run("approval.status", w, { approvalId: mine.approval.id }, { role: "worker" }), /needs approvals\.decide/);
+    expect(mgrRole.role).toBe("manager");
   });
 });
 

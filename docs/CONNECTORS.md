@@ -49,6 +49,8 @@ Every operation declares: connector id, name and description; `effect` (`read` o
 | `invoice.record_reminder` | **write** | **required** | payments.receipt | `InvoicesService.send` (reminder) |
 | `report.list` (buyer approval status) | read | none | reports.read | `ReportsService.list` |
 | `notification.deliveries` | read | none | reports.read | `ReportsService.deliveries` |
+| `approval.request` | **write** (a request only; the record is not changed) | none | approvals.request | `ApprovalsService.create` (source `workflow`, no requester) |
+| `approval.status` | read | none | approvals.decide | `ApprovalsService.status` (settles expiry first) |
 
 **Human approval.** A node marked `required` is refused at validation (and so at publish) unless every path from a trigger to it passes through the `approved` output of a Human approval (code `approval_required`; a path through `rejected` or `timeout`, or one that skips the approval, is refused). At run time the connector also refuses when no upstream approval says `approved`. Creating an approval request is the existing `approval.human` node.
 
@@ -61,6 +63,10 @@ Every operation declares: connector id, name and description; `effect` (`read` o
 - **Delayed stages:** the definition of "delayed" exists only in client code on demo data (`apps/web/src/lib/domain`), not on the server.
 - **Vendor performance records:** no table or server-side scoring rule.
 - **Evidence retrieval, verification status, request evidence review; shipment information and tracking; compliance:** no models or services.
-- **Create an approval request for a buyer:** buyer reports already have approve/reject in `ReportsService`, and automation approvals are the Human approval node; a connector creating a third kind would be invented.
+- **Create an approval request for a buyer:** since Chunk 11 the approval center (`docs/APPROVALS.md`) has a `buyer_approval` kind and `approval.request` creates it. Buyer reports still use `ReportsService.approve`, and the Human approval node still gates a run; neither changed.
 - **Generate invoice from rules / send payment reminder to the buyer:** the invoice service only records that a reminder was prepared; it sends nothing. The connector does the same.
 - **Approve/reject a report, record a receipt:** deliberately not offered; these are human decisions (no auto-approve, decision D8).
+
+## 5. Added in Chunk 11
+
+`approval.request` and `approval.status` (above) join the approval center (`docs/APPROVALS.md`): a workflow can ask for any kind of approval (including `high_risk_action`) and read the outcome, or start from the `approval.decided` event. They are 17 operations in six connectors. The business rules engine (`docs/RULES.md`) does not use connector nodes: its actions call the same services directly.

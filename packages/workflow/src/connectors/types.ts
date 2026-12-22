@@ -39,6 +39,11 @@ export interface BusinessPorts {
     /** The existing invoice service's "send" with reminder = true: it notes that a reminder was prepared. */
     recordReminder(actor: Actor, id: string, key: string): Promise<Row>;
   };
+  /** The approval center. A request made here is a request, not a decision: people decide it, and `approval.decided` says what they chose. */
+  approvals: {
+    request(actor: Actor, i: { kind: string; entityType: string; entityId: string; action: string; title: string; summary?: string; assigneeRole?: string; expiresInHours: number; onExpiry: string }, key: string): Promise<Row>;
+    status(orgId: string, id: string): Promise<Row | null>;
+  };
   reports: { list(orgId: string, q: { customerId?: string; status?: string; limit: number }): Promise<Row[]> };
   deliveries: { list(orgId: string, q: { status?: string; limit: number }): Promise<Row[]> };
 }

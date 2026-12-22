@@ -41,6 +41,12 @@ export const BUSINESS_EVENTS: readonly BusinessEvent[] = [
     payload: t.object({ lotStageId: t.req(s), lotId: t.req(s), vendorId: t.req(s) }) },
   { topic: "progress.recorded", entity: "progress_event", title: "A progress entry (start, progress, reject, rework, complete...) was recorded", source: { kind: "database", where: "trigger progress_events_emit on progress_events (insert)" },
     payload: t.object({ progressEventId: t.req(s), lotStageId: t.req(s), lotId: t.opt(s), kind: t.req(s), qty: t.req(n), hasPhotos: t.req(t.boolean()), occurredAt: t.req(t.datetime()) }) },
+  { topic: "approval.requested", entity: "approval_request", title: "Someone was asked to approve something", source: { kind: "api", where: "ApprovalsService.create (same transaction as the request)" },
+    payload: t.object({ approvalId: t.req(s), kind: t.req(s), entityType: t.req(s), entityId: t.req(s), source: t.req(s), sourceRef: t.opt(s), assigneeRole: t.opt(s) }) },
+  { topic: "approval.decided", entity: "approval_request", title: "An approval was approved, rejected, sent back, expired or cancelled", source: { kind: "api", where: "ApprovalsService decide, requestChanges, cancel and expiry (same transaction as the status change)" },
+    payload: t.object({ approvalId: t.req(s), kind: t.req(s), entityType: t.req(s), entityId: t.req(s), outcome: t.req(s), source: t.req(s), sourceRef: t.opt(s) }) },
+  { topic: "delivery.risk_detected", entity: "order", title: "A business rule found a delivery at risk", source: { kind: "api", where: "RulesService (the raise_event action of an active rule; same transaction as its firing record)" },
+    payload: t.object({ ruleId: t.req(s), ruleName: t.req(s), ruleSet: t.req(s), entityType: t.req(s), entityId: t.req(s), orderId: t.req(s), orderCode: t.req(s), severity: t.req(s), message: t.req(s) }) },
 ];
 
 const byTopic = new Map(BUSINESS_EVENTS.map((e) => [e.topic, e]));

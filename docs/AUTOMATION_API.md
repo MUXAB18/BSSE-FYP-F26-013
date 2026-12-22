@@ -144,3 +144,14 @@ The dashboard needed a few things the first API did not give. They are additions
 ## 8. Business connectors (Chunk 10)
 
 Fifteen `sialtrace.*` node types now appear in `GET /v1/node-types` (with `connector` metadata: effect, approval, idempotency, `backedBy`, and `requiresApproval`). Validation adds the rule `approval_required`. See `docs/CONNECTORS.md` for every operation, what is read-only, what changes data and what needs a human approval. `POST /v1/invoices` and `POST /v1/invoices/:id/send` are unchanged for REST callers; the service gained an optional idempotency key used only by the connectors, and `GET /v1/invoices` accepts `orderId`.
+
+## 9. Approval center and business rules (Chunk 11)
+
+Routes (permissions in brackets); full detail in `docs/APPROVALS.md` and `docs/RULES.md`.
+
+- `GET/POST /v1/approval-requests` [approvals.decide / approvals.request], `GET /v1/approval-requests/kinds`, `GET /v1/approval-requests/:id` (with history), `POST /v1/approval-requests/:id/{approve,reject,request-changes,reassign,escalate,comments}` [approvals.decide], `POST …/:id/{cancel,resubmit}` [approvals.request].
+- `GET /v1/rule-sets`, `POST /v1/rules/validate`, `GET /v1/rules`, `GET /v1/rules/:id`, `GET /v1/rules/:id/firings`, `POST /v1/rules/:id/test` [rules.read]; `POST /v1/rules`, `POST /v1/rules/:id/{versions,activate,deactivate}`, `POST /v1/rules/apply` [rules.manage]; `PUT /v1/customers/:id/invoice-mode` [customers.manage].
+- New permissions: `approvals.request`, `approvals.manage`, `rules.read`, `rules.manage`. Owner and manager hold all four; supervisor holds `approvals.request` (and `approvals.decide` as before).
+- New events for triggers: `approval.requested`, `approval.decided`, `delivery.risk_detected`. New connector nodes: `sialtrace.approval.request`, `sialtrace.approval.status`.
+- Error bodies for rules may carry `issues` (`[{path, message}]`, 422) or `conflicts` (`[{ruleId, name, reason}]`, 409) next to the usual `errors` strings.
+- Worker settings: `APPROVAL_EXPIRY_MS` (default 30000), `RULES_SWEEP_MS` (default 60000); 0 switches a job off.
