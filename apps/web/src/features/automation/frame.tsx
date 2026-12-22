@@ -50,7 +50,7 @@ function Gate({ children }: { children: ReactNode }) {
         <div role="alert" className="rounded-card bg-surface p-8 text-center">
           <ServerOff size={26} aria-hidden className="mx-auto text-muted" />
           <h2 className="mt-3 text-lg font-semibold">The Exora server is not answering</h2>
-          <p className="mt-1 text-[14px] text-muted">{s.state.message} The automation console shows live data, so it needs the API to be running.</p>
+          <p className="mt-1 text-[14px] text-muted">{s.state.message.replace(/[.!?]*$/, ".")} The automation console shows live data, so it needs the API to be running.</p>
           <Button variant="primary" className="mt-5" onClick={s.retry}>Try again</Button>
         </div>
       </Centered>
