@@ -146,6 +146,7 @@ export const timeTool: AgentTool = {
 /** Every read operation of the business connectors, plus the clock. Writes are not tools. */
 export function createToolRegistry(): ToolRegistry {
   const r = new ToolRegistry();
-  for (const { op } of connectorOperations()) if (op.effect === "read") r.register(toolFromOperation(op));
+  // The agents connector is how a workflow starts and reads agents. An agent must never read other agents' runs or have any way to start one (no recursion, no results passed around outside their review).
+  for (const { connector, op } of connectorOperations()) if (op.effect === "read" && connector !== "agents") r.register(toolFromOperation(op));
   return r.register(timeTool);
 }

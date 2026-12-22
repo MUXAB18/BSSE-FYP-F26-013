@@ -1,6 +1,7 @@
 import { HttpException } from "@nestjs/common";
 import { tenantClient, type PrismaClient } from "@exora/db";
 import { PortError, type BusinessPorts, type ConnectorRow as Row } from "@exora/workflow";
+import { AgentsService } from "../agents.service";
 import { ApprovalsService } from "../approvals.service";
 import { InvoicesService } from "../invoices.service";
 import { ReportsService } from "../reports.service";
@@ -27,15 +28,17 @@ function wrap(e: unknown): never {
   if (e instanceof PortError) throw e;
   if (e instanceof HttpException) {
     const s = e.getStatus();
-    throw new PortError(s === 404 ? "not_found" : s === 409 ? "conflict" : s >= 400 && s < 500 ? "invalid" : "unavailable", e.message);
+    throw new PortError(s === 404 ? "not_found" : s === 409 ? "conflict" : s === 429 ? "unavailable" : s >= 400 && s < 500 ? "invalid" : "unavailable", e.message);
   }
   throw new PortError("unavailable", e instanceof Error ? e.message : "unknown error");
 }
 const guard = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { return wrap(e); } };
 
-export function createBusinessPorts(prisma: PrismaClient): BusinessPorts {
+/** `o.agents`: the agent service this process already has (so a workflow starts runs with the same settings as the screens); without it one is made from the environment. */
+export function createBusinessPorts(prisma: PrismaClient, o: { agents?: AgentsService } = {}): BusinessPorts {
   const invoices = new InvoicesService(prisma);
   const approvals = new ApprovalsService(prisma);
+  const agents = o.agents ?? new AgentsService(prisma);
   // list() and deliveries() read only; the config (tracking links) is used by approve(), which no connector calls.
   const reports = new ReportsService(prisma, { jwtSecret: "", trackingBaseUrl: "", webBaseUrl: "", encryptionKey: "" } as ApiConfig);
   const db = (orgId: string) => tenantClient(prisma, orgId);
@@ -117,6 +120,26 @@ export function createBusinessPorts(prisma: PrismaClient): BusinessPorts {
         return drop({ id: r.id, kind: r.kind, entityType: r.entityType, entityId: r.entityId, status: r.status, assigneeRole: r.assigneeRole ?? undefined, escalationLevel: r.escalationLevel, expiresAt: r.expiresAt, decidedAt: r.decidedAt ?? undefined });
       }),
       status: (orgId, id) => guard(async () => (await approvals.status(orgId, id)) as Row | null),
+    },
+    agents: {
+      // The agent service checks the person's role against the agent's scope, the input and the queue caps, exactly as for a person at the agent screens.
+      request: (actor, i, key) => guard(async () => {
+        const role = await approvals.roleOf(actor.orgId, actor.userId);
+        if (!role) throw new PortError("invalid", "The person this workflow runs as is no longer on the team");
+        const r = await agents.startRun({ orgId: actor.orgId, userId: actor.userId, role }, i.agentId, i.input, { mode: "live", idempotencyKey: key, source: "workflow" });
+        return drop({ id: r.id, agentId: r.agentId, agentName: r.agentName, mode: r.mode, status: r.status, createdAt: r.createdAt, finishedAt: r.finishedAt ?? undefined });
+      }),
+      get: (actor, runId) => guard(async () => {
+        const role = await approvals.roleOf(actor.orgId, actor.userId);
+        if (!role) throw new PortError("invalid", "The person this workflow runs as is no longer on the team");
+        try {
+          const r = await agents.getRun({ orgId: actor.orgId, userId: actor.userId, role }, runId);
+          return drop({
+            id: r.id, agentId: r.agentId, agentName: r.agentName, mode: r.mode, status: r.status, createdAt: r.createdAt, finishedAt: r.finishedAt ?? undefined,
+            result: r.status === "succeeded" ? (r.result ?? undefined) : undefined, errorKind: r.error?.kind, errorMessage: r.error?.message, approvalId: r.approval?.id, approvalStatus: r.approval?.status,
+          });
+        } catch (e) { if (e instanceof HttpException && e.getStatus() === 404) return null; throw e; }
+      }),
     },
     reports: {
       list: (orgId, q) => guard(async () => {

@@ -44,6 +44,15 @@ export interface BusinessPorts {
     request(actor: Actor, i: { kind: string; entityType: string; entityId: string; action: string; title: string; summary?: string; assigneeRole?: string; expiresInHours: number; onExpiry: string }, key: string): Promise<Row>;
     status(orgId: string, id: string): Promise<Row | null>;
   };
+  /**
+   * AI agents (docs/AGENTS.md). A request queues a run for a worker; it calls no model here. Both are checked against the role of the person the workflow
+   * runs as, the same as when that person uses the agent screens, so a workflow can never use an agent its owner could not.
+   */
+  agents: {
+    /** The agent service's own start, recorded as a workflow run. The key makes a retry return the first run. */
+    request(actor: Actor, i: { agentId: string; input: Record<string, unknown> }, key: string): Promise<Row>;
+    get(actor: Actor, runId: string): Promise<Row | null>;
+  };
   reports: { list(orgId: string, q: { customerId?: string; status?: string; limit: number }): Promise<Row[]> };
   deliveries: { list(orgId: string, q: { status?: string; limit: number }): Promise<Row[]> };
 }

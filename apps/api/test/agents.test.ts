@@ -2,7 +2,10 @@ import { randomUUID } from "node:crypto";
 import { tenantClient, type PrismaClient } from "@exora/db";
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { OllamaProvider, ProviderError, ProviderRegistry, ScriptedProvider, type ScriptStep } from "@exora/workflow";
+import { loadRegistries, nodeCatalog, OllamaProvider, operationType, PermanentError, ProviderError, ProviderRegistry, ScriptedProvider, WorkflowVersioning, type NodeContext, type ScriptStep } from "@exora/workflow";
+import { PrismaStore } from "@exora/workflow/prisma";
+import { DbPermissions, ExecutionEngine, WorkflowWorker } from "@exora/workflow/runtime";
+import { ROLE_PERMISSIONS, type Role } from "@exora/shared";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createClient } from "@exora/db";
 import { resetDb, TEST_DATABASE_URL } from "@exora/db/testing";
@@ -592,5 +595,181 @@ describe("a local model over a real HTTP connection (a stand-in for Ollama)", ()
     await ollamaExec().runOnce();
     expect(Date.now() - t0).toBeLessThan(6_000);
     expect((await getRun(t.mgr, id)).json()).toMatchObject({ status: "failed", error: { kind: "provider_timeout" } });
+  });
+});
+
+describe("agents inside workflows (the Run an AI agent and Read an agent run steps)", () => {
+  let defs: Awaited<ReturnType<typeof loadRegistries>>["defs"], impls: Awaited<ReturnType<typeof loadRegistries>>["impls"];
+  beforeAll(async () => { ({ defs, impls } = await loadRegistries([], undefined, createBusinessPorts(prisma, { agents: svc }))); });
+  let keySeq = 0;
+  const ctxFor = (w: Who, o: { role?: Role; userId?: string | null; shadow?: boolean; key?: string } = {}): NodeContext => {
+    const perms = ROLE_PERMISSIONS[o.role ?? "owner"];
+    return {
+      orgId: w.orgId, executionId: "e1", workflowId: "w1", workflowVersion: 1, correlationId: "c1", trigger: { kind: "manual", nodeId: "t", payload: null }, outputs: {},
+      permissions: { userId: o.userId === undefined ? w.userId : o.userId, has: (p) => perms.has(p as never) }, nodeId: "n1", attempt: 1, shadow: !!o.shadow, now: new Date(), signal: new AbortController().signal,
+      idempotencyKey: o.key ?? `wf-key-${++keySeq}`, log: () => undefined,
+    };
+  };
+  async function step(id: string, w: Who, input: Record<string, unknown>, o: Parameters<typeof ctxFor>[1] = {}) {
+    const type = operationType(id);
+    return (await impls.get(type)!.execute(ctxFor(w, o), input as never, defs.get(type)!.config.parse({}) as never)).output as Record<string, any>;
+  }
+  const fails = async (p: Promise<unknown>, re: RegExp) => { const e = await p.then(() => null, (x: unknown) => x); expect(e, "should have thrown").toBeInstanceOf(Error); expect((e as Error).message).toMatch(re); return e as Error; };
+
+  it("shows up in the editor's step list as read and write steps with the right permissions", () => {
+    const by = new Map(nodeCatalog(defs, impls).map((c) => [c.type, c]));
+    expect(by.get("sialtrace.agent.request_run")).toMatchObject({ sideEffect: "write", permission: "agents.run", runnable: true, connector: { id: "agents", approval: "none" } });
+    expect(by.get("sialtrace.agent.get_run")).toMatchObject({ sideEffect: "read", permission: "agents.read", runnable: true });
+  });
+
+  it("queues a run as a workflow run for the person it runs as, and a repeat returns the first", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    const first = await step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }, { key: "exec1:ask-agent" });
+    expect(first).toMatchObject({ dryRun: false, run: { agentId: "production-monitoring", agentName: expect.any(String), mode: "live", status: "queued" } });
+    const again = await step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }, { key: "exec1:ask-agent" });
+    expect(again.run.id).toBe(first.run.id);
+    const rows = await prisma.agentRun.findMany({});
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ source: "workflow", mode: "live", status: "queued", actorUserId: t.mgr.userId, idempotencyKey: "exec1:ask-agent" });
+    expect(await prisma.agentRunStep.count()).toBe(0);                                              // nothing called a model: a worker does that later
+  });
+
+  it("reads the result once a worker has finished, and what it was handed to", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    const q = await step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} });
+    expect((await step("agent.get_run", t.mgr, { runId: q.run.id })).run).toMatchObject({ status: "queued" });
+    expect(await exec(local([say(MONITOR)])).runOnce()).toBe(true);
+    const done = (await step("agent.get_run", t.mgr, { runId: q.run.id })).run;
+    expect(done).toMatchObject({ id: q.run.id, status: "succeeded", result: MONITOR, finishedAt: expect.any(String) });
+    expect(done.errorKind).toBeUndefined();
+  });
+
+  it("reports a failed run's reason and never shows a result for it", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    const q = await step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} });
+    await exec(local([{ content: "I created the order for you." }, { content: "still not JSON" }, { content: "nope" }])).runOnce();
+    const r = (await step("agent.get_run", t.mgr, { runId: q.run.id })).run;
+    expect(r).toMatchObject({ status: "failed", errorKind: "invalid_output" });
+    expect(r.errorMessage).toEqual(expect.any(String)); expect(r.result).toBeUndefined();
+  });
+
+  it("does nothing in a rehearsal, and holds the workflow to the same rules as the person at the screens", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    expect(await step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }, { shadow: true })).toEqual({ dryRun: true });
+    expect(await prisma.agentRun.count()).toBe(0);
+    await fails(step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }, { role: "worker" }), /needs agents\.run/);
+    await fails(step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }, { userId: null }), /person/);
+    await fails(step("agent.request_run", t.mgr, { agentId: "Not An Agent", input: {} }), /agent id/i);
+    await fails(step("agent.request_run", t.mgr, { agentId: "no-such-agent", input: {} }), /not found|no agent/i);
+    await fails(step("agent.request_run", t.mgr, { agentId: "delivery-risk", input: { nonsense: true } }), /input|order/i);
+    await fails(step("agent.get_run", t.mgr, { runId: "nope" }), /uuid|runId/i);
+    await fails(step("agent.get_run", t.mgr, { runId: randomUUID() }), /not found/);
+    expect(await prisma.agentRun.count()).toBe(0);
+  });
+
+  it("will not run an agent that is switched off or paused, and a demoted person's workflow cannot use agents", async () => {
+    const t = await team();
+    await fails(step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }), /switched off/);
+    await enable(t, "production-monitoring"); await act(t.mgr, "production-monitoring", "pause");
+    await fails(step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }), /paused/);
+    await act(t.mgr, "production-monitoring", "activate");
+    await prisma.membership.updateMany({ where: { userId: t.mgr.userId, orgId: t.mgr.orgId }, data: { role: "worker" } });
+    await fails(step("agent.request_run", t.mgr, { agentId: "production-monitoring", input: {} }), /may not see|Sign in|role/i);
+    expect(await prisma.agentRun.count()).toBe(0);
+  });
+
+  it("keeps one company's runs from another's workflows", async () => {
+    const a = await team(), b = await team();
+    await enable(a, "production-monitoring");
+    const q = await step("agent.request_run", a.mgr, { agentId: "production-monitoring", input: {} });
+    await fails(step("agent.get_run", b.mgr, { runId: q.run.id }), /not found/);
+  });
+
+  it("only lets a manager read a run somebody else started", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    const q = await step("agent.request_run", t.sup, { agentId: "production-monitoring", input: {} });
+    expect((await step("agent.get_run", t.mgr, { runId: q.run.id })).run.id).toBe(q.run.id);
+    const other = await A.addMember(t.owner, "supervisor", `Sup2${randomUUID().slice(0, 4)}`);
+    await fails(step("agent.get_run", other, { runId: q.run.id }), /not found/);
+  });
+
+  it("works end to end: a published workflow starts a run, a worker finishes it, and a second workflow reads it", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    const engine = new ExecutionEngine(prisma, defs, impls, { permissions: new DbPermissions(prisma) });
+    const worker = new WorkflowWorker(prisma, engine, { workerId: "wf1", concurrency: 2 });
+    const versions = new WorkflowVersioning(new PrismaStore(prisma), defs);
+    const n = (id: string, type: string, extra: object = {}) => ({ id, type, version: 1, name: id, config: {}, inputs: {}, position: { x: 0, y: 0 }, enabled: true, ...extra });
+    const e = (from: string, to: string) => ({ from, fromHandle: "default", to, toHandle: "in" });
+    const publish = async (name: string, nodes: object[], edges: object[]) => {
+      const wf = await versions.createWorkflow(t.mgr.orgId, { name, ownerId: t.mgr.userId });
+      await versions.saveDraft(t.mgr.orgId, wf.id, { nodes, edges } as never); await versions.publish(t.mgr.orgId, wf.id, { publishedBy: t.mgr.userId });
+      return wf.id;
+    };
+    const go = async (workflowId: string, payload: object) => {
+      const ex = await engine.start(t.mgr.orgId, { workflowId, triggerKind: "MANUAL", payload, idempotencyKey: randomUUID(), startedBy: t.mgr.userId } as never);
+      const id = (ex as unknown as { executionId: string }).executionId;
+      expect(id).toEqual(expect.any(String));
+      await worker.runUntil(async () => ["COMPLETED", "FAILED", "TIMED_OUT"].includes((await prisma.workflowExecution.findFirstOrThrow({ where: { id } })).status));
+      return prisma.workflowExecution.findFirstOrThrow({ where: { id } });
+    };
+    const ask = await publish("ask-agent", [n("start", "trigger.manual"), n("ask", "sialtrace.agent.request_run", { inputs: { agentId: '"production-monitoring"' } }), n("done", "control.end")], [e("start", "ask"), e("ask", "done")]);
+    const first = await go(ask, {});
+    expect(first.status).toBe("COMPLETED");
+    const run = await prisma.agentRun.findFirstOrThrow({});
+    expect(run).toMatchObject({ source: "workflow", status: "queued", actorUserId: t.mgr.userId });
+    expect(run.idempotencyKey).toContain(first.id);                                                  // the engine's key for this execution and step
+
+    await exec(local([say(MONITOR)])).runOnce();
+    const read = await publish("read-agent", [n("start", "trigger.manual"), n("get", "sialtrace.agent.get_run", { inputs: { runId: "trigger.runId" } }), n("done", "control.end")], [e("start", "get"), e("get", "done")]);
+    const second = await go(read, { runId: run.id });
+    expect(second.status).toBe("COMPLETED");
+    const got = await prisma.nodeExecution.findFirstOrThrow({ where: { executionId: second.id, nodeKey: "get" } });
+    expect(got.output).toMatchObject({ run: { id: run.id, status: "succeeded", result: MONITOR } });
+  });
+});
+
+describe("what the automation console sends and reads", () => {
+  it("saves the settings form exactly as the screen posts it, and reads the same values back", async () => {
+    const t = await team();
+    const detail = (await A.call("GET", "/v1/agents/delivery-risk", as(t.mgr))).json();
+    expect(Object.keys(detail.limits.definition).sort()).toEqual(Object.keys(detail.limits.effective).sort());
+    expect(detail.limits.definition).toMatchObject({ maxExecutionMs: expect.any(Number), maxModelCalls: expect.any(Number), maxToolCalls: expect.any(Number) });
+    // a blank form: every field present, nothing lowered
+    let res = await config(t.mgr, "delivery-risk", { provider: "local", model: "test-model", temperature: null, timeoutMs: null, maxOutputTokens: null, limits: {}, requireApproval: false, extraInstructions: null });
+    expect(res.statusCode, res.body).toBe(200);
+    // the same form with limits lowered, a note and a time limit typed in seconds (the screen sends milliseconds)
+    const lowered = detail.limits.definition.maxToolCalls - 1;
+    res = await config(t.mgr, "delivery-risk", { provider: "local", model: "test-model", temperature: 0.2, timeoutMs: 30_000, maxOutputTokens: 800, limits: { maxToolCalls: lowered, maxExecutionMs: 45_000 }, requireApproval: true, extraInstructions: "Say it plainly." });
+    expect(res.statusCode, res.body).toBe(200);
+    const back = (await A.call("GET", "/v1/agents/delivery-risk", as(t.mgr))).json();
+    expect(back.config).toMatchObject({ provider: "local", model: "test-model", temperature: 0.2, timeoutMs: 30_000, maxOutputTokens: 800, requireApproval: true, extraInstructions: "Say it plainly." });
+    expect(back.limits.effective).toMatchObject({ maxToolCalls: lowered, maxExecutionMs: 45_000 });
+    // going back to the defaults: the screen sends the whole form with no lowered limits
+    res = await config(t.mgr, "delivery-risk", { provider: "", model: null, temperature: null, timeoutMs: null, maxOutputTokens: null, limits: {}, requireApproval: false, extraInstructions: null });
+    expect(res.statusCode).toBe(400);                                                              // the screen sends null for "server default", never an empty string
+    res = await config(t.mgr, "delivery-risk", { provider: null, model: null, temperature: null, timeoutMs: null, maxOutputTokens: null, limits: {}, requireApproval: false, extraInstructions: null });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await A.call("GET", "/v1/agents/delivery-risk", as(t.mgr))).json().limits.effective).toEqual(detail.limits.effective);
+  });
+  it("lets the screen turn the review switch off on an agent that always needs one, without ever turning review off", async () => {
+    const t = await team();
+    const res = await config(t.mgr, "buyer-communication", { provider: "local", model: "test-model", requireApproval: false });
+    expect(res.statusCode, res.body).toBe(200);
+    expect((await A.call("GET", "/v1/agents/buyer-communication", as(t.mgr))).json().approval).toMatchObject({ required: true, alwaysRequired: true });
+  });
+  it("answers the lists the screens poll with the fields they read", async () => {
+    const t = await team(); await enable(t, "production-monitoring");
+    await runToEnd(t.mgr, "production-monitoring", {}, local([say(MONITOR)]));
+    const list = (await A.call("GET", "/v1/agents", as(t.mgr))).json();
+    expect(list.items).toHaveLength(13); expect(list.providers).toEqual([expect.objectContaining({ id: "local", health: expect.objectContaining({ status: expect.any(String), models: expect.any(Array) }) })]);
+    expect(list.items.find((a: { id: string }) => a.id === "production-monitoring")).toMatchObject({ status: "active", provider: "local", model: "test-model", readiness: { ready: true }, lastRun: { status: "succeeded" } });
+    const health = (await A.call("GET", "/v1/agents/health", as(t.mgr))).json();
+    expect(health.queue).toMatchObject({ queued: 0, running: 0 });
+    expect(health.agents.find((a: { id: string }) => a.id === "production-monitoring").last24h).toEqual({ queued: 0, running: 0, succeeded: 1, failed: 0, cancelled: 0, timed_out: 0 });
+    const runs = (await A.call("GET", "/v1/agents/runs?limit=5&mode=live&agentId=production-monitoring", as(t.mgr))).json();
+    expect(runs.items).toEqual([expect.objectContaining({ agentName: expect.any(String), status: "succeeded", source: "api", mode: "live" })]);
+    const run = (await getRun(t.mgr, runs.items[0].id)).json();
+    expect(run.steps.length).toBeGreaterThan(0); expect(run.usage).toMatchObject({ modelCalls: 1 }); expect(run.effective).toMatchObject({ provider: "local", model: "test-model" });
+    expect((await A.call("GET", "/v1/agents/providers", as(t.mgr))).json()).toMatchObject({ items: [{ id: "local" }], configError: null });
   });
 });

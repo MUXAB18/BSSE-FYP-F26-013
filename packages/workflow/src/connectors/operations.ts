@@ -209,7 +209,37 @@ const approvals: Connector = {
   ],
 };
 
-export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting, approvals];
+// =============================================================================================================== agents
+const AGENT_RUN = t.object({
+  id: t.req(t.string()), agentId: t.req(t.string()), agentName: t.req(t.string()), mode: t.req(t.string(), "live or test"),
+  status: t.req(t.string(), "queued, running, succeeded, failed, cancelled or timed_out"), createdAt: t.req(t.datetime()), finishedAt: t.opt(t.datetime()),
+});
+const agentId = z.string().regex(/^[a-z][a-z0-9-]{2,40}$/, "Not an agent id such as delivery-risk");
+const agents: Connector = {
+  id: "agents", description: "AI agents (docs/AGENTS.md). Start a run and read how it ended. An agent only reads company data and writes a result; whatever it suggests reaches people through the approval center, never a record directly.",
+  operations: [
+    op<{ agentId: string; input: Row }, { dryRun: boolean; run?: Row }, Record<string, never>>({
+      id: "agent.request_run", name: "Run an AI agent", description: "Queues a run of one agent for a worker and returns at once with the run's id. The agent reads company data it may see and writes a result; it changes no order, invoice or message. Follow with the agent.run_completed event (or Read an agent run) to use the result. The agent must be switched on, and the person this workflow runs as must be allowed to use it.",
+      effect: "write", approval: "none", permission: "agents.run",
+      idempotency: { kind: "engine_key", service: "AgentsService.startRun (a run with the same key is returned, not queued twice)" }, limits: { timeoutMs: 15_000, retry: WRITE_RETRY },
+      input: t.object({ agentId: t.req(t.string(), "An agent id such as delivery-risk or payment-reminder"), input: t.opt(t.any(), "What the agent works on, as the agent's input schema describes (see the AI agents page)") }),
+      inputCheck: z.object({ agentId, input: z.record(z.string(), z.unknown()).default({}) }), config: noConfig, backedBy: "AgentsService.startRun",
+      output: t.object({ dryRun: t.req(t.boolean(), "True in a rehearsal: nothing was queued"), run: t.opt(AGENT_RUN) }), rehearse: () => ({ dryRun: true }),
+      async run({ ctx, orgId, input, ports }) { return { dryRun: false, run: await ports.agents.request({ orgId, userId: ctx.permissions.userId! }, input, ctx.idempotencyKey) }; },
+    }),
+    op<{ runId: string }, { run: Row }, Record<string, never>>({
+      id: "agent.get_run", name: "Read an agent run", description: "How one agent run is going or ended: its status, its result when it succeeded, why it failed, and the approval it was handed to. Only the person who started the run, or a manager, may read it.",
+      effect: "read", approval: "none", permission: "agents.read", idempotency: none, limits: READ, input: t.object({ runId: t.req(t.string()) }), inputCheck: z.object({ runId: uuid }), config: noConfig, backedBy: "AgentsService.getRun",
+      output: t.object({ run: t.req(t.object({
+        id: t.req(t.string()), agentId: t.req(t.string()), agentName: t.req(t.string()), mode: t.req(t.string()), status: t.req(t.string(), "queued, running, succeeded, failed, cancelled or timed_out"), createdAt: t.req(t.datetime()), finishedAt: t.opt(t.datetime()),
+        result: t.opt(t.any(), "The agent's answer, as its output schema describes. Only when it succeeded."), errorKind: t.opt(t.string()), errorMessage: t.opt(t.string()), approvalId: t.opt(t.string()), approvalStatus: t.opt(t.string()),
+      })) }),
+      async run({ ctx, orgId, input, ports }) { const r = await ports.agents.get({ orgId, userId: ctx.permissions.userId ?? "" }, input.runId); if (!r) throw new PortError("not_found", "Agent run not found"); return { run: r }; },
+    }),
+  ],
+};
+
+export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting, approvals, agents];
 export const connectorOperations = () => CONNECTORS.flatMap((c) => c.operations.map((o) => ({ connector: c.id, op: o as unknown as ConnectorOperation })));
 export const operationType = (id: string) => `sialtrace.${id}`;
 

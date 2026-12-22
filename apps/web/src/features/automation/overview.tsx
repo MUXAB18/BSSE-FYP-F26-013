@@ -8,6 +8,7 @@ import { Empty, Panel, PageHeader, Tabs } from "@/components/ui";
 import { count, dash, duration, percent, relative, shortDateTime, shortId } from "@/lib/automation/format";
 import { useQuery } from "@/lib/automation/hooks";
 import { useSession } from "@/lib/automation/session";
+import { AgentsOverviewPanel } from "./agents";
 import type { Analytics, EventRow, ExecutionRow, Page, Queue, TriggerRow, Workers } from "@/lib/automation/types";
 
 const DAYS = { "7": 7, "30": 30, "90": 90 } as const;
@@ -114,6 +115,7 @@ export function Overview() {
                 )}
               </Panel>
             )}
+            {can("agents.read") && <AgentsOverviewPanel />}
             <Panel flush title="Recent event activity" action={<Link href="/automation/events" className="text-[13px] font-semibold hover:underline">All events</Link>}>
               {events.error && !events.data ? <ErrorState compact error={events.error} onRetry={events.reload} /> : !events.data ? <SkeletonRows rows={3} cols={3} /> : !events.data.items.length ? <Empty title="No events yet">Business events appear here as they happen.</Empty> : (
                 <ul className="px-5 pb-3">{events.data.items.map((ev) => (

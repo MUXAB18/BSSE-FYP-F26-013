@@ -1,5 +1,5 @@
-import { SoonPage } from "@/features/automation/soon";
+import { ModelsPage } from "@/features/automation/agents";
 
-export default function Page() { return <SoonPage page="models" />; }
+export default function Page() { return <ModelsPage />; }
 
 export const instant = false;

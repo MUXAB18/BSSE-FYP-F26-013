@@ -175,8 +175,30 @@ Routes under `/v1/agents`. Permissions: `agents.read`, `agents.run`, `agents.man
 
 - **No real model was exercised.** Providers are tested against a fake HTTP layer and a scripted model. The Ollama, OpenAI-compatible and Anthropic request shapes follow their public APIs but have not been run against the real services. Small local models will follow the strict output schemas less reliably than large ones; the repair round and the limits are there for that, and a failing run is a normal, recorded outcome.
 - **Shipment, evidence, compliance and document data do not exist as records yet.** Those agents work from the text a person supplies in the task input plus order and production reads. They are honest about it in their instructions; none of them can look up a shipment or a certificate.
-- **Agents cannot be started from a workflow yet.** The API and the `agent.run_completed` event are in place; a connector operation `agent.request_run` is a small next step, kept out so that no automatic path can start a model call.
-- **No screens.** This chunk is the backend and its API.
+- **Agents start from a workflow only through the one step below (§11).** A workflow cannot wait inside the step for the answer; it continues from the `agent.run_completed` event.
+- **Screens are on the automation board (§11).** There is still no screen for the approval center itself, so an agent's result is decided from the run's page.
 - **Results are not applied.** Approving an agent's result releases it; turning an order draft into an order is a separate action by a person.
 - **Streaming, fine-tuning, embeddings, long-term memory, per-company providers** are not part of this. Token usage is recorded per run, not priced.
 - The worker imports the API's service files (as it already does for approvals and rules), and one crash window exists: a worker that dies after creating the approval but before finishing the run leaves an approval for a run marked `worker_lost`. The reviewer can reject it.
+
+## 11. On the automation board (`/automation`)
+
+The agents are part of the automation console, in the sidebar under **Intelligence**. Everything below reads and writes through the `/v1/agents` API in §7; the screens add no rules of their own, and each one is checked again by the API on every call.
+
+| Screen | Address | What it does |
+|---|---|---|
+| AI agents | `/automation/agents` | The thirteen agents with state, model, whether a run could reach a model right now, whether the result goes to a person, and the last run. Switch an agent on or pause it. A banner says plainly when no model is connected. |
+| One agent | `/automation/agents/<id>` | Tabs: **Overview** (what it does, its full instructions, input and output formats), **Model & limits** (provider and model chosen from what the server offers, temperature, time and size limits that can only be lowered, "a person must see the result", a company note), **Tools** (each tool with the permission it needs and a switch to take it away), **Try it** (a JSON box filled with an example, a Test run that hands nothing to anyone, and a Run), **Runs**. |
+| Agent runs | `/automation/agents/runs` | Every run, filtered by agent, state and run or test. |
+| One run | `/automation/agents/runs/<id>` | Refreshes while the run is open. Who asked, how long it took, which model, calls and tokens; the result, or why it failed in plain words; every step; the input; a Cancel button. If the result went to the approval center, it is shown here with Approve and Reject for anyone who may decide it. |
+| Models | `/automation/models` | Which models the server has connected and whether each answers (latency, models offered, last error), how many runs wait, and which model each agent uses. With none connected it shows the `.env` lines that connect one. Models are chosen by whoever runs the server; a company can only choose among them. |
+| Overview | `/automation` | A panel with how many agents are on and the latest runs. |
+
+The sidebar items need `agents.read`, like the API. Buttons that change things appear only with `agents.manage` (settings, switching on, tools, test runs) or `agents.run` (run, cancel).
+
+**Workflow steps** (the builder lists them under SialTrace):
+
+- **Run an AI agent** (`sialtrace.agent.request_run`, needs `agents.run`). Input `agentId` and `input` (an object; build it with a Map fields step). It queues a run for the person the workflow runs as and returns the run's id at once. The run is recorded with source `workflow`. A rehearsal queues nothing. The agent must be switched on, and the person must be allowed to use it, exactly as at the agent's page. A full queue is retried; an agent that is off, paused or given the wrong input fails the step with the reason.
+- **Read an agent run** (`sialtrace.agent.get_run`, needs `agents.read`). Returns the status, the result when it succeeded, the failure reason when it did not, and the approval it was handed to. Only the person who started the run, or a manager, may read it.
+- A workflow does not wait for the answer. It continues from the `agent.run_completed` event (trigger `Event`, topic `agent.run_completed`; fields `runId`, `agentId`, `status`, `errorKind`, `approvalId`), then reads the run. Two starting points ship as templates under category *agents*: **Ask the Delivery Risk agent about an order** and **When an agent finishes: ask a manager to look**.
+

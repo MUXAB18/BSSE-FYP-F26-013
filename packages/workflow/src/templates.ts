@@ -41,5 +41,28 @@ export const BUILTIN_TEMPLATES: readonly BuiltinTemplate[] = [
         edge("review", "reviewed", "approved"), edge("review", "not_reviewed", "rejected"), edge("review", "review_expired", "timeout")],
     },
   },
+  {
+    id: "builtin:ask-delivery-risk-agent", name: "Ask the Delivery Risk agent about an order", category: "agents",
+    description: "Started by hand with an order id. Queues a run of the Delivery Risk agent and ends. The agent answers when a worker has run it; use the template below to act on the answer. Needs the agent switched on under AI agents.",
+    graph: {
+      nodes: [node("start", "trigger.manual"),
+        node("args", "data.map_fields", { config: { mapping: { orderId: "orderId" } }, inputs: { source: "trigger" } }),
+        node("ask", "sialtrace.agent.request_run", { inputs: { agentId: '"delivery-risk"', input: "nodes.args.output" } }), end("queued")],
+      edges: [edge("start", "args"), edge("args", "ask"), edge("ask", "queued")],
+    },
+  },
+  {
+    id: "builtin:agent-result-review", name: "When an agent finishes: ask a manager to look", category: "agents",
+    description: "Starts when any AI agent run completes. If it succeeded, reads the result and asks a manager to look at it before anyone relies on it; a run that failed or was cancelled just ends.",
+    graph: {
+      nodes: [node("start", "trigger.event", { config: { topic: "agent.run_completed" } }),
+        node("ok", "control.branch", { config: { expr: 'trigger.status == "succeeded"' } }),
+        node("get", "sialtrace.agent.get_run", { inputs: { runId: "trigger.runId" } }),
+        node("review", "approval.human", { config: { assigneeRole: "manager" }, inputs: { title: '"Review what the " + nodes.get.output.run.agentName + " found"' } }),
+        end("reviewed"), end("not_succeeded"), node("declined", "control.end", { config: { outcome: "failure" } }), node("expired", "control.end", { config: { outcome: "failure" } })],
+      edges: [edge("start", "ok"), edge("ok", "get", "true"), edge("ok", "not_succeeded", "false"), edge("get", "review"),
+        edge("review", "reviewed", "approved"), edge("review", "declined", "rejected"), edge("review", "expired", "timeout")],
+    },
+  },
 ];
 export const builtinTemplate = (id: string) => BUILTIN_TEMPLATES.find((t) => t.id === id);

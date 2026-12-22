@@ -13,6 +13,8 @@ const STATUS: Record<string, Tone> = {
   RUNNING: "info", QUEUED: "info", RECEIVED: "info", DRAINING: "warn", PENDING: "warn", WAITING_APPROVAL: "warn", RETRYING: "warn", PAUSED: "warn", DRAFT: "muted", LEASED: "info", SKIPPED: "muted", SUCCESS: "ok", MATCHED: "info", IGNORED: "muted",
   FAILED: "danger", DEAD: "danger", TIMED_OUT: "danger", REJECTED: "danger", UNRESPONSIVE: "danger", MISSED: "danger", RATE_LIMITED: "warn", DENIED: "danger", ERROR: "danger",
   CANCELLED: "muted", ARCHIVED: "muted", EXPIRED: "muted", STOPPED: "muted", DISCARDED: "muted", disconnected: "muted",
+  // AI agents: a model server that answers, one that does not, one nobody has checked; a step the framework refused; a switched-off agent.
+  UP: "ok", DOWN: "danger", UNKNOWN: "muted", OK: "ok", INACTIVE: "muted", CHANGES_REQUESTED: "warn",
 };
 export const toneOf = (status: string): Tone => STATUS[status] ?? STATUS[status.toUpperCase()] ?? "muted";
 /** One badge for every status the API reports. The colour is never the only signal: the word is always there. */
