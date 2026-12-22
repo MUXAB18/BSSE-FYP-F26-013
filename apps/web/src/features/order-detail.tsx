@@ -279,7 +279,7 @@ function PaymentsTab({ o }: { o: Order }) {
 function ReportsTab({ o }: { o: Order }) {
   const { reports } = useApp();
   const rows = reports.filter((r) => r.orderId === o.id);
-  return <Panel flush>{rows.length ? <ul className="[&>li:first-child]:border-t-0">{rows.map((r) => <ReportRow key={r.id} r={r} href="/reports" />)}</ul> : <Empty title="No reports yet">A report is drafted each time a lot finishes a stage.</Empty>}</Panel>;
+  return <Panel flush>{rows.length ? <ul className="[&>li:first-child]:border-t-0">{rows.map((r) => <ReportRow key={r.id} r={r} href="/reports?tab=buyer" />)}</ul> : <Empty title="No reports yet">A report is drafted each time a lot finishes a stage.</Empty>}</Panel>;
 }
 
 function TraceTab({ o }: { o: Order }) {

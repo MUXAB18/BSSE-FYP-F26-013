@@ -146,7 +146,7 @@ export function reduce(s: AppData, a: Action): AppData {
         };
         out = {
           ...out, reports: [report, ...out.reports],
-          notifications: [{ id: `n-${report.id}`, title: auto ? "Report sent" : "Report waiting for approval", body: `${buyer.name}, ${order.code}`, href: "/reports", at: nowIso(), read: false }, ...out.notifications],
+          notifications: [{ id: `n-${report.id}`, title: auto ? "Report sent" : "Report waiting for approval", body: `${buyer.name}, ${order.code}`, href: "/reports?tab=buyer", at: nowIso(), read: false }, ...out.notifications],
         };
       }
       if (r.completed && buyer && buyer.reportMode === "auto_send") {

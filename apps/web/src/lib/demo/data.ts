@@ -186,10 +186,10 @@ export function buildFullData(): AppData {
     orders, buyers: structuredClone(buyers), leads: structuredClone(leads), vendors: structuredClone(vendors), sections, issues: structuredClone(issues), reports,
     members: structuredClone(members), dailyOutput, crmAuto: { rules: defaultRules(), log: [], dismissed: [] }, delivery: { prefs: {}, items: [] }, links: seedLinks(`${TODAY}T08:00`),
     notifications: [
-      { id: "n1", title: "Report waiting for approval", body: "Nordball Sport GmbH, EX-2027-0031", href: "/reports", at: `${TODAY}T09:12`, read: false },
+      { id: "n1", title: "Report waiting for approval", body: "Nordball Sport GmbH, EX-2027-0031", href: "/reports?tab=buyer", at: `${TODAY}T09:12`, read: false },
       { id: "n2", title: "New issue: workers absent", body: "EX-2027-0031, hand stitching", href: "/orders/o31", at: `${TODAY}T08:40`, read: false },
       { id: "n3", title: "Counts do not match", body: "EX-2027-0034, lot 1 came back 12 short", href: "/orders/o34", at: "2027-02-09T16:15", read: false },
-      { id: "n4", title: "Report sent", body: "Halden & Reeve Ltd, EX-2027-0033", href: "/reports", at: "2027-02-09T14:20", read: true },
+      { id: "n4", title: "Report sent", body: "Halden & Reeve Ltd, EX-2027-0033", href: "/reports?tab=buyer", at: "2027-02-09T14:20", read: true },
     ],
   };
   return { ...full, delivery: seedDelivery(full, `${TODAY}T08:00`) };

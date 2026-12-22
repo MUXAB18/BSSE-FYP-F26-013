@@ -98,7 +98,7 @@ export function Dashboard() {
   for (const { o, m } of overdue)
     todos.push({ key: m.id, rank: 3, icon: Banknote, tone: "text-danger", title: `${m.label} overdue on ${o.code}`, detail: `${money(outstanding(m), o.currency)} from ${buyerName(o.buyerId)}, ${plural(diffDays(m.dueDate!, TODAY), "day")} late`, href: `/orders/${o.id}?tab=payments`, cta: "Open payment" });
   if (pending.length)
-    todos.push({ key: "reports", rank: 1.5, icon: FileCheck2, tone: "text-info", title: `${plural(pending.length, "buyer report")} waiting for approval`, detail: [...new Set(pending.map((r) => buyerName(r.buyerId)))].join(", "), href: "/reports", cta: "Review" });
+    todos.push({ key: "reports", rank: 1.5, icon: FileCheck2, tone: "text-info", title: `${plural(pending.length, "buyer report")} waiting for approval`, detail: [...new Set(pending.map((r) => buyerName(r.buyerId)))].join(", "), href: "/reports?tab=buyer", cta: "Review" });
   for (const i of issues.filter((x) => x.status === "open")) {
     const o = orders.find((x) => x.id === i.orderId);
     todos.push({ key: i.id, rank: 4, icon: TriangleAlert, tone: "text-warn", title: i.description, detail: `${o?.code}, reported by ${i.reportedBy}`, href: `/orders/${i.orderId}?tab=timeline`, cta: "Open" });
