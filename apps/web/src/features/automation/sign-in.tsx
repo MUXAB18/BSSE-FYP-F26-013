@@ -14,7 +14,7 @@ const STEPS: { Icon: LucideIcon; kind: string; title: string; note: string }[] =
 
 /**
  * The automation console's sign-in, at /automation. Clerk signs people in, as in the Exora app, but there is no sign-up here: automations are
- * used only by the administrator, whose account is made in Clerk. Anyone else who signs in is told it is not for them.
+ * used only by the administrator, whose account is made in Clerk. It offers the email and password only (no Google or other social sign-in). Anyone else who signs in is told it is not for them.
  */
 export function AutomationSignIn() {
   const path = usePathname();
@@ -24,9 +24,9 @@ export function AutomationSignIn() {
       <div className="mx-auto mt-6 grid max-w-[1040px] items-center gap-10 lg:mt-[7dvh] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-14">
         <div className="glass-strong rounded-card w-full max-w-[420px] p-7 max-lg:mx-auto">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Sign in to Automation</h1>
-          <p className="mt-1 mb-5 text-[14px] text-muted">Workflows, runs and the queue for your company. Automation is for the administrator only.</p>
-          {/* Clerk's own heading and sign-up link are hidden: this card has its own heading, and nobody signs up here. */}
-          <SignIn routing="hash" fallbackRedirectUrl={path || "/automation"} appearance={{ elements: { header: { display: "none" }, footerAction: { display: "none" } } }} />
+          <p className="mt-1 mb-5 text-[14px] text-muted">Workflows, runs and the queue. Sign in with the administrator email and password. Nobody else, and no other sign-in method, can open this.</p>
+          {/* Clerk's own heading and sign-up link are hidden: this card has its own heading, and nobody signs up here. Google and the other social buttons, the "or" line and the other-method links are hidden too: the administrator signs in with the email and password only. The API is the real gate (it accepts only the verified administrator email), this just stops offering anything else. */}
+          <SignIn routing="hash" fallbackRedirectUrl={path || "/automation"} appearance={{ elements: { header: { display: "none" }, footerAction: { display: "none" }, socialButtonsRoot: { display: "none" }, dividerRow: { display: "none" }, alternativeMethodsBlockButton: { display: "none" } } }} />
           <p className="mt-5 border-t border-line pt-4 text-center text-[13px] text-muted">Looking for the Exora app? <Link href="/login" className="font-semibold text-fg hover:underline">Sign in there</Link></p>
         </div>
 
