@@ -32,6 +32,8 @@ export type Action =
   | { type: "approveReport"; reportId: string }
   | { type: "rejectReport"; reportId: string; reason: string }
   | { type: "editReport"; reportId: string; template: string }
+  | { type: "invoiceSent"; orderId: string; milestoneId: string; at: string; reminder: boolean }
+  | { type: "receiptReverse"; orderId: string; milestoneId: string }
   | { type: "receipt"; orderId: string; milestoneId: string; amountMinor: number; receivedAt: string; reference: string }
   | { type: "updateBuyer"; buyerId: string; patch: Partial<Omit<Buyer, "id" | "crm">> }
   | { type: "addBuyer"; buyer: Buyer }
@@ -219,6 +221,14 @@ export function reduce(s: AppData, a: Action): AppData {
       return { ...s, reports: s.reports.map((r) => (r.id === a.reportId ? { ...r, status: "rejected", rejectReason: a.reason } : r)) };
     case "editReport":
       return { ...s, reports: s.reports.map((r) => (r.id === a.reportId ? { ...r, template: a.template } : r)) };
+    case "invoiceSent":
+      return editOrder(s, a.orderId, (o) => log({
+        ...o, milestones: o.milestones.map((m) => (m.id === a.milestoneId ? (a.reminder ? { ...m, reminders: [...(m.reminders ?? []), a.at] } : { ...m, sentAt: m.sentAt ?? a.at }) : m)),
+      }, a.reminder ? "invoice.reminder" : "invoice.sent", a.reminder ? "Payment reminder prepared" : "Invoice prepared to send"));
+    case "receiptReverse":
+      return editOrder(s, a.orderId, (o) => log({
+        ...o, milestones: o.milestones.map((m) => (m.id === a.milestoneId ? { ...m, receipts: m.receipts.slice(0, -1) } : m)),
+      }, "payment.reversed", "Last payment taken back (marked unpaid)"));
     case "receipt":
       return editOrder(s, a.orderId, (o) => log({
         ...o, milestones: o.milestones.map((m) => (m.id === a.milestoneId

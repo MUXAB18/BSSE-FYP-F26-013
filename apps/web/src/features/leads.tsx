@@ -1,6 +1,6 @@
 "use client";
 
-import { ArrowLeft, Check, MapPin, Plus, UserCheck } from "lucide-react";
+import { ArrowLeft, CalendarCheck, Check, Funnel, Gauge, MapPin, Plus, Scale, TriangleAlert, UserCheck } from "lucide-react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { canConvert, isOpen, LEAD_STAGES, nextTask, scoreLead, stageLabel } from
 import { addDays, diffDays, fmtDate, money, num, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Currency, Lead, LeadStage } from "@/lib/types";
+import { Chip, MiniCard } from "./dashboard-overview";
 import { ODDS } from "./deal";
 import { contactError, ContactsPanel, MessagesPanel, QuickActions, TasksPanel } from "./crm-panels";
 
@@ -36,7 +37,7 @@ export function Leads() {
   return (
     <>
       <PageHeader title="Leads" sub={`${plural(open.length, "open lead")}, ${open.filter((l) => scoreLead(l, TODAY).grade === "Hot").length} hot`}>
-        <Tabs label="View" value={view} onChange={(v) => (v === "forecast" ? router.push("/forecast") : router.replace(v === "pipeline" ? "/leads?view=pipeline" : "/leads", { scroll: false }))} items={[["list", "Work list"], ["pipeline", "Pipeline"], ["forecast", "Forecast"]]} />
+        <Tabs label="View" value={view} onChange={(v) => (v === "forecast" ? router.push("/forecast") : router.replace(v === "pipeline" ? "/leads?view=pipeline" : "/leads", { scroll: false }))} items={[["list", "List"], ["pipeline", "Board"], ["forecast", "Forecast"]]} />
         <Link href="/leads?new=1" scroll={false} className={btn("primary")}><Plus size={17} aria-hidden />Add lead</Link>
       </PageHeader>
       {view === "pipeline" ? <Pipeline /> : (
@@ -123,18 +124,35 @@ const totals = (ls: Lead[]) => {
 };
 
 function Pipeline() {
-  const { leads, dispatch } = useApp();
+  const { leads: everyone, dispatch } = useApp();
+  const [src, setSrc] = useState("");
+  const leads = src ? everyone.filter((l) => l.source === src) : everyone;
+  const owners = [...new Set(everyone.map((l) => l.owner))];
   const [over, setOver] = useState<LeadStage | null>(null);
   const open = leads.filter(isOpen);
   const won = leads.filter((l) => l.stage === "won"), lost = leads.filter((l) => l.stage === "lost");
   const rate = won.length + lost.length ? Math.round((won.length / (won.length + lost.length)) * 100) : null;
-  const hot = open.filter((l) => scoreLead(l, TODAY).grade === "Hot");
   const late = open.filter((l) => (nextTask(l.crm.tasks)?.due ?? "9") < TODAY);
-  const stats: [string, string, string][] = [["In the pipeline", totals(open), plural(open.length, "open lead")], ["Hot leads", String(hot.length), "ready to close"], ["Win rate", rate === null ? "–" : `${rate}%`, `${won.length} won, ${lost.length} lost`], ["Follow-ups late", String(late.length), late.length ? "need a call today" : "all on time"]];
+  const month = TODAY.slice(0, 7);
+  const closing = open.filter((l) => (nextTask(l.crm.tasks)?.due ?? "").startsWith(month));
+  const sizes = new Map<Currency, number[]>();
+  for (const l of open) sizes.set(l.currency, [...(sizes.get(l.currency) ?? []), l.valueMinor]);
+  const avg = [...sizes].map(([c, v]) => money(Math.round(v.reduce((t, x) => t + x, 0) / v.length), c)).join(" · ") || "–";
+  const bars = (items: number[], on?: (i: number) => boolean) => <span aria-hidden className="flex h-10 items-end gap-[3px]">{items.slice(0, 16).map((v, i) => <span key={i} className={`w-[3px] rounded-full ${on?.(i) ? "bg-fg" : "bg-fg/30"}`} style={{ height: `${Math.max((v / Math.max(...items, 1)) * 100, 12)}%` }} />)}</span>;
   const max = Math.max(...LEAD_STAGES.map((s) => leads.filter((l) => l.stage === s.code).length), 1);
   return (
     <>
-      <div className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(([l, v, n]) => <div key={l} className="rounded-card bg-surface p-4"><p className="text-[13px] text-muted">{l}</p><p className="figure mt-1 truncate text-[26px] font-semibold tabular-nums">{v}</p><p className="mt-1 text-[11px] text-muted">{n}</p></div>)}</div>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <span className="flex items-center gap-2"><span className="flex -space-x-2" aria-label={`Handled by ${owners.join(", ")}`}>{owners.map((o) => <Avatar key={o} name={o} size={30} className="ring-2 ring-white dark:ring-line" />)}</span><span className="text-[12px] text-muted">{plural(owners.length, "person", "people")} working leads</span></span>
+        <select aria-label="Where the lead came from" value={src} onChange={(e) => setSrc(e.target.value)} className="min-h-[38px] rounded-full bg-surface px-4 text-[13px] font-semibold ring-1 ring-white/80 ring-inset dark:ring-line"><option value="">All sources</option>{["Trade fair", "Website", "Referral", "LinkedIn", "Marketplace"].map((x) => <option key={x}>{x}</option>)}</select>
+      </div>
+      <div className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-5">
+        <MiniCard icon={Funnel} label="Open pipeline" value={totals(open)} chip={<Chip tone="muted">{plural(open.length, "lead")}</Chip>} href="/leads?view=pipeline" visual={bars(open.map((l) => l.valueMinor), (i) => i === 0)} />
+        <MiniCard icon={Scale} label="Weighted" value={weighted(open)} chip={<Chip tone="muted">by stage chance</Chip>} href="/forecast" visual={bars(LEAD_STAGES.filter((x) => ODDS[x.code] > 0 && ODDS[x.code] < 1).map((x) => ODDS[x.code]), () => true)} />
+        <MiniCard icon={CalendarCheck} label="Next step this month" value={String(closing.length)} chip={<Chip tone="ok">{plural(closing.length, "lead")}</Chip>} href="/calendar" visual={<span aria-hidden className="grid grid-cols-5 gap-[3px]">{open.slice(0, 15).map((l) => <span key={l.id} className={`h-[7px] w-[7px] rounded-full ${closing.includes(l) ? "bg-fg" : "bg-fg/25"}`} />)}</span>} />
+        <MiniCard icon={TriangleAlert} label="Stalled" value={String(late.length)} chip={<Chip tone={late.length ? "danger" : "ok"}>{late.length ? "follow up late" : "all on time"}</Chip>} href="/leads" visual={bars(late.length ? late.map((l) => l.valueMinor) : [1], () => true)} />
+        <MiniCard icon={Gauge} label="Avg. lead size" value={avg} chip={<Chip tone="muted">{rate === null ? "no wins yet" : `${rate}% win rate`}</Chip>} href="/leads" visual={<span aria-hidden />} />
+      </div>
       <div className="relative flex gap-4 overflow-x-auto pb-3" tabIndex={0} role="region" aria-label="Lead pipeline">
         {LEAD_STAGES.map((s) => { const rows = leads.filter((l) => l.stage === s.code); const drop = s.code !== "won"; return (
           <section key={s.code} aria-label={s.label} onDragOver={(e) => { if (drop) { e.preventDefault(); setOver(s.code); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { setOver(null); if (drop) dispatch({ type: "moveLead", leadId: e.dataTransfer.getData("text/plain"), to: s.code }); }}
@@ -147,9 +165,11 @@ function Pipeline() {
                 <div className="flex items-start gap-2.5"><Avatar name={l.crm.contacts[0]?.name ?? l.company} size={32} /><span className="min-w-0 flex-1"><Link href={`/leads/${l.id}`} className="block truncate text-[14px] font-semibold hover:underline">{l.company}</Link><span className="block truncate text-[12px] text-muted">{templateById(l.templateId).name}</span></span>
                   <span title={`${sc.grade} lead`} className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${sc.grade === "Hot" ? "bg-danger-soft text-danger-ink" : sc.grade === "Warm" ? "bg-warn-soft text-warn-ink" : "bg-sunken text-muted"}`}>{sc.score}<span className="sr-only"> points, {sc.grade}</span></span></div>
                 <div className="mt-3 flex items-end justify-between gap-2"><span className="figure text-[18px] font-semibold tabular-nums">{money(l.valueMinor, l.currency)}</span><span className="text-[11px] text-muted">{num(l.quantity)} pcs</span></div>
+                {isOpen(l) && <span className="mt-2.5 flex items-center gap-2" title={`${Math.round(ODDS[l.stage] * 100)}% chance, a planning guess by step`}><span aria-hidden className="h-1 flex-1 overflow-hidden rounded-full bg-fg/10"><span className="block h-full rounded-full bg-fg" style={{ width: `${ODDS[l.stage] * 100}%` }} /></span><span className="text-[11px] font-semibold text-muted tabular-nums">{Math.round(ODDS[l.stage] * 100)}%</span></span>}
                 {isOpen(l) && <p className={`mt-2 truncate text-[11px] ${isLate ? "font-semibold text-danger-ink" : "text-muted"}`}>{n ? `${isLate ? "Late: " : ""}${n.text}, ${fmtDate(n.due)}` : "No next step"}</p>}
                 {isOpen(l) && <select aria-label={`Move ${l.company}`} value={l.stage} onChange={(e) => dispatch({ type: "moveLead", leadId: l.id, to: e.target.value as LeadStage })} className="mt-2.5 min-h-8 w-full rounded-full bg-sunken px-3 text-[12px]">{LEAD_STAGES.filter((x) => x.code !== "won").map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select>}
               </li>); })}{!rows.length && <li className="rounded-[18px] border border-dashed border-fg/20 p-4 text-center text-[12px] text-muted">{drop ? "No leads at this step" : "Quoted leads you make customers show here"}</li>}</ul>
+            {isOpen({ stage: s.code } as Lead) && <Link href="/leads?new=1" scroll={false} className="mt-3 flex min-h-9 items-center justify-center gap-1.5 rounded-full text-[12px] font-semibold text-muted hover:bg-sunken hover:text-fg"><Plus size={13} aria-hidden />Add lead</Link>}
             <div className="mt-auto flex items-end justify-between gap-2 border-t border-line/60 px-1.5 pt-3 text-[11px] text-muted"><span>{s.code === "won" ? "Won" : "Weighted"}<b className="figure mt-0.5 block text-[14px] text-fg tabular-nums">{s.code === "won" ? totals(rows) : weighted(rows)}</b></span><span className="text-right">Avg age<b className="mt-0.5 block text-[14px] text-fg tabular-nums">{rows.length ? `${Math.round(rows.reduce((t, l) => t + diffDays(l.createdAt, TODAY), 0) / rows.length)}d` : "–"}</b></span></div>
           </section>); })}
       </div>

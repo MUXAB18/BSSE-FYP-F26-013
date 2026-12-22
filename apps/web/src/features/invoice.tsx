@@ -1,13 +1,16 @@
 "use client";
 
-import { ArrowLeft, Check, CircleDollarSign, Copy, Eye, FileText, Printer, Send, Wallet } from "lucide-react";
+import { ArrowLeft, Bell, Check, CircleDollarSign, Copy, FileText, Mail, Printer, RotateCcw, Send, Wallet } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { Button, Empty, PageHeader, Tabs } from "@/components/ui";
 import { TODAY } from "@/lib/demo/catalog";
-import { milestoneStatus, outstanding, received } from "@/lib/domain/payments";
+import { invoiceCode, invoiceStatus, issuedOn } from "@/lib/domain/invoices";
+import { outstanding, received } from "@/lib/domain/payments";
 import { diffDays, fmtDate, fmtDateTime, money } from "@/lib/format";
 import { useApp } from "@/lib/store";
+import { InvoicePill, useInvoiceActions } from "./invoice-actions";
 import { ReceiptModal } from "./receipt-modal";
 
 /** One payment of an order shown as an invoice: the document, what is still owed, and what happened to it. */
@@ -16,23 +19,28 @@ export function Invoice({ id }: { id: string }) {
   const [tab, setTab] = useState<"preview" | "payments" | "activity">("preview");
   const [pay, setPay] = useState(false);
   const [copied, setCopied] = useState(false);
+  const act = useInvoiceActions();
+  const wantsPrint = useSearchParams().get("print") === "1";
+  useEffect(() => { if (!wantsPrint) return; const t = window.setTimeout(() => window.print(), 600); return () => window.clearTimeout(t); }, [wantsPrint]);
   const order = orders.find((o) => o.milestones.some((m) => m.id === id));
   const m = order?.milestones.find((x) => x.id === id);
   if (!order || !m) return <><PageHeader title="Invoice" /><Empty title="This invoice does not exist"><Link href="/payments" className="underline">Back to payments</Link></Empty></>;
   const buyer = buyers.find((b) => b.id === order.buyerId);
   const contact = buyer?.crm.contacts[0];
-  const n = order.milestones.indexOf(m) + 1;
-  const code = `INV-${order.code.replace("EX-", "")}-${String(n).padStart(2, "0")}`;
-  const issued = order.events[0]?.at.slice(0, 10) ?? TODAY;
+  const code = invoiceCode(order, m);
+  const issued = issuedOn(order) ?? TODAY;
   const total = order.quantity * order.unitPriceMinor;
   const share = total ? Math.round((m.amountMinor / total) * 100) : 0;
   const got = received(m), owed = outstanding(m);
   const paidOn = m.receipts.at(-1);
-  const st = milestoneStatus(m, TODAY);
+  const { status: st } = invoiceStatus(m, TODAY);
+  const late = st === "overdue" || st === "due_today" || st === "partially_paid";
   const left = m.dueDate ? diffDays(TODAY, m.dueDate) : null;
   const cur = order.currency;
   const timeline: { at: string; text: string; icon: typeof Check }[] = [
     { at: issued, text: `Order ${order.code} confirmed`, icon: FileText },
+    ...(m.sentAt ? [{ at: m.sentAt.slice(0, 10), text: "Invoice sent to the customer", icon: Mail }] : []),
+    ...(m.reminders ?? []).map((r) => ({ at: r.slice(0, 10), text: "Payment reminder sent", icon: Bell })),
     ...(m.dueDate ? [{ at: m.dueDate, text: `${m.label} due${m.beforeShipment ? " before shipping" : ""}`, icon: Send }] : []),
     ...m.receipts.map((r) => ({ at: r.receivedAt, text: `${money(r.amountMinor, cur)} received${r.reference ? `, ref ${r.reference}` : ""}`, icon: CircleDollarSign })),
   ].sort((a, b) => a.at.localeCompare(b.at));
@@ -46,7 +54,7 @@ export function Invoice({ id }: { id: string }) {
           <Link href="/payments" className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-surface px-4.5 text-sm font-semibold ring-1 ring-white/80 ring-inset hover:bg-solid dark:ring-line"><ArrowLeft size={15} aria-hidden />Payments</Link>
           <Button onClick={() => window.print()}><Printer size={15} aria-hidden />PDF</Button>
           <Link href={`/orders/${order.id}?tab=payments`} className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-surface px-4.5 text-sm font-semibold ring-1 ring-white/80 ring-inset hover:bg-solid dark:ring-line">Order</Link>
-          {owed > 0 && <Button variant="primary" onClick={() => setPay(true)}><Wallet size={15} aria-hidden />Record payment</Button>}
+          {owed > 0 && <a href={act.mailTo(order, m, late)} onClick={() => act.record(order, m, late)} className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-primary px-4.5 py-2 text-sm font-semibold whitespace-nowrap text-on-primary hover:bg-primary-hover">{late ? <Bell size={15} aria-hidden /> : <Send size={15} aria-hidden />}{late ? "Send reminder" : m.sentAt ? "Send again" : "Send invoice"}</a>}
         </div>
       </div>
       <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
@@ -78,11 +86,12 @@ export function Invoice({ id }: { id: string }) {
 
         <aside className="no-print grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-1">
           <section aria-labelledby="due" className="rounded-card bg-surface p-5">
-            <div className="flex items-center justify-between"><h2 id="due" className="text-[13px] text-muted">Amount due</h2><span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Eye size={12} aria-hidden />{st === "paid" ? "Settled" : st === "overdue" ? "Overdue" : "Open"}</span></div>
+            <div className="flex items-center justify-between"><h2 id="due" className="text-[13px] text-muted">Amount due</h2><InvoicePill m={m} /></div>
             <p className="figure mt-2 text-[34px] font-semibold tabular-nums">{money(owed, cur)}</p>
             <div role="meter" aria-label="Paid" aria-valuenow={m.amountMinor ? Math.round((got / m.amountMinor) * 100) : 0} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-1.5 overflow-hidden rounded-full bg-fg/10"><div className="h-full rounded-full bg-ok" style={{ width: `${m.amountMinor ? (got / m.amountMinor) * 100 : 0}%` }} /></div>
             <p className="mt-1.5 flex justify-between text-[11px] text-muted"><span className="font-semibold text-ok-ink">{money(got, cur)} paid</span><span>{left === null ? "No due date" : owed === 0 ? "Done" : left >= 0 ? `${left} days left` : `${-left} days late`}</span></p>
-            <div className="mt-4 flex gap-2">{owed > 0 ? <Button variant="primary" className="flex-1" onClick={() => setPay(true)}>Record payment</Button> : <span className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary"><Check size={15} aria-hidden />Paid in full</span>}<Button onClick={copy}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy link"}</Button></div>
+            <div className="mt-4 grid gap-2">{owed > 0 ? <Button variant="primary" onClick={() => act.markPaid(order, m)}><Check size={15} aria-hidden />Mark as paid</Button> : <span className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary"><Check size={15} aria-hidden />Paid in full</span>}
+              <div className="grid grid-cols-2 gap-2">{owed > 0 ? <Button onClick={() => setPay(true)}><Wallet size={14} aria-hidden />Record payment</Button> : <Button onClick={() => act.markUnpaid(order, m)}><RotateCcw size={14} aria-hidden />Mark as unpaid</Button>}<Button onClick={copy}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy link"}</Button></div></div>
           </section>
           <section aria-labelledby="tl" className="rounded-card bg-surface p-5"><h2 id="tl" className="text-[15px] font-semibold">Timeline</h2>
             <ol className="mt-4 space-y-4">{timeline.map((t, i) => <li key={i} className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken"><t.icon size={14} aria-hidden /></span><span><span className="block text-[13px] font-semibold">{t.text}</span><span className="text-[11px] text-muted">{fmtDate(t.at)}</span></span></li>)}</ol></section>

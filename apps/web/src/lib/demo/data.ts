@@ -3,7 +3,7 @@ import { seedLinks } from "../domain/flows";
 import { seedDelivery } from "../domain/delivery";
 import { buildMilestones } from "../domain/payments";
 import { splitIntoLots } from "../domain/orders";
-import { addDays, isSunday, num } from "../format";
+import { addDays, diffDays, isSunday, num } from "../format";
 import { buyers, leads } from "./crm";
 import type { AppData, Assignee, Currency, Incoterm, Issue, Lot, LotStage, Order, OrderEvent, OrderStatus, Report } from "../types";
 import { defaultSection, members, ownSections, sections, stageName, templateById, TODAY, vendors } from "./catalog";
@@ -109,7 +109,10 @@ function makeOrder(s: Spec): Order {
   const ship = s.promised || s.requested!;
   const milestones = buildMilestones(s.terms, s.qty * s.price, s.confirmed, ship, id).map((m, i) => {
     const part = s.paid[i] ?? 0;
-    return part ? { ...m, receipts: [{ id: `${m.id}-r1`, amountMinor: Math.round(m.amountMinor * part), receivedAt: i === 0 ? addDays(s.confirmed, 4) : addDays(ship, -4), reference: `TT-${hash(m.id) % 90000 + 10000}` }] } : m;
+    // An invoice goes out about ten days before it is due, if that day has passed. Draft orders have none yet.
+    const sentAt = s.status !== "draft" && m.dueDate && diffDays(TODAY, addDays(m.dueDate, -10)) <= 0 ? addDays(m.dueDate, -10) : undefined;
+    const base = sentAt ? { ...m, sentAt } : m;
+    return part ? { ...base, receipts: [{ id: `${m.id}-r1`, amountMinor: Math.round(m.amountMinor * part), receivedAt: i === 0 ? addDays(s.confirmed, 4) : addDays(ship, -4), reference: `TT-${hash(m.id) % 90000 + 10000}` }] } : base;
   });
   return {
     id, code: `EX-2027-${String(s.n).padStart(4, "0")}`, buyerPoNo: s.po, buyerId: s.buyer, status: s.status, templateId: s.tpl,

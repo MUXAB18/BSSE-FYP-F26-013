@@ -6,6 +6,7 @@ import { activeLoad, addWorkingDays, classifyRisk, computePromise } from "./dpe"
 import { extractOrder } from "./intake";
 import { applyProgress, canTransition, ORDER_TRANSITIONS, producedPct, splitIntoLots } from "./orders";
 import { buildMilestones, milestoneStatus, orderTotal } from "./payments";
+import { agingBucket, daysToPay, invoiceCode, invoiceStatus, reminderDue } from "./invoices";
 import { validateReport } from "./reports";
 import { buildChain, firstBroken } from "./trace";
 import { toCsv } from "../csv";
@@ -360,5 +361,52 @@ describe("send-it-yourself links", () => {
     expect(manualLinks("whatsapp", "", "x")).toEqual([]);
     expect(manualLinks("email", "not an email", "x")).toEqual([]);
     expect(manualLinks("portal", "Customer portal", "x")).toEqual([]);
+  });
+});
+
+describe("invoices", () => {
+  const mk = (over: Partial<ReturnType<typeof buildMilestones>[number]> = {}) => ({ ...buildMilestones("TT 30/70", 100_000, "2027-01-01", "2027-02-01", "x")[1], ...over });
+  it("moves from draft to sent to due today to overdue", () => {
+    expect(invoiceStatus(mk(), "2027-01-10").status).toBe("draft");
+    expect(invoiceStatus(mk({ sentAt: "2027-01-05" }), "2027-01-10").status).toBe("sent");
+    expect(invoiceStatus(mk({ sentAt: "2027-01-05" }), "2027-02-01").status).toBe("due_today");
+    expect(invoiceStatus(mk({ sentAt: "2027-01-05" }), "2027-02-11")).toEqual({ status: "overdue", days: 10 });
+  });
+  it("shows part and full payment, and lateness wins over a part-payment", () => {
+    const part = { id: "r", amountMinor: 1000, receivedAt: "2027-02-03", reference: "" };
+    expect(invoiceStatus(mk({ receipts: [part] }), "2027-01-20").status).toBe("partially_paid");
+    expect(invoiceStatus(mk({ receipts: [part] }), "2027-02-05").status).toBe("overdue");
+    expect(invoiceStatus(mk({ receipts: [{ ...part, amountMinor: 70_000 }] }), "2027-02-05").status).toBe("paid");
+  });
+  it("sends a reminder only when late or due and none went out within 7 days", () => {
+    expect(reminderDue(mk({ sentAt: "2027-01-05" }), "2027-01-20")).toBe(false);
+    expect(reminderDue(mk({ sentAt: "2027-01-05" }), "2027-02-12")).toBe(true);
+    expect(reminderDue(mk({ sentAt: "2027-01-05", reminders: ["2027-02-10"] }), "2027-02-12")).toBe(false);
+    expect(reminderDue(mk({ sentAt: "2027-01-05", reminders: ["2027-02-10"] }), "2027-02-17")).toBe(true);
+  });
+  it("buckets lateness and counts days to pay", () => {
+    expect(["2027-02-01", "2027-02-02", "2027-03-04", "2027-04-03"].map((t) => agingBucket(mk(), t))).toEqual([0, 1, 2, 3]);
+    const o = buildDemoData().orders.find((x) => x.milestones.some((m) => m.receipts.length))!;
+    const m = o.milestones.find((x) => x.receipts.length && invoiceStatus(x, TODAY).status === "paid");
+    expect(invoiceCode(o, o.milestones[0])).toMatch(/^INV-2027-\d{4}-01$/);
+    if (m) expect(daysToPay(o, m)).toBeGreaterThanOrEqual(0);
+  });
+  it("marks unpaid by taking back the last payment", () => {
+    const d = buildDemoData();
+    const o = d.orders.find((x) => x.milestones.some((m) => invoiceStatus(m, TODAY).status === "paid"))!;
+    const m = o.milestones.find((x) => invoiceStatus(x, TODAY).status === "paid")!;
+    const n = m.receipts.length;
+    const next = reduce(d, { type: "receiptReverse", orderId: o.id, milestoneId: m.id });
+    expect(next.orders.find((x) => x.id === o.id)!.milestones.find((x) => x.id === m.id)!.receipts).toHaveLength(n - 1);
+  });
+  it("notes when an invoice or reminder is prepared", () => {
+    const d = buildDemoData();
+    const o = d.orders.find((x) => x.milestones.some((m) => invoiceStatus(m, TODAY).status === "draft"))!;
+    const m = o.milestones.find((x) => invoiceStatus(x, TODAY).status === "draft")!;
+    const a = reduce(d, { type: "invoiceSent", orderId: o.id, milestoneId: m.id, at: `${TODAY}T09:00`, reminder: false });
+    const m2 = a.orders.find((x) => x.id === o.id)!.milestones.find((x) => x.id === m.id)!;
+    expect(invoiceStatus(m2, TODAY).status).toBe("sent");
+    const b = reduce(a, { type: "invoiceSent", orderId: o.id, milestoneId: m.id, at: `${TODAY}T10:00`, reminder: true });
+    expect(b.orders.find((x) => x.id === o.id)!.milestones.find((x) => x.id === m.id)!.reminders).toEqual([`${TODAY}T10:00`]);
   });
 });

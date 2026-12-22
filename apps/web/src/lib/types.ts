@@ -132,6 +132,10 @@ export interface Milestone {
   /** True when the money must arrive before goods leave. */
   beforeShipment: boolean;
   receipts: Receipt[];
+  /** When the invoice was sent to the buyer. Not set until then. */
+  sentAt?: string;
+  /** When reminders were sent. */
+  reminders?: string[];
 }
 
 export interface OrderEvent {
