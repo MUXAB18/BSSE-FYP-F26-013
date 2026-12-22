@@ -16,6 +16,7 @@
     "dev:worker": "npm run dev --workspace=@exora/worker",
     "db:migrate": "npm run db:migrate --workspace=@exora/db",
     "db:deploy": "npm run db:deploy --workspace=@exora/db",
+    "db:check": "npm run db:check --workspace=@exora/db",
     "db:generate": "npm run db:generate --workspace=@exora/db",
     "db:seed": "npm run db:seed --workspace=@exora/db",
     "db:seed:automation": "npm run seed:automation --workspace=@exora/api",

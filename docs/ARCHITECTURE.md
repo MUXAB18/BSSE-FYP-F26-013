@@ -366,6 +366,39 @@ flowchart TB
 - Key metrics: request rate, latency and errors; queue depth and age; job failures; LLM tokens and cost per org; report generation time; sync lag.
 - Alerts: queue age > 5 min, DLQ > 0, error rate > 2%, DB CPU > 80%.
 
+### 9.5 Connecting a Neon Postgres database
+
+Neon is hosted Postgres. The app needs no code change to use it: only two connection strings in the root `.env`. You create the Neon account and project yourself; no secret is shared with anyone else or committed.
+
+**Steps**
+1. Sign up at neon.com and create a project: name `exora`, Postgres 17 (local is 16; both work), the AWS region nearest you (Singapore, `ap-southeast-1`, for Pakistan). Keep the default database `neondb` and role `neondb_owner`.
+2. In the project dashboard press **Connect**. Two strings are needed:
+   - **Pooled:** turn **Connection pooling** on and copy the string. Its host contains `-pooler`. This is `DATABASE_URL`, used by the API and worker.
+   - **Direct:** turn **Connection pooling** off and copy again. Same string without `-pooler`. This is `DIRECT_URL`, used for migrations (Prisma takes an advisory lock that a pooler breaks).
+3. Edit the root `.env` yourself: comment out the local `DATABASE_URL`, add the two Neon lines (see `.env.example`). Copy each string whole, `?sslmode=require` included. Do not paste them into a chat, an issue or a commit.
+4. `npm run db:check` must print `Ready.` for both connections.
+5. `npm run db:deploy` creates every table, policy and trigger (migrations run on the direct string).
+6. `npm run db:seed` for the demo company and a sample customer, then `npm run db:seed:automation` to make `admin@exora.com` its owner.
+7. Restart `npm run dev:api` and `npm run dev:worker`. The web app never touches the database.
+
+**Switching back** to local is swapping the lines in `.env`; the local database is untouched. Local data is not copied to Neon: seed it again, or make demo data through the app. Keep `TEST_DATABASE_URL` on a local `*_test` database, because the tests wipe whatever they point at.
+
+**Things to know**
+- `db:check` and the client treat a `-pooler` host specially: they leave out the `-c timezone=UTC` startup option, which poolers refuse. Neon servers run in UTC, so nothing changes for the data.
+- The free plan scales the database to zero after a few minutes idle, so the first request after a pause is slower (and a connection may time out once: retry). Use a Neon branch (`dev`) to try risky changes on a copy.
+- `neondb_owner` bypasses row-level security, as the local superuser role does, so company isolation rests on `tenantClient` filtering by `org_id` (rule 1 in AGENTS.md). Running the app as a restricted role that RLS applies to is possible hardening that has not been built or tested.
+- Never run `prisma migrate dev` against Neon; use `db:deploy` there (CI/CD rule above).
+
+**Troubleshooting**
+| Message | Meaning and fix |
+|---|---|
+| `password authentication failed` | The password in the string is wrong or was reset. Copy a fresh string from Connect. |
+| `P1001 Can't reach database server` / timeout | Neon may be waking up (retry), the host was mistyped, or port 5432 is blocked on that network. |
+| `P3005 The database schema is not empty` | The database has tables but no migration history. On Neon this only happens if something else created tables: use a new empty branch, or baseline with `prisma migrate resolve --applied <name>` for the migrations whose tables already exist, then `db:deploy`. |
+| `db:deploy` hangs | `DIRECT_URL` is missing or is the pooled string. |
+| `P3009` / a migration "failed halfway" | Fix the cause, then `npx prisma migrate resolve --rolled-back <migration name>` in `packages/db`, and run `db:deploy` again. |
+| `SSL` / `no pg_hba.conf entry` | The string lost `?sslmode=require`. |
+
 ## 10. Scalability and performance notes
 
 - The API is stateless and scales horizontally. SSE connections use Redis pub/sub, so any instance can serve any client.

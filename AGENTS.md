@@ -62,7 +62,7 @@ npm run dev:mobile                # Expo dev server → scan the QR with Expo Go
 npm run lint:web
 # apps/mobile: npx expo install <pkg> · npx expo lint · npx tsc --noEmit
 npm run dev:api · npm run dev:worker      # needs DATABASE_URL in .env (see .env.example); PROVIDERS=fake
-npm run db:deploy · npm run db:seed · npm run db:generate
+npm run db:deploy · npm run db:seed · npm run db:generate · npm run db:check   # db:check tests DATABASE_URL and DIRECT_URL (Neon: docs/ARCHITECTURE.md 9.5)
 npm run test:server · npm run typecheck:server   # tests need a *_test Postgres (TEST_DATABASE_URL)
 # Linked accounts need ENCRYPTION_KEY; worker CONNECTORS=fake (default) or live. See docs/INTEGRATIONS.md.
 # Every API route needs @Public, @UserOnly or @Requires(permission) (deny by default). API needs JWT_SECRET in .env.
