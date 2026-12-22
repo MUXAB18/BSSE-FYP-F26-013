@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
+  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
@@ -135,11 +135,23 @@ function Rail({ onGo }: { onGo: () => void }) {
       <div className={`glass flex items-center gap-1 rounded-[28px] p-1.5 lg:w-14 lg:flex-col lg:items-stretch ${GROW}`}>
         <ThemeButton className={tool} />
         <Link href="/settings" onClick={onGo} aria-label="Settings" aria-current={path === "/settings" ? "page" : undefined} className={`${tool} ${path === "/settings" ? "bg-solid text-fg shadow-[0_2px_8px_rgb(40_52_100/0.2)]" : ""}`}><Settings size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>Settings</span></Link>
+        <SignOutButton className={tool} />
         <Link href="/profile" onClick={onGo} aria-label={`${me.name}, my profile`} aria-current={path === "/profile" ? "page" : undefined} className="flex h-11 items-center gap-3 overflow-hidden rounded-full max-lg:w-11 lg:w-full lg:pl-1"><Avatar name={me.name} photo={me.photo} size={36} /><span className={`text-[14px] font-semibold ${LBL}`}>{me.name}</span></Link>
         <span className="ml-1 min-w-0 lg:hidden"><span className="block truncate text-sm leading-tight font-semibold">{me.name}</span><span className="block text-[12px] text-muted">My profile</span></span>
       </div>
       {tip && <span role="presentation" className="pointer-events-none fixed left-[86px] z-50 -translate-y-1/2 rounded-full bg-primary px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-on-primary shadow-float max-lg:hidden" style={{ top: tip.top }}>{tip.text}</span>}
     </div>
+  );
+}
+
+function SignOutButton({ className }: { className: string }) {
+  const router = useRouter();
+  const [busy, setBusy] = useState(false);
+  const out = async () => { setBusy(true); await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined); router.push("/login"); router.refresh(); };
+  return (
+    <button type="button" onClick={() => void out()} disabled={busy} className={className}>
+      <LogOut size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>{busy ? "Signing out" : "Sign out"}</span>
+    </button>
   );
 }
 

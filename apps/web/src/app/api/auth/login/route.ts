@@ -1,8 +1,7 @@
-import { cookies } from "next/headers";
 import { z } from "zod";
+import { API, setTokens } from "@/lib/session";
 
 const body = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128), keep: z.boolean().optional() }).strict();
-const API = process.env.API_URL ?? "http://127.0.0.1:4000/v1";
 
 /**
  * Signs in through the Exora API. The browser never sees the tokens: they are kept in httpOnly cookies,
@@ -22,9 +21,6 @@ export async function POST(req: Request) {
   if (res.status === 429) return Response.json({ error: "Too many attempts. Try again in a few minutes." }, { status: 429 });
   if (!res.ok) return Response.json({ error: "Sign in failed. Try again." }, { status: 502 });
   const data = (await res.json()) as { user: { id: string; name: string; email: string }; tokens: { accessToken: string; refreshToken: string; expiresIn: number } };
-  const jar = await cookies();
-  const base = { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/" } as const;
-  jar.set("exora_access", data.tokens.accessToken, { ...base, maxAge: Math.max(60, data.tokens.expiresIn) });
-  jar.set("exora_refresh", data.tokens.refreshToken, { ...base, ...(keep ? { maxAge: 60 * 60 * 24 * 30 } : {}) });
+  await setTokens(data.tokens, !!keep);
   return Response.json({ user: { name: data.user.name, email: data.user.email } });
 }

@@ -18,13 +18,14 @@ export function Login() {
   const [keep, setKeep] = useState(true);
   const [busy, setBusy] = useState<"in" | "sso" | null>(null);
   const [offline, setOffline] = useState(false);
-  const demo = (how: "in" | "sso") => { setBusy(how); window.setTimeout(() => router.push("/dashboard"), 700); };
+  const dest = () => { const n = new URLSearchParams(window.location.search).get("next"); return n && n.startsWith("/") && !n.startsWith("//") && !n.startsWith("/\\") ? n : "/dashboard"; };
+  const demo = async (how: "in" | "sso") => { setBusy(how); await fetch("/api/auth/demo", { method: "POST" }).catch(() => undefined); router.push(dest()); };
   const signIn = async () => {
     setBusy("in"); setOffline(false);
     try {
       const res = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email: f.email.trim(), password: f.password, keep }) });
       const data = (await res.json().catch(() => ({}))) as { error?: string; offline?: boolean };
-      if (res.ok) { router.push("/dashboard"); return; }
+      if (res.ok) { router.push(dest()); router.refresh(); return; }
       setOffline(!!data.offline);
       setEr({ password: data.error ?? "Sign in failed. Try again." });
     } catch { setOffline(true); setEr({ password: "Cannot reach the Exora server. Start the API, or open the demo workspace." }); }
@@ -55,7 +56,7 @@ export function Login() {
             <button type="button" onClick={() => setEr({ ...er, password: "Password reset is not set up yet. Ask your team owner." })} className="font-medium hover:underline">Forgot password?</button></div>
           <button type="submit" disabled={busy !== null} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full bg-primary text-[15px] font-semibold text-on-primary shadow-float transition-transform enabled:hover:-translate-y-px disabled:opacity-80">{busy === "in" ? <><Loader2 size={16} className="animate-spin" aria-hidden />Signing in</> : "Sign in"}</button>
           <p className="text-center text-[12px] text-muted" aria-hidden>or</p>
-          <button type="button" disabled={busy !== null} onClick={() => demo("sso")} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-white/70 bg-white/60 text-[14px] font-semibold transition-colors enabled:hover:bg-white/90 disabled:opacity-80 dark:border-line dark:bg-white/6">{busy === "sso" ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening</> : <><ShieldCheck size={16} aria-hidden />Open demo workspace</>}</button>
+          <button type="button" disabled={busy !== null} onClick={() => void demo("sso")} className="inline-flex min-h-[46px] w-full items-center justify-center gap-2 rounded-full border border-white/70 bg-white/60 text-[14px] font-semibold transition-colors enabled:hover:bg-white/90 disabled:opacity-80 dark:border-line dark:bg-white/6">{busy === "sso" ? <><Loader2 size={16} className="animate-spin" aria-hidden />Opening</> : <><ShieldCheck size={16} aria-hidden />Open demo workspace</>}</button>
           <p className="text-center text-[12px] text-muted">New to Exora? Ask your team owner for an invite.</p>
           <p className="rounded-[14px] bg-sunken px-3 py-2.5 text-[12px] text-muted">{offline ? "The API is not running, so sign in is unavailable. " : ""}The workspace still shows sample data: it is not connected to your account yet.</p>
         </form>
