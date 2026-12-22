@@ -110,10 +110,10 @@ export class AuthService {
       return { organisation: { id: org.id, name: org.name }, role: "owner" as const };
     });
   }
-  /** `admin`: listed in AUTOMATION_ADMINS. `canEditAutomations`: may create and change automations (an administrator, or nobody is restricted). The screens only use these to decide what to show; the guard checks every call. */
+  /** `admin`: listed in AUTOMATION_ADMINS. `canUseAutomations`: may use the automation console (an administrator, or nobody is restricted). The screens only use these to decide what to show; the guard checks every call. */
   async me(userId: string, admin = false) {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
-    return { user: { id: u.id, name: u.name, email: u.email, locale: u.locale }, memberships: await this.memberships(userId), admin, canEditAutomations: admin || !this.config.automationAdmins };
+    return { user: { id: u.id, name: u.name, email: u.email, locale: u.locale }, memberships: await this.memberships(userId), admin, canUseAutomations: admin || !this.config.automationAdmins };
   }
 
   /** Joins an organisation through an invite. A new person sets a name and password; an existing account must be signed in. */

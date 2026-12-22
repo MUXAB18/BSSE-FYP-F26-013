@@ -4,7 +4,7 @@ import { AutomationFrame } from "@/features/automation/frame";
 
 export const metadata: Metadata = { title: "Automation" };
 
-/** The automation console: its own app (own top bar and sidebar, not the Exora shell), signed in with Clerk. Only administrators can change automations. */
+/** The automation console: its own app (own top bar and sidebar, not the Exora shell), signed in with Clerk. Only the administrator can use it. */
 export default function AutomationLayout({ children }: { children: ReactNode }) {
   return <AutomationFrame>{children}</AutomationFrame>;
 }

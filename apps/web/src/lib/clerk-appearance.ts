@@ -27,7 +27,8 @@ export const clerkAppearance: NonNullable<Props["appearance"]> = {
   },
   elements: {
     rootBox: { width: "100%" },
-    cardBox: { width: "100%", boxShadow: "none", border: "none", background: "transparent", borderRadius: 0 },
+    // overflow visible: Clerk clips its card box, which cut off the "Last used" badge that sits above the first button.
+    cardBox: { width: "100%", boxShadow: "none", border: "none", background: "transparent", borderRadius: 0, overflow: "visible" },
     card: { padding: 0, gap: "1.25rem", boxShadow: "none", border: "none", background: "transparent" },
     header: { textAlign: "left", gap: "0.25rem", marginBottom: "0.5rem" },
     headerTitle: { fontSize: "1.75rem", fontWeight: 600, letterSpacing: "-0.02em", lineHeight: 1.15 },

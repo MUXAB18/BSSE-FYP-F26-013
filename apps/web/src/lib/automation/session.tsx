@@ -1,17 +1,16 @@
 "use client";
 
 import { useAuth, useClerk } from "@clerk/nextjs";
-import { isAdminOnly } from "@exora/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, orgStore } from "./api";
 import { roleCan, type Permission } from "./permissions";
 import type { Me } from "./types";
 
-/** `blocked`: signed in with Clerk, but there is nothing to show. `no-company`: not a member of any company yet. `unverified`: the API did not accept the sign-in. */
+/** `blocked`: signed in with Clerk, but there is nothing to show. `not-admin`: automation is for the administrator only. `no-company`: not a member of any company yet. `unverified`: the API did not accept the sign-in. */
 type Fetched =
   | { phase: "loading" }
   | { phase: "unreachable"; message: string }
-  | { phase: "blocked"; reason: "no-company"; me: Me }
+  | { phase: "blocked"; reason: "no-company" | "not-admin"; me: Me }
   | { phase: "blocked"; reason: "unverified" }
   | { phase: "ready"; me: Me; orgId: string };
 type State = Fetched | { phase: "signed-out" };
@@ -21,8 +20,6 @@ interface Session {
   /** Role in the active company, and whether it holds a permission. The API checks again on every call. */
   role: string | null;
   orgName: string | null;
-  /** May create and change automations: an administrator (the API's list), or the server has no such list. Edit permissions need both this and the role. */
-  canEdit: boolean;
   can: (p: Permission) => boolean;
   switchCompany: (orgId: string) => void;
   /** Ends the Clerk session, then shows the sign-in screen. */
@@ -48,6 +45,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const [attempt, setAttempt] = useState(0);
 
   const settle = useCallback((user: string, me: Me, wanted: string | null) => {
+    if (!me.canUseAutomations) { orgStore.set(null); setFetched({ user, r: { phase: "blocked", reason: "not-admin", me } }); return; }
     const chosen = me.memberships.find((m) => m.orgId === wanted) ?? me.memberships[0];
     if (!chosen) { orgStore.set(null); setFetched({ user, r: { phase: "blocked", reason: "no-company", me } }); return; }
     orgStore.set(chosen.orgId);
@@ -80,10 +78,9 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   const value = useMemo<Session>(() => {
     const m = state.phase === "ready" ? state.me.memberships.find((x) => x.orgId === state.orgId) : undefined;
     const role = m?.role ?? null;
-    const canEdit = state.phase === "ready" && state.me.canEditAutomations;
     return {
-      state, role, orgName: m?.orgName ?? null, canEdit,
-      can: (p) => roleCan(role, p) && (!isAdminOnly(p) || canEdit),
+      state, role, orgName: m?.orgName ?? null,
+      can: (p) => roleCan(role, p),
       switchCompany(orgId) { if (state.phase === "ready" && userId) settle(userId, state.me, orgId); },
       async signOut() { orgStore.set(null); setFetched(null); await clerk.signOut({ redirectUrl: "/automation" }); },
       retry() { setFetched(null); setAttempt((n) => n + 1); },

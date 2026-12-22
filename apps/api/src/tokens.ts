@@ -6,7 +6,7 @@ export interface ApiConfig {
   /** Clerk is the sign-in provider when this is set. Memberships and roles stay in our database. */
   clerk?: import("./clerk").ClerkVerifier;
   /**
-   * Email addresses of the administrators: the only people who may create or change automations (see ADMIN_ONLY_PERMISSIONS in @exora/shared).
+   * Email addresses of the administrators: the only people who may use automation at all: see it, create it, change it, run it (see ADMIN_ONLY_PERMISSIONS in @exora/shared).
    * Absent: no extra rule, the roles decide. Present, even if empty: nobody else may, whatever their role, so an empty list means nobody can.
    * Only a Clerk sign-in counts (its email is verified); a password account never does.
    */

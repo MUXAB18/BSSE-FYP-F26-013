@@ -48,7 +48,7 @@ export class AuthGuard implements CanActivate {
     // Same answer for "not a member" and "no such organisation": nothing leaks about which exist.
     if (!m || m.status !== "active") throw new ForbiddenException("You do not have access to this organisation");
     if (!can(m.role, permission!)) throw new ForbiddenException("Your role cannot do this");
-    if (this.config.automationAdmins && isAdminOnly(permission!) && !auth.admin) throw new ForbiddenException("Only an administrator can create or change automations");
+    if (this.config.automationAdmins && isAdminOnly(permission!) && !auth.admin) throw new ForbiddenException("Automation is for the administrator only");
     req.exoraAuth = { ...auth, orgId: org.data, role: m.role, ...base };
     return true;
   }

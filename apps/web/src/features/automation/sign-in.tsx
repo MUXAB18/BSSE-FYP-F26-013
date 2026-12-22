@@ -14,7 +14,7 @@ const STEPS: { Icon: LucideIcon; kind: string; title: string; note: string }[] =
 
 /**
  * The automation console's sign-in, at /automation. Clerk signs people in, as in the Exora app, but there is no sign-up here: automations are
- * created and changed only by an administrator, whose account is made in Clerk. Anyone else who signs in can look but not change anything.
+ * used only by the administrator, whose account is made in Clerk. Anyone else who signs in is told it is not for them.
  */
 export function AutomationSignIn() {
   const path = usePathname();
@@ -24,7 +24,7 @@ export function AutomationSignIn() {
       <div className="mx-auto mt-6 grid max-w-[1040px] items-center gap-10 lg:mt-[7dvh] lg:grid-cols-[400px_minmax(0,1fr)] lg:gap-14">
         <div className="glass-strong rounded-card w-full max-w-[420px] p-7 max-lg:mx-auto">
           <h1 className="text-[28px] leading-tight font-semibold tracking-tight">Sign in to Automation</h1>
-          <p className="mt-1 mb-5 text-[14px] text-muted">Workflows, runs and the queue for your company. Administrators create and change automations; everyone else can look.</p>
+          <p className="mt-1 mb-5 text-[14px] text-muted">Workflows, runs and the queue for your company. Automation is for the administrator only.</p>
           {/* Clerk's own heading and sign-up link are hidden: this card has its own heading, and nobody signs up here. */}
           <SignIn routing="hash" fallbackRedirectUrl={path || "/automation"} appearance={{ elements: { header: { display: "none" }, footerAction: { display: "none" } } }} />
           <p className="mt-5 border-t border-line pt-4 text-center text-[13px] text-muted">Looking for the Exora app? <Link href="/login" className="font-semibold text-fg hover:underline">Sign in there</Link></p>
@@ -44,7 +44,7 @@ export function AutomationSignIn() {
             </ol>
           </div>
           <ul className="mt-4 grid grid-cols-3 gap-3 text-[13px]">
-            {["Every run is logged, step by step", "Nothing is sent before a person approves", "Only an administrator changes automations"].map((t) => <li key={t} className="rounded-card bg-surface p-4 leading-snug text-muted">{t}</li>)}
+            {["Every run is logged, step by step", "Nothing is sent before a person approves", "Only the administrator can use automation"].map((t) => <li key={t} className="rounded-card bg-surface p-4 leading-snug text-muted">{t}</li>)}
           </ul>
         </div>
       </div>
