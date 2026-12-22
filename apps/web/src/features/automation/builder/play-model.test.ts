@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PreviewEdge, PreviewOk, PreviewStep } from "@/lib/automation/types";
-import { back, brief, caption, chipOf, edgePhase, incoming, isFinished, nextPos, nodePhase, skipTo, START, type Pos } from "./play-model";
+import { back, bodyOf, brief, caption, changesIn, chipOf, edgePhase, incoming, isFinished, nextPos, NO_CHANGES, nodePhase, skipTo, START, without, type Pos } from "./play-model";
 
-const step = (nodeId: string, kind: PreviewStep["kind"], extra: Partial<PreviewStep> = {}): PreviewStep => ({ nodeId, type: "t", name: nodeId.toUpperCase(), kind, status: "succeeded", input: {}, output: {}, ports: ["default"], note: "did it", error: null, ...extra });
+const step = (nodeId: string, kind: PreviewStep["kind"], extra: Partial<PreviewStep> = {}): PreviewStep => ({ nodeId, type: "t", name: nodeId.toUpperCase(), kind, status: "succeeded", input: {}, output: {}, ports: ["default"], overridden: false, note: "did it", error: null, ...extra });
 const edge = (from: string, to: string, state: PreviewEdge["state"]): PreviewEdge => ({ id: `${from}>${to}`, from, fromHandle: "default", to, toHandle: "in", state });
 const result: PreviewOk = {
   ok: true, outcome: "succeeded", trigger: { data: { type: "x" }, source: "sample" }, notReached: ["manager"],
@@ -56,14 +56,27 @@ describe("the play timeline", () => {
     expect(chipOf(step("x", "decision", { ports: ["true"] }))).toBe("Yes");
     expect(chipOf(step("x", "sample"))).toBe("Example result");
     expect(chipOf(step("x", "person"))).toBe("Approved (assumed)");
+    expect(chipOf(step("x", "person", { overridden: true, ports: ["rejected"] }))).toBe("Rejected (your choice)");
+    expect(chipOf(step("x", "person", { overridden: true, ports: ["timeout"] }))).toBe("No answer (your choice)");
+    expect(chipOf(step("x", "sample", { overridden: true }))).toBe("Your example");
     expect(chipOf(step("x", "computed", { status: "failed" }))).toBe("Stopped here");
   });
   it("narrates each stage in plain words, and the end", () => {
     expect(caption(result, { at: 1, stage: "travel" })).toBe("Data moves from “START” to “ROUTE”.");
     expect(caption(result, { at: 2, stage: "run" })).toMatch(/wait for a person/);
     expect(caption(result, { at: 1, stage: "done" })).toBe("“ROUTE”: did it");
-    expect(caption(result, { at: 3, stage: "done" })).toBe("Finished at “END”. 1 step was not reached this time.");
+    expect(caption(result, { at: 3, stage: "done" })).toBe("Finished at “END”. 1 step was not reached this time. Click a step to see its data or change what it does.");
     const failed: PreviewOk = { ...result, outcome: "failed", notReached: [], steps: [...result.steps.slice(0, 2), step("owner", "computed", { status: "failed", error: "boom" })] };
     expect(caption(failed, { at: 2, stage: "done" })).toBe("Stopped at “OWNER”: boom.");
+  });
+  it("keeps what the person changed, and sends only that", () => {
+    expect(changesIn(NO_CHANGES)).toBe(0);
+    expect(bodyOf(NO_CHANGES)).toEqual({});
+    const r = { payload: { a: 1 }, samples: { overdue: { count: 0 } }, decisions: { ask: "rejected" as const } };
+    expect(changesIn(r)).toBe(3);
+    expect(bodyOf(r)).toEqual(r);
+    expect(without({ a: 1, b: 2 }, "a")).toEqual({ b: 2 });
+    expect(without({ a: 1 }, "zzz")).toEqual({ a: 1 });
+    expect(bodyOf({ samples: {}, decisions: { ask: "timeout" } })).toEqual({ decisions: { ask: "timeout" } });
   });
 });

@@ -16,8 +16,8 @@ import { useGo } from "../shared";
 import { BottomPanel, type BottomTab } from "./bottom";
 import { amend, autoLayout, duplicateNodes, edgeKey, fingerprint, fromFlow, idProblem, issuesByNode, newHistory, newNodeId, record, redo, renameNode, toFlow, undo, type FlowEdge, type FlowNode, type GraphDto, type History, type Snapshot } from "./model";
 import { EdgeInspector, DRAG_TYPE, Library, NodeInspector } from "./panels";
-import { PlayBar, PlayDataDialog, PlayEdge, type PlayEdgeData } from "./play";
-import { back, brief, chipOf, edgePhase, nextPos, nodePhase, skipTo, START, stageMs, type Pos } from "./play-model";
+import { PlayBar, PlayEdge, PlayJsonDialog, type PlayEdgeData } from "./play";
+import { back, bodyOf, brief, changesIn, chipOf, edgePhase, nextPos, NO_CHANGES, nodePhase, skipTo, START, stageMs, without, type Decision, type PlayRequest, type Pos } from "./play-model";
 import { StepNode, type RunInfo, type StepView } from "./step-node";
 
 const nodeTypes = { step: StepNode }, edgeTypes = { flow: PlayEdge };
@@ -73,6 +73,8 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
   const canEdit = can("workflows.write") && isDraft && !archived;
   const [runId, setRunId] = useState<string | null>(null);
   const [play, setPlay] = useState<PlayState | null>(null), [playBusy, setPlayBusy] = useState(false), [playData, setPlayData] = useState(false);
+  /** What the person playing has changed from the made-up defaults, and the step whose example they are editing. */
+  const [playReq, setPlayReq] = useState<PlayRequest>(NO_CHANGES), [editStep, setEditStep] = useState<string | null>(null);
   const reduced = useSyncExternalStore(onMotion, () => window.matchMedia(motionQuery).matches, () => false);
   const readOnly = !canEdit || runId !== null || play !== null;
 
@@ -204,15 +206,18 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
   const selectRun = (id: string | null) => { setRunId(id); setRunSel(null); if (id) { setPlay(null); setTab("data"); } };
 
   // ---- play: walk the canvas graph (saved or not) and show the data moving through it. The server works the path out; the screen only replays it.
-  const startPlay = useCallback(async (payload?: Record<string, unknown>) => {
+  /** Asks the server to play with these changes. Answers with a sentence when it cannot (the caller shows it), or null once the play has started. */
+  const fetchPlay = useCallback(async (req: PlayRequest, keepPin: string | null = null): Promise<string | null> => {
     setPlayBusy(true);
     try {
-      const r = await api.post<PreviewResult>("/workflows/preview", { graph: graphNow, ...(payload ? { payload } : {}) });
-      if (r.ok) { setRunId(null); setPlay((old) => ({ result: r, pos: START, playing: true, speed: old?.speed ?? 1, pin: null })); setTab("data"); setShowBottom(true); setTimeout(() => void rf.fitView({ padding: 0.12, duration: 350, maxZoom: 1.1 }), 120); }
-      else if (r.issues.length) { toast.fail("This flow has problems to fix before it can play."); void validate(graphNow); setTab("problems"); setShowBottom(true); }
-      else toast.fail(r.unsupported ?? "This flow cannot be played yet.");
-    } catch (e) { toast.fail(errorText(e)); } finally { setPlayBusy(false); }
-  }, [graphNow, toast, validate, rf]);
+      const r = await api.post<PreviewResult>("/workflows/preview", { graph: graphNow, ...bodyOf(req) });
+      if (r.ok) { setRunId(null); setPlayReq(req); setPlay((old) => ({ result: r, pos: START, playing: true, speed: old?.speed ?? 1, pin: keepPin })); setTab("data"); setShowBottom(true); setTimeout(() => void rf.fitView({ padding: 0.12, duration: 350, maxZoom: 1.1 }), 120); return null; }
+      if (r.issues.length) { void validate(graphNow); setTab("problems"); setShowBottom(true); return "This flow has problems to fix before it can play."; }
+      return r.unsupported ?? "This flow cannot be played yet.";
+    } catch (e) { return errorText(e); } finally { setPlayBusy(false); }
+  }, [graphNow, validate, rf]);
+  const startPlay = useCallback(async (req: PlayRequest = NO_CHANGES) => { const msg = await fetchPlay(req); if (msg) toast.fail(msg); }, [fetchPlay, toast]);
+  const withChange = (f: (r: PlayRequest) => PlayRequest, pin: string | null = null) => async () => { const msg = await fetchPlay(f(playReq), pin); if (msg) toast.fail(msg); };
   useEffect(() => {
     if (!play?.playing) return;
     if (!nextPos(play.result, play.pos)) return;
@@ -227,7 +232,7 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
   const displayNodes = useMemo(() => shown.nodes.map((n): FlowNode => {
     const def = byType.get(n.data.nodeType), r = runId ? runMap.get(n.id) ?? null : null;
     const step = playing?.result.steps.find((s) => s.nodeId === n.id), phase = playing ? nodePhase(playing.result, playing.pos, n.id) : null;
-    const pv = playing && phase ? { phase, kind: step?.kind ?? null, chip: step ? chipOf(step) : null } : null;
+    const pv = playing && phase ? { phase, kind: step?.kind ?? null, chip: step ? chipOf(step) : null, edited: step?.overridden ?? false } : null;
     const view: StepView = { ...n.data, def: def ? { name: def.name, inputs: def.inputs, outputs: def.outputs, category: def.category, runnable: def.runnable } : null, issues: runId || playing ? { errors: 0, warnings: 0 } : issueMap[n.id] ?? { errors: 0, warnings: 0 }, run: r, skipped: !!runId && finished && !r, play: pv };
     return { ...n, selected: runId ? n.id === runSel : playing ? n.id === playing.pin : n.selected, data: view };
   }), [shown.nodes, byType, runId, runMap, finished, issueMap, runSel, playing]);
@@ -294,7 +299,7 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
         <span className="ml-auto flex flex-wrap items-center gap-1.5">
           {can("workflows.read") && !runId && (playing
             ? <Button onClick={() => setPlay(null)}><Square size={13} aria-hidden />Stop</Button>
-            : <Button onClick={() => void startPlay()} disabled={!nodes.length || playBusy} className="bg-ok-soft text-ok-ink hover:brightness-95"><Play size={14} aria-hidden />{playBusy ? "Working it out…" : "Play"}</Button>)}
+            : <Button onClick={() => void startPlay(NO_CHANGES)} disabled={!nodes.length || playBusy} className="bg-ok-soft text-ok-ink hover:brightness-95"><Play size={14} aria-hidden />{playBusy ? "Working it out…" : "Play"}</Button>)}
           <Button onClick={() => { void validate(graphNow); setTab("problems"); setShowBottom(true); }} disabled={!!runId || !!playing || val?.checking}>{val?.checking ? "Checking…" : "Validate"}</Button>
           {can("workflows.write") && <Button onClick={() => setDialog("settings")}><Settings2 size={14} aria-hidden />Settings</Button>}
           {can("workflows.write") && <Button onClick={() => requestOpen(() => setDialog("duplicate"))}>Duplicate workflow</Button>}
@@ -317,9 +322,9 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
       {!can("workflows.write") && <p className="rounded-field bg-sunken px-3 py-2 text-[13px] text-muted">Your role can look at this workflow but not change it.</p>}
 
       {playing && (
-        <PlayBar result={playing.result} pos={playing.pos} playing={playing.playing} speed={playing.speed}
+        <PlayBar result={playing.result} pos={playing.pos} playing={playing.playing} speed={playing.speed} changes={changesIn(playReq)}
           onToggle={() => setPlay((p) => p && { ...p, playing: !p.playing })} onNext={() => setPlay((p) => p && { ...p, playing: false, pos: skipTo(p.result, p.pos) })} onBack={() => setPlay((p) => p && { ...p, playing: false, pos: back(p.pos) })}
-          onRestart={() => setPlay((p) => p && { ...p, pos: START, playing: true, pin: null })} onSpeed={(s) => setPlay((p) => p && { ...p, speed: s })} onData={() => setPlayData(true)} onClose={() => setPlay(null)} />
+          onRestart={() => setPlay((p) => p && { ...p, pos: START, playing: true, pin: null })} onSpeed={(s) => setPlay((p) => p && { ...p, speed: s })} onData={() => setPlayData(true)} onReset={() => void withChange(() => NO_CHANGES)()} onClose={() => setPlay(null)} />
       )}
       <div className="flex min-h-0 flex-1 gap-2">
         {showLib && !playing && <div className="w-[232px] shrink-0 overflow-hidden rounded-xl bg-surface"><Library catalog={catalog} onAdd={addNode} disabled={readOnly} /></div>}
@@ -359,13 +364,32 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
       {showBottom && (
         <div className="h-[230px] shrink-0 overflow-hidden rounded-xl bg-surface">
           <BottomPanel tab={tab} onTab={setTab} validation={val} onValidate={() => void validate(graphNow)} onFocusNode={focusNode} workflowId={wf.id} canRun={can("workflows.run")} canTest={canTest} testHint={testHint} dirty={!!val && val.key !== JSON.stringify(graphNow)}
-            runId={runId} onSelectRun={selectRun} selectedNodeId={runId ? runSel : null} preview={playing ? { result: playing.result, nodeId: playSel } : null}
+            runId={runId} onSelectRun={selectRun} selectedNodeId={runId ? runSel : null} preview={playing ? {
+              result: playing.result, nodeId: playSel, onEditExample: setEditStep,
+              onUseDefault: (id) => void withChange((r) => ({ ...r, samples: without(r.samples, id) }), id)(),
+              onDecide: (id, d: Decision) => void withChange((r) => ({ ...r, decisions: d === "approved" ? without(r.decisions, id) : { ...r.decisions, [id]: d } }), id)(),
+            } : null}
             onTest={async (payload, shadow) => { const r = await api.post<{ executionId: string }>(`/workflows/${wf.id}/executions`, { payload, shadow }); toast.ok("Test started"); setRunId(r.executionId); }}
             versions={versions} viewNo={versionNo} canEdit={can("workflows.write") && !archived} onOpenVersion={openVersion} onRestore={(no) => setDialog({ edit: no })} />
         </div>
       )}
 
-      {playData && playing && <PlayDataDialog initial={playing.result.trigger.data} onClose={() => setPlayData(false)} onRun={(d) => { setPlayData(false); void startPlay(d); }} />}
+      {playData && playing && (
+        <PlayJsonDialog title="Change the data it starts with" label="Starting data (JSON)" initial={playing.result.trigger.data} onClose={() => setPlayData(false)}
+          blurb="This is what the first step hands on. Change a value (an amount, a type, a status) and play again: the steps that use it may take another path."
+          onRun={(d) => fetchPlay({ ...playReq, payload: d }, playing.pin)}
+          {...(playReq.payload ? { onReset: () => fetchPlay({ ...playReq, payload: undefined }, playing.pin), resetLabel: "Use the made-up data" } : {})} />
+      )}
+      {editStep && playing && (() => {
+        const s = playing.result.steps.find((x) => x.nodeId === editStep);
+        if (!s) return null;
+        return (
+          <PlayJsonDialog key={editStep} title={`Change what “${s.name}” gives back`} label="What this step gives back (JSON)" initial={s.output} run="Play with this result" onClose={() => setEditStep(null)}
+            blurb="A play does not call this step, because it would read or send something outside. This is the example it hands on. Change it (say, one invoice that is 45 days late) and play again to see where the data goes. It has to keep the shape the step produces."
+            onRun={(v) => fetchPlay({ ...playReq, samples: { ...playReq.samples, [editStep]: v } }, editStep)}
+            {...(s.overridden ? { onReset: () => fetchPlay({ ...playReq, samples: without(playReq.samples, editStep) }, editStep), resetLabel: "Use the made-up one again" } : {})} />
+        );
+      })()}
 
       {dialog === "publish" && (
         <Confirm title="Publish this workflow?" confirm="Publish and go live" onClose={() => setDialog(null)} onConfirm={publish}>

@@ -83,6 +83,51 @@ describe("playing a graph", async () => {
     else expect(r.issues.length + (r.unsupported ? 1 : 0)).toBeGreaterThan(0);
   });
 
+  describe("steering the play with your own example results and decisions", () => {
+    const overdue = tpl("overdue-invoice-escalation");
+    const play = async (o: Parameters<typeof previewRun>[3]) => { const r = await previewRun(overdue, defs, impls, o); if (!r.ok) throw new Error(JSON.stringify(r)); return r; };
+    const ids = (r: Awaited<ReturnType<typeof play>>) => r.steps.map((s) => s.nodeId);
+    const example = async (daysLate: number) => { const base = await play({}); const out = JSON.parse(JSON.stringify(base.steps.find((s) => s.nodeId === "overdue")!.output)); out.items[0].daysLate = daysLate; out.count = 1; return out; };
+
+    it("your own example result sends the data down another path, and the step says it is yours", async () => {
+      const normal = await play({});
+      expect(ids(normal)).toContain("ask_manager");                       // the made-up example is 10 days late
+      expect(normal.steps.find((s) => s.nodeId === "overdue")!.overridden).toBe(false);
+      const month = await play({ samples: { overdue: await example(45) } });
+      expect(ids(month)).toContain("ask_owner");
+      expect(ids(month)).not.toContain("ask_manager");
+      const mine = month.steps.find((s) => s.nodeId === "overdue")!;
+      expect(mine).toMatchObject({ kind: "sample", overridden: true });
+      expect(mine.note).toMatch(/you set/);
+      const recent = await play({ samples: { overdue: await example(2) } });
+      expect(ids(recent)).toContain("recent");
+    });
+
+    it("an empty result takes the other side of the first choice", async () => {
+      const none = await play({ samples: { overdue: { items: [], count: 0 } } });
+      expect(ids(none)).toEqual(["start", "overdue", "any", "none"]);
+    });
+
+    it("you choose what a person decides, and each answer takes its own road", async () => {
+      expect(ids(await play({ decisions: { ask_manager: "rejected" } }))).toContain("manager_no");
+      expect(ids(await play({ decisions: { ask_manager: "timeout" } }))).toContain("manager_late");
+      const yes = await play({});
+      expect(yes.steps.find((s) => s.nodeId === "ask_manager")).toMatchObject({ kind: "person", overridden: false, ports: ["approved"] });
+      const no = await play({ decisions: { ask_manager: "rejected" } });
+      expect(no.steps.find((s) => s.nodeId === "ask_manager")).toMatchObject({ overridden: true, ports: ["rejected"], output: { decision: "rejected" } });
+    });
+
+    it("refuses an example or decision it cannot use, and says why", async () => {
+      const refuse = async (o: Parameters<typeof previewRun>[3]) => { const r = await previewRun(overdue, defs, impls, o); expect(r.ok).toBe(false); return r.ok ? "" : (r.unsupported ?? ""); };
+      expect(await refuse({ samples: { worst: { value: 99, count: 1 } } })).toMatch(/worked out for real/);
+      expect(await refuse({ samples: { nope: {} } })).toMatch(/no step "nope"/);
+      expect(await refuse({ samples: { overdue: { items: "many", count: 1 } } })).toMatch(/does not have the shape/);
+      expect(await refuse({ samples: { overdue: {} } })).toMatch(/items is missing/);
+      expect(await refuse({ decisions: { overdue: "approved" } })).toMatch(/not a Human approval/);
+      expect(await refuse({ decisions: { nope: "approved" } })).toMatch(/no step "nope"/);
+    });
+  });
+
   it("sampleOf makes something of every shape", () => {
     expect(sampleOf(t.object({ a: t.req(t.string()), b: t.opt(t.array(t.number())), c: t.req(t.boolean()) }))).toEqual({ a: "sample", b: [10], c: true });
     expect(sampleOf(t.any())).toEqual({});

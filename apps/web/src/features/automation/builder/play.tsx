@@ -51,8 +51,9 @@ export function PlayEdge({ id, sourceX, sourceY, targetX, targetY, sourcePositio
 const SPEEDS = [0.5, 1, 2] as const;
 
 /** The controls in the row above the canvas: play or pause, step back and forward, start again, speed, the data it started with, and a plain sentence about where the data is. */
-export function PlayBar({ result, pos, playing, speed, onToggle, onNext, onBack, onRestart, onSpeed, onData, onClose }: {
-  result: PreviewOk; pos: Pos; playing: boolean; speed: number; onToggle: () => void; onNext: () => void; onBack: () => void; onRestart: () => void; onSpeed: (s: number) => void; onData: () => void; onClose: () => void;
+export function PlayBar({ result, pos, playing, speed, changes, onToggle, onNext, onBack, onRestart, onSpeed, onData, onReset, onClose }: {
+  result: PreviewOk; pos: Pos; playing: boolean; speed: number; /** How many things the person has changed from the made-up defaults. */ changes: number;
+  onToggle: () => void; onNext: () => void; onBack: () => void; onRestart: () => void; onSpeed: (s: number) => void; onData: () => void; onReset: () => void; onClose: () => void;
 }) {
   const finished = isFinished(result, pos), n = result.steps.length, shownAt = Math.min(pos.at + 1, n);
   const tone = finished ? (result.outcome === "succeeded" ? "text-ok-ink" : "text-danger-ink") : "text-fg";
@@ -66,33 +67,45 @@ export function PlayBar({ result, pos, playing, speed, onToggle, onNext, onBack,
         <button type="button" aria-label="Next step" title="Next step" onClick={onNext} disabled={finished} className="grid h-9 w-9 place-items-center rounded-full hover:bg-sunken disabled:opacity-40"><SkipForward size={16} aria-hidden /></button>
       </div>
       <div className="min-w-[200px] flex-1" aria-live="polite">
-        <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Step {shownAt} of {n} · {result.trigger.source === "yours" ? "your data" : "example data"}</p>
+        <p className="text-[11px] font-semibold tracking-wide text-muted uppercase">Step {shownAt} of {n} · {changes > 0 ? `${changes} change${changes === 1 ? "" : "s"} of yours` : "example data"}</p>
         <p className={`text-[13px] leading-snug font-medium ${tone}`}>{caption(result, pos)}</p>
       </div>
       <div className="flex items-center gap-1">
         <span role="group" aria-label="Speed" className="flex rounded-full bg-sunken p-0.5">{SPEEDS.map((s) => <button key={s} type="button" aria-pressed={speed === s} onClick={() => onSpeed(s)} className={`rounded-full px-2 py-1 text-[12px] font-semibold ${speed === s ? "bg-solid shadow-sm" : "text-muted"}`}>{s}×</button>)}</span>
         <Button onClick={onData}>Change the data</Button>
+        {changes > 0 && <Button onClick={onReset} title="Go back to the made-up data, examples and decisions">Reset {changes} change{changes === 1 ? "" : "s"}</Button>}
         <button type="button" aria-label="Close play" title="Close" onClick={onClose} className="grid h-9 w-9 place-items-center rounded-full hover:bg-sunken"><X size={16} aria-hidden /></button>
       </div>
     </div>
   );
 }
 
-/** Lets someone start the play with their own data, to see another path through the flow. */
-export function PlayDataDialog({ initial, onRun, onClose }: { initial: unknown; onRun: (data: Record<string, unknown>) => void; onClose: () => void }) {
-  const [text, setText] = useState(() => JSON.stringify(initial ?? {}, null, 2)), [err, setErr] = useState<string | null>(null);
-  const go = () => {
-    try { const j = JSON.parse(text); if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error(); onRun(j as Record<string, unknown>); }
-    catch { setErr("This must be a JSON object, for example {\"orderId\": \"123\"}"); }
+/**
+ * A small JSON editor for something the person playing wants to change: the data the flow starts with, or what a step would answer. `onRun`
+ * answers with a sentence when the server cannot use what was typed (the dialog then stays open and shows it), or null when the play has started.
+ */
+export function PlayJsonDialog({ title, blurb, label, initial, run, onRun, onReset, resetLabel, onClose }: {
+  title: string; blurb: string; label: string; initial: unknown; run?: string; onRun: (value: Record<string, unknown>) => Promise<string | null>; onReset?: () => Promise<string | null>; resetLabel?: string; onClose: () => void;
+}) {
+  const [text, setText] = useState(() => JSON.stringify(initial ?? {}, null, 2)), [err, setErr] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const finish = async (go: () => Promise<string | null>) => { setBusy(true); const msg = await go(); setBusy(false); if (msg) setErr(msg); else onClose(); };
+  const submit = () => {
+    let j: unknown;
+    try { j = JSON.parse(text); if (!j || typeof j !== "object" || Array.isArray(j)) throw new Error(); } catch { setErr("This must be a JSON object, for example {\"orderId\": \"123\"}"); return; }
+    void finish(() => onRun(j as Record<string, unknown>));
   };
   return (
-    <Modal title="Change the data it starts with" onClose={onClose}>
-      <p className="text-[13px] text-muted">This is what the first step hands on. Change a value (an amount, a type, a status) and play again: the steps that use it may take another path.</p>
-      <label className="mt-3 block text-[13px] font-medium">Starting data (JSON)
-        <textarea value={text} onChange={(e) => { setText(e.target.value); setErr(null); }} rows={10} spellCheck={false} className="field mt-1 w-full font-mono text-[12px]" />
+    <Modal title={title} onClose={onClose}>
+      <p className="text-[13px] text-muted">{blurb}</p>
+      <label className="mt-3 block text-[13px] font-medium">{label}
+        <textarea value={text} onChange={(e) => { setText(e.target.value); setErr(null); }} rows={12} spellCheck={false} className="field mt-1 w-full font-mono text-[12px]" />
       </label>
       {err && <p role="alert" className="mt-2 rounded-field bg-danger-soft px-3 py-2 text-[13px] text-danger-ink">{err}</p>}
-      <div className="mt-4 flex justify-end gap-2"><Button onClick={onClose}>Cancel</Button><Button variant="primary" onClick={go}><Play size={14} aria-hidden />Play with this</Button></div>
+      <div className="mt-4 flex flex-wrap justify-end gap-2">
+        {onReset && <Button className="mr-auto" onClick={() => void finish(onReset)} disabled={busy}>{resetLabel ?? "Reset"}</Button>}
+        <Button onClick={onClose} disabled={busy}>Cancel</Button>
+        <Button variant="primary" onClick={submit} disabled={busy}><Play size={14} aria-hidden />{busy ? "Working it out…" : run ?? "Play with this"}</Button>
+      </div>
     </Modal>
   );
 }

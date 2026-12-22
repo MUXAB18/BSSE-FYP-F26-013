@@ -36,7 +36,14 @@ export const updateWorkflowBody = z.object({ name: text(120).optional(), descrip
 export const saveDraftBody = z.object({ graph: graphBody, changeNote: z.string().trim().max(300).optional() }).strict();
 export const validateBody = z.object({ graph: graphBody }).strict();
 /** Plays a graph on paper (the builder's Play button): the graph on the canvas, and optionally the data the trigger starts with. Nothing is stored. */
-export const previewBody = z.object({ graph: graphBody, payload: z.record(z.string(), z.unknown()).optional() }).strict();
+export const previewBody = z.object({
+  graph: graphBody,
+  payload: z.record(z.string(), z.unknown()).optional(),
+  /** Your own example result for steps that are not really run, by step id. */
+  samples: z.record(z.string().max(60), z.unknown()).optional(),
+  /** What a person decides at a Human approval, by step id. */
+  decisions: z.record(z.string().max(60), z.enum(["approved", "rejected", "timeout"])).optional(),
+}).strict();
 export const compareQuery = z.object({ from: z.coerce.number().int().min(1), to: z.coerce.number().int().min(1) }).strict();
 export const versionNo = z.coerce.number().int().min(1).max(100000);
 

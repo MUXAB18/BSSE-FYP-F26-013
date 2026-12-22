@@ -418,6 +418,16 @@ describe("playing a graph", () => {
     expect(bad.json().ok).toBe(false);
     expect(bad.json().issues.length).toBeGreaterThan(0);
     expect((await call(owner, "POST", "/v1/workflows/preview", { graph, extra: 1 })).statusCode).toBe(400);
+    // your own decisions steer an approval; one the server cannot use comes back as a sentence, not a crash
+    const ask = { nodes: [node("start", "trigger.manual"), node("ask", "approval.human", { config: { assigneeRole: "manager" }, inputs: { title: '"Send it?"' } }), node("yes", "control.end"), node("no", "control.end"), node("late", "control.end")], edges: [edge("start", "ask"), edge("ask", "yes", "approved"), edge("ask", "no", "rejected"), edge("ask", "late", "timeout")] };
+    const declined = (await call(owner, "POST", "/v1/workflows/preview", { graph: ask, decisions: { ask: "rejected" } })).json();
+    expect(declined.steps.map((s: { nodeId: string }) => s.nodeId)).toEqual(["start", "ask", "no"]);
+    expect(declined.steps[1]).toMatchObject({ overridden: true, ports: ["rejected"] });
+    const refused = await call(owner, "POST", "/v1/workflows/preview", { graph: ask, decisions: { start: "approved" } });
+    expect(refused.statusCode).toBe(200);
+    expect(refused.json()).toMatchObject({ ok: false });
+    expect(refused.json().unsupported).toMatch(/not a Human approval/);
+    expect((await call(owner, "POST", "/v1/workflows/preview", { graph: ask, decisions: { ask: "maybe" } })).statusCode).toBe(400);
     expect((await A().call("POST", "/v1/workflows/preview", { body: { graph } })).statusCode).toBe(401);
   });
 });

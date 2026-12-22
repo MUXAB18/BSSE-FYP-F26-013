@@ -9,7 +9,7 @@ import type { NodePhase } from "./play-model";
 
 export interface RunInfo { status: string; ms: number | null; attempt: number }
 /** While a play is on: where the data is in relation to this step, and the short line to show once it has run. */
-export interface PlayView { phase: NodePhase; chip: string | null; kind: PreviewKind | null }
+export interface PlayView { phase: NodePhase; chip: string | null; kind: PreviewKind | null; /** The person playing set this step's example or decision. */ edited: boolean }
 const PLAY_RING: Record<NodePhase, string> = {
   waiting: "ring-1 ring-line opacity-80",
   active: "ring-2 ring-info shadow-[0_0_0_8px_color-mix(in_oklab,var(--color-info)_20%,transparent)]",
@@ -59,7 +59,7 @@ export function StepNode({ data, selected }: NodeProps & { data: StepView }) {
       {pl && pl.phase !== "waiting" && (
         <p className="flex items-center gap-1.5 border-t border-line px-3 py-1.5 text-[12px]" aria-live="off">
           {pl.phase === "active" && <><Loader size={13} aria-hidden className="animate-spin text-info" /><span className="font-medium">Working…</span></>}
-          {pl.phase === "done" && <><CircleCheck size={13} aria-hidden className="shrink-0 text-ok" /><span className="min-w-0 flex-1 truncate font-medium" title={pl.chip ?? undefined}>{pl.chip}</span>{pl.kind === "sample" && <span className="shrink-0 rounded-full bg-warn-soft px-1.5 py-0.5 text-[10px] font-bold text-warn-ink">EXAMPLE</span>}</>}
+          {pl.phase === "done" && <><CircleCheck size={13} aria-hidden className="shrink-0 text-ok" /><span className="min-w-0 flex-1 truncate font-medium" title={pl.chip ?? undefined}>{pl.chip}</span>{pl.kind === "sample" && <span className={`shrink-0 rounded-full px-1.5 py-0.5 text-[10px] font-bold ${pl.edited ? "bg-info-soft text-info-ink" : "bg-warn-soft text-warn-ink"}`}>{pl.edited ? "YOURS" : "EXAMPLE"}</span>}</>}
           {pl.phase === "failed" && <><XCircle size={13} aria-hidden className="shrink-0 text-danger" /><span className="font-medium text-danger-ink">{pl.chip}</span></>}
           {pl.phase === "unreached" && <><CircleSlash size={13} aria-hidden /><span className="text-muted">Not reached</span></>}
         </p>

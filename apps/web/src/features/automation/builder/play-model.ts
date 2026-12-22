@@ -11,6 +11,17 @@ export type NodePhase = "waiting" | "active" | "done" | "failed" | "unreached";
 export type EdgePhase = "waiting" | "travel" | "done" | "dead";
 
 export const START: Pos = { at: 0, stage: "run" };
+
+/** What the person playing has changed from the made-up defaults, kept so every re-play starts from the same changes. */
+export type Decision = "approved" | "rejected" | "timeout";
+export const DECISIONS: [Decision, string][] = [["approved", "Approved"], ["rejected", "Rejected"], ["timeout", "No answer"]];
+export interface PlayRequest { payload?: Record<string, unknown>; samples: Record<string, unknown>; decisions: Record<string, Decision> }
+/** A copy of the map without one key. */
+export const without = <T,>(m: Record<string, T>, key: string): Record<string, T> => Object.fromEntries(Object.entries(m).filter(([k]) => k !== key));
+export const NO_CHANGES: PlayRequest = { samples: {}, decisions: {} };
+export const changesIn = (r: PlayRequest) => (r.payload ? 1 : 0) + Object.keys(r.samples).length + Object.keys(r.decisions).length;
+/** The request body's optional parts: only what was changed. */
+export const bodyOf = (r: PlayRequest) => ({ ...(r.payload ? { payload: r.payload } : {}), ...(Object.keys(r.samples).length ? { samples: r.samples } : {}), ...(Object.keys(r.decisions).length ? { decisions: r.decisions } : {}) });
 const idx = (r: PreviewOk) => new Map(r.steps.map((s, i) => [s.nodeId, i] as const));
 
 /** Connections that carried data into step `i` from a step that ran before it. */
@@ -76,8 +87,8 @@ export function chipOf(s: PreviewStep): string {
   switch (s.kind) {
     case "trigger": return `Started with ${brief(s.output)}`;
     case "decision": { const p = s.ports[0] ?? ""; return p === "true" ? "Yes" : p === "false" ? "No" : `Took “${p}”`; }
-    case "person": return "Approved (assumed)";
-    case "sample": return "Example result";
+    case "person": return s.overridden ? `${DECISIONS.find(([d]) => d === s.ports[0])?.[1] ?? s.ports[0]} (your choice)` : "Approved (assumed)";
+    case "sample": return s.overridden ? "Your example" : "Example result";
     case "engine": return s.ports.length && s.ports[0] !== "default" ? `Took “${s.ports[0]}”` : "Passed on";
     default: return brief(s.output);
   }
@@ -91,7 +102,7 @@ export function caption(r: PreviewOk, p: Pos): string {
     if (r.outcome === "failed") return `Stopped at “${last.name}”: ${last.error ?? "a step failed"}.`;
     if (r.outcome === "stopped") return "Stopped: this flow has more steps than a play shows.";
     const skipped = r.notReached.length;
-    return `Finished at “${last.name}”.${skipped ? ` ${skipped} step${skipped === 1 ? " was" : "s were"} not reached this time.` : ""}`;
+    return `Finished at “${last.name}”.${skipped ? ` ${skipped} step${skipped === 1 ? " was" : "s were"} not reached this time.` : ""} Click a step to see its data or change what it does.`;
   }
   if (p.stage === "travel") {
     const from = incoming(r, p.at).map((e) => r.steps.find((x) => x.nodeId === e.from)?.name).filter(Boolean);

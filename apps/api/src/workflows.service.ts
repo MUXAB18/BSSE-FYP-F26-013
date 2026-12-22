@@ -159,9 +159,9 @@ export class WorkflowsService {
    * Plays a graph on paper for the builder: the path the data takes, step by step. Nothing is saved, no step reaches outside and no worker is needed,
    * so it works on a draft that was never published. Steps that would read or send something are shown with an example result and marked as such.
    */
-  async previewGraph(a: Actor, graph: unknown, payload?: Record<string, unknown>) {
-    if (payload && JSON.stringify(payload).length > 100_000) throw new BadRequestException("The test data is too large to play (100 KB at most)");
-    const r = await previewRun(this.parseGraph(graph), this.flow.defs, this.flow.impls, { payload: payload as never, validation: await this.context(a) });
+  async previewGraph(a: Actor, graph: unknown, o: { payload?: Record<string, unknown>; samples?: Record<string, unknown>; decisions?: Record<string, "approved" | "rejected" | "timeout"> } = {}) {
+    if (JSON.stringify([o.payload ?? null, o.samples ?? null]).length > 200_000) throw new BadRequestException("The test data is too large to play (200 KB at most)");
+    const r = await previewRun(this.parseGraph(graph), this.flow.defs, this.flow.impls, { payload: o.payload as never, samples: o.samples as never, decisions: o.decisions, validation: await this.context(a) });
     return r.ok ? r : { ok: false as const, unsupported: r.unsupported ?? null, issues: r.issues.map(issueDto) };
   }
   /** Checks the stored draft (or, when there is none, the active version). */

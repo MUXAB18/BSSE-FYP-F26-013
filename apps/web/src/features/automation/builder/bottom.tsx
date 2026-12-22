@@ -6,8 +6,11 @@ import { Tabs } from "@/components/ui";
 import { dash, dateTime, duration, relative, shortId } from "@/lib/automation/format";
 import { errorText, useQuery } from "@/lib/automation/hooks";
 import type { ExecutionRow, Issue, LogLine, NodeDetail, Page, PreviewOk, VersionRow } from "@/lib/automation/types";
-import { chipOf } from "./play-model";
+import { Button } from "@/components/ui";
+import { chipOf, DECISIONS, type Decision } from "./play-model";
 
+/** The play's answer, the step whose data to show, and what the person may change from there. */
+export interface PreviewControls { result: PreviewOk; nodeId: string | null; onEditExample: (id: string) => void; onUseDefault: (id: string) => void; onDecide: (id: string, d: Decision) => void }
 export type BottomTab = "problems" | "runs" | "data" | "versions";
 const Json = ({ value }: { value: unknown }) => <pre className="max-h-56 overflow-auto rounded-field bg-sunken p-3 font-mono text-[12px]">{value === null || value === undefined ? "—" : JSON.stringify(value, null, 2)}</pre>;
 
@@ -18,7 +21,7 @@ export interface BottomProps {
   runId: string | null; onSelectRun: (id: string | null) => void; onTest: (payload: Record<string, unknown>, shadow: boolean) => Promise<void>;
   selectedNodeId: string | null;
   /** While the Play button is on: what it worked out, and the step whose data to show. */
-  preview?: { result: PreviewOk; nodeId: string | null } | null;
+  preview?: PreviewControls | null;
   versions: VersionRow[]; viewNo: number | null; canEdit: boolean; onOpenVersion: (no: number) => void; onRestore: (no: number) => void;
 }
 
@@ -32,7 +35,7 @@ export function BottomPanel(p: BottomProps) {
       <div className="min-h-0 flex-1 overflow-auto">
         {p.tab === "problems" && <Problems {...p} />}
         {p.tab === "runs" && <Runs {...p} />}
-        {p.tab === "data" && (p.preview ? <PreviewData result={p.preview.result} nodeId={p.preview.nodeId} /> : <NodeData runId={p.runId} nodeId={p.selectedNodeId} />)}
+        {p.tab === "data" && (p.preview ? <PreviewData {...p.preview} /> : <NodeData runId={p.runId} nodeId={p.selectedNodeId} />)}
         {p.tab === "versions" && <Versions {...p} />}
       </div>
     </section>
@@ -127,7 +130,7 @@ const KIND_NOTE: Record<string, string> = {
   sample: "Not called. The result is an example so the steps after it have something to work with.", person: "A real run waits for a person here. The play assumes approved.", engine: "A step the flow handles itself.",
 };
 /** The data at one step of a play: what came in, what went out. */
-function PreviewData({ result, nodeId }: { result: PreviewOk; nodeId: string | null }) {
+function PreviewData({ result, nodeId, onEditExample, onUseDefault, onDecide }: PreviewControls) {
   const s = result.steps.find((x) => x.nodeId === nodeId);
   if (!nodeId) return <div className="p-3 text-[13px] text-muted">Click a step on the canvas to see the data that went into it and came out.</div>;
   if (!s) return <div className="p-3 text-[13px] text-muted">The data did not reach <b className="font-mono">{nodeId}</b> this time, so it has no data. Change the data it starts with to see another path.</div>;
@@ -135,8 +138,17 @@ function PreviewData({ result, nodeId }: { result: PreviewOk; nodeId: string | n
     <div className="grid gap-3 p-3 text-[13px] md:grid-cols-2">
       <div className="space-y-1 md:col-span-2">
         <p className="flex flex-wrap items-center gap-2"><b>{s.name}</b><span className="font-mono text-[12px] text-muted">{s.nodeId}</span><span className="rounded-full bg-sunken px-2 py-0.5 text-[12px] font-semibold">{chipOf(s)}</span></p>
-        <p className="text-muted">{KIND_NOTE[s.kind]}</p>
+        <p className="text-muted">{s.overridden ? (s.kind === "person" ? "A real run waits for a person here. You chose what they decide." : "Not called. The result is the example you set.") : KIND_NOTE[s.kind]}</p>
         {s.error && <p role="alert" className="rounded-field bg-danger-soft px-3 py-2 text-danger-ink">{s.error}</p>}
+        {s.kind === "sample" && (
+          <p className="flex flex-wrap items-center gap-2 pt-1"><Button onClick={() => onEditExample(s.nodeId)}>Change this example</Button>{s.overridden && <button type="button" onClick={() => onUseDefault(s.nodeId)} className="font-semibold underline">Use the made-up one again</button>}<span className="text-muted">to see where the data goes with a different result</span></p>
+        )}
+        {s.kind === "person" && (
+          <div role="group" aria-label="What a person decides here" className="flex flex-wrap items-center gap-2 pt-1">
+            <span className="font-medium">If a person decides:</span>
+            <span className="flex rounded-full bg-sunken p-0.5">{DECISIONS.map(([d, label]) => <button key={d} type="button" aria-pressed={s.ports[0] === d} onClick={() => onDecide(s.nodeId, d)} className={`rounded-full px-3 py-1 text-[12px] font-semibold ${s.ports[0] === d ? "bg-solid shadow-sm" : "text-muted hover:text-fg"}`}>{label}</button>)}</span>
+          </div>
+        )}
       </div>
       <div><h4 className="mb-1 font-semibold">Came in</h4><Json value={s.kind === "trigger" ? result.trigger.data : s.input} /></div>
       <div><h4 className="mb-1 font-semibold">Went out</h4><Json value={s.output} /></div>
