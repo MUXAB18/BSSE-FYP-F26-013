@@ -9,6 +9,14 @@ import { NextResponse } from "next/server";
 export default clerkMiddleware(async (auth, req) => {
   const { pathname, search } = req.nextUrl;
   if (pathname.startsWith("/api") || pathname.startsWith("/trpc")) return NextResponse.next();
+  // The automation console is its own app with its own sign-in (see features/automation): the Exora app's login does not gate it, and it does not open the Exora app.
+  if (pathname === "/automation" || pathname.startsWith("/automation/")) return NextResponse.next();
+  // The console used to live at /automationengine. Old links and bookmarks go to the new address.
+  if (pathname === "/automationengine" || pathname.startsWith("/automationengine/")) {
+    const to = req.nextUrl.clone();
+    to.pathname = pathname.replace(/^\/automationengine/, "/automation");
+    return NextResponse.redirect(to);
+  }
   const demo = !!req.cookies.get("exora_demo")?.value;
   const { userId } = await auth();
   const signedIn = !!userId || demo;

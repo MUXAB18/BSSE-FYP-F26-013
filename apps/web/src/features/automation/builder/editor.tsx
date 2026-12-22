@@ -243,7 +243,7 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
     <div ref={frame} className="flex h-[calc(100dvh-8.5rem)] min-h-[560px] flex-col gap-2" aria-label="Workflow editor">
       <PageHeader title={wf.name} sub="Workflow builder" />
       <div role="toolbar" aria-label="Editor toolbar" className="flex flex-wrap items-center gap-1.5 rounded-xl bg-surface px-2.5 py-2">
-        <button type="button" onClick={() => requestOpen(() => go("/automationengine/workflows"))} className="grid h-8 w-8 place-items-center rounded-full hover:bg-sunken" aria-label="Back to workflows"><ArrowLeft size={16} aria-hidden /></button>
+        <button type="button" onClick={() => requestOpen(() => go("/automation/workflows"))} className="grid h-8 w-8 place-items-center rounded-full hover:bg-sunken" aria-label="Back to workflows"><ArrowLeft size={16} aria-hidden /></button>
         <span className="mr-1 max-w-[220px] truncate text-[14px] font-semibold" title={wf.name}>{wf.name}</span>
         <StatusBadge status={wf.status} />
         <span className="text-[12px] text-muted">{isDraft ? `Draft v${versionNo}` : `v${versionNo}${versions.find((v) => v.versionNo === versionNo)?.active ? " (live)" : " (read only)"}`}{dirty ? " · unsaved changes" : ""}</span>
@@ -338,7 +338,7 @@ function Body({ wf, versions, catalog, initial, versionNo, versionStatus, reload
         }}>{hasDraft ? "A draft already exists; this replaces its contents with a copy of this version. " : ""}The published version stays exactly as it is.</Confirm>
       )}
       {dialog === "settings" && <SettingsDialog wf={wf} onClose={() => setDialog(null)} onSaved={() => { setDialog(null); reload(); }} />}
-      {dialog === "duplicate" && <DuplicateDialog wf={wf} onClose={() => setDialog(null)} onDone={(id) => { setDialog(null); toast.ok("Copy created as a draft"); go(`/automationengine/builder?workflow=${id}`); }} />}
+      {dialog === "duplicate" && <DuplicateDialog wf={wf} onClose={() => setDialog(null)} onDone={(id) => { setDialog(null); toast.ok("Copy created as a draft"); go(`/automation/builder?workflow=${id}`); }} />}
       {typeof dialog === "object" && dialog && "rename" in dialog && <RenameDialog id={dialog.rename} taken={nodes.map((n) => n.id).filter((x) => x !== dialog.rename)} onClose={() => setDialog(null)} onDone={(to) => { const r = renameNode(nodes, edges, dialog.rename, to); commit({ nodes: r.nodes.map((n) => ({ ...n, selected: n.id === to })), edges: r.edges }); setDialog(null); }} />}
       {typeof dialog === "object" && dialog && "reveal" in dialog && (
         <Modal title="Webhook details" onClose={() => setDialog(null)}>

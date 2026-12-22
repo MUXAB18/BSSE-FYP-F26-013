@@ -243,7 +243,7 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - The earlier board that groups lots by production stage is still there as "By production stage". Five stat cards: open orders, in production, shipping in 14 days, needs attention, ready but not paid.
 
 ### Automation engine screens (December 2026)
-`/automationengine` uses the existing glass look, `PageHeader` and `Panel`, with its own 216 px section sidebar (grouped, collapsing to a menu button on phones). Status uses `StatusBadge` (colour plus text, never colour alone). Tables are real `<table>`s with cursor paging and skeleton, error and empty states. Charts are small CSS bars with a "Show as table" alternative. Destructive actions use a confirmation dialog that shows the server's error inline. Pages for features with no backend say so and have no controls.
+`/automation` (the engine moved here from `/automationengine`) uses the existing glass look, `PageHeader` and `Panel`, with its own 216 px section sidebar (grouped, collapsing to a menu button on phones). Status uses `StatusBadge` (colour plus text, never colour alone). Tables are real `<table>`s with cursor paging and skeleton, error and empty states. Charts are small CSS bars with a "Show as table" alternative. Destructive actions use a confirmation dialog that shows the server's error inline. Pages for features with no backend say so and have no controls.
 
 
 #### Polish pass over every screen
@@ -298,3 +298,8 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 #### Account menu
 - The profile pill in the top bar now opens a dropdown (it used to be a plain link to the profile page). It shows who is signed in (name, role, company, and the Clerk email, or "Demo workspace, sample data"), then My profile, Organisation, Team and roles, Linked accounts, a Dark mode switch and Sign out. It closes on Escape, an outside click or choosing a link, and the chevron turns while it is open. Below the `md` breakpoint the same links are in the side drawer.
 - Fix: the top bar's fade mask used to clip anything that opened below the bar, so the account, notifications and Create menus could not be seen. The blur and fade now sit on their own background layer.
+
+#### Automation console frame and sign-in
+- `/automation` is not inside the Exora shell. It has its own top bar (the mark and "Exora Automation", the page title docked in the bar as in the Exora app, and an account menu with the person, company and role, a dark mode switch and sign out) over the 216 px sidebar. On a phone the bar keeps only the mark so the title has room.
+- Signed out, every `/automation/...` address shows the console's own sign-in: one glass card (Sign in, and Create account where the server allows it) with a plain "how a workflow reads" example beside it (labelled Example, no figures). It says the sign-in is separate from the Exora app and links to the Exora app's sign-in. After signing in the person stays on the address they asked for.
+- The account menu follows the same rules as the Exora app's: closes on Escape, an outside click or choosing an item, and is never clipped by the bar's fade (that sits on its own layer).

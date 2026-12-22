@@ -19,7 +19,7 @@ export function BuilderPage() {
       { key: "v", header: "Versions", hideBelow: "sm", cell: (w) => `live ${w.activeVersionNo ? `v${w.activeVersionNo}` : dash}${w.draftVersionNo ? `, draft v${w.draftVersionNo}` : ""}` },
     ];
     return (<><PageHeader title="Builder" sub="Choose a workflow to inspect" /><BuilderNote />
-      <Panel flush className="mt-4"><DataTable caption="Workflows" columns={cols} rowKey={(w) => w.id} onRow={(w) => go(`/automationengine/builder?workflow=${w.id}`)} rows={{ items: all.data?.items ?? [], loading: all.loading, error: all.error, reload: all.reload }} empty={<EmptyState title="No workflows to open">Create one on the Workflows page first.</EmptyState>} /></Panel></>);
+      <Panel flush className="mt-4"><DataTable caption="Workflows" columns={cols} rowKey={(w) => w.id} onRow={(w) => go(`/automation/builder?workflow=${w.id}`)} rows={{ items: all.data?.items ?? [], loading: all.loading, error: all.error, reload: all.reload }} empty={<EmptyState title="No workflows to open">Create one on the Workflows page first.</EmptyState>} /></Panel></>);
   }
   return <BuilderEditor workflowId={id} />;
 }

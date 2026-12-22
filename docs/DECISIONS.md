@@ -183,7 +183,7 @@
 - **Consequences:** Chunk 06 list routes changed from arrays to `{items, nextCursor}` and from `automations.manage` to the new permissions. `automations.manage` still guards the classic automations.
 
 ### ADR-030: Automation dashboard served through a cookie-aware proxy route (Chunk 08)
-- **Status:** built and tested locally (December 2026).
+- **Status:** built and tested locally (December 2026). The route and the sign-in below were changed by [ADR-033](#adr-033-the-automation-console-is-its-own-app-with-its-own-sign-in).
 - **Decision:** the dashboard lives at `/automationengine` and reads only the automation API. Browser code calls `/api/exora/*`; that Next route handler attaches the bearer token and company header from httpOnly cookies, so tokens never reach page scripts. Sign-in is the app's own `/login` (F-AUTH-01), not a second form.
 - **Backend additions:** list stats, `sort` and `trigger` on workflows, duplicate, delete of never-published workflows, execution search `q`, workflow counts in analytics, `workflowName` on schedules (see AUTOMATION_API.md section 6).
 - **Rules chosen:** delete is allowed only for a workflow that was never published and never ran (published versions are immutable); everything else is archived. "Category" filter means trigger kind because workflows have no category.
@@ -205,3 +205,10 @@
 - **Approval is structural:** `requiresApproval` makes the validator refuse a graph where any path reaches the node without passing an approved Human approval, plus a run-time check.
 - **Not built:** order creation/change, order history, delayed stages, vendor performance, evidence, shipments, compliance (no backing service or model). Listed in `docs/CONNECTORS.md`.
 - **Consequences:** the worker process now depends on the API source tree for services; extracting the services into a package is the clean next step. Connector nodes validate in the API but run only in a process given real ports (the worker).
+
+### ADR-033: The automation console is its own app with its own sign-in
+- **Status:** built and tested locally (December 2026).
+- **Decision:** the automation engine lives at `/automation` (it was `/automationengine` inside the Exora app) and has its own login: a separate email and password, a separate session cookie set (`exora_auto_*`) and its own proxy to the API (`/api/automation/v1/*`). The Exora app keeps Clerk. Neither session opens the other app. `/automationengine/*` redirects to `/automation/*`.
+- **Why:** the people who run automations are not always the people who use the exporter screens, and a session in one app should not open the other. The password routes already existed on the API (`/v1/auth/login`, `signup`, `refresh`, `logout`), with hashing, rate limits, session rows and refresh rotation, so the console uses them instead of a second implementation.
+- **Consequences:** production needs `AUTH_LEGACY=1` for the API's password routes (they answer 404 otherwise) and `AUTOMATION_SIGNUP=1` if accounts may be created from the screen; otherwise people join a company by invite. A self-created account gets a new company; to work in an existing company, the owner invites the email. The proxy renews tokens with a per-server single-flight, so several servers would need a shared store. The old `/api/exora/*` (Clerk) proxy is no longer used by the console and is kept.
+- **Not built:** password reset, email verification, two-factor sign-in, and a role that exists only for automation. Passwords are reset by an owner only through support for now.

@@ -44,7 +44,7 @@ export function ExecutionsPage() {
           <DateField label="From" value={from} onChange={setFrom} /><DateField label="To" value={to} onChange={setTo} />
           {filtered && <Button variant="ghost" onClick={() => { setSearch(""); setStatus(""); setTrigger(""); setWorkflowId(""); setFrom(""); setTo(""); }}>Clear filters</Button>}
         </Toolbar></div>
-        <DataTable caption="Executions" columns={columns} list={list} rowKey={(e) => e.id} onRow={(e) => go(`/automationengine/executions/${e.id}`)}
+        <DataTable caption="Executions" columns={columns} list={list} rowKey={(e) => e.id} onRow={(e) => go(`/automation/executions/${e.id}`)}
           empty={filtered ? <EmptyState title="No executions match">Try a wider date range or clear a filter.</EmptyState> : <EmptyState title="No executions yet">Runs appear here as soon as a workflow starts.</EmptyState>} />
       </Panel>
     </>
@@ -62,7 +62,7 @@ export function ExecutionDetailPage({ id }: { id: string }) {
   return (
     <>
       <PageHeader title={e ? `Execution ${shortId(e.id)}` : "Execution"} sub={e?.workflowName ?? undefined}>
-        <Link href="/automationengine/executions" className="text-[13px] font-semibold hover:underline">All executions</Link>
+        <Link href="/automation/executions" className="text-[13px] font-semibold hover:underline">All executions</Link>
         {e && can("workflows.run") && live && <Button variant="danger" onClick={() => setDialog("cancel")}><Square size={14} aria-hidden />Cancel run</Button>}
         {e && can("workflows.run") && <Button onClick={() => setDialog("replay")}><RotateCcw size={14} aria-hidden />Replay</Button>}
       </PageHeader>
@@ -71,7 +71,7 @@ export function ExecutionDetailPage({ id }: { id: string }) {
           <Panel>
             <dl className="grid grid-cols-2 gap-x-6 gap-y-4 text-[14px] md:grid-cols-4">
               <Fact label="Status"><StatusBadge status={e.status} />{e.shadow && <span className="ml-2"><Pill tone="info">Rehearsal</Pill></span>}</Fact>
-              <Fact label="Workflow"><Link href={`/automationengine/builder?workflow=${e.workflowId}`} className="font-medium hover:underline">{e.workflowName}</Link> <span className="text-muted">v{e.versionNo}</span></Fact>
+              <Fact label="Workflow"><Link href={`/automation/builder?workflow=${e.workflowId}`} className="font-medium hover:underline">{e.workflowName}</Link> <span className="text-muted">v{e.versionNo}</span></Fact>
               <Fact label="Trigger">{TRIGGER_LABEL[e.triggerKind]}</Fact>
               <Fact label="Duration">{duration(e.durationMs)}</Fact>
               <Fact label="Created">{dateTime(e.createdAt)}</Fact>
@@ -92,7 +92,7 @@ export function ExecutionDetailPage({ id }: { id: string }) {
           </Panel>
           {e.approvals.length > 0 && (
             <Panel title="Approvals" sub="Waiting on a person">
-              <ul>{e.approvals.map((a) => <li key={a.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0"><span className="flex-1">{a.title}</span><StatusBadge status={a.status} /><Link href="/automationengine/approvals" className="text-[13px] font-semibold hover:underline">Open</Link></li>)}</ul>
+              <ul>{e.approvals.map((a) => <li key={a.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0"><span className="flex-1">{a.title}</span><StatusBadge status={a.status} /><Link href="/automation/approvals" className="text-[13px] font-semibold hover:underline">Open</Link></li>)}</ul>
             </Panel>
           )}
           <Logs executionId={id} />
@@ -104,7 +104,7 @@ export function ExecutionDetailPage({ id }: { id: string }) {
       )}
       {node && <NodeModal executionId={id} nodeKey={node} onClose={() => setNode(null)} />}
       {dialog === "cancel" && <Confirm title="Cancel this run?" confirm="Cancel run" danger onClose={() => setDialog(null)} onConfirm={async () => { await api.post(`/executions/${id}/cancel`, {}); toast.ok("Run cancelled"); ex.reload(); }}>Nodes that have not started will not run. Work already done is kept and stays in the history.</Confirm>}
-      {dialog === "replay" && <Confirm title="Replay this run?" confirm="Replay" onClose={() => setDialog(null)} onConfirm={async () => { const r = await api.post<{ executionId: string }>(`/executions/${id}/replay`, {}); toast.ok("Replay started"); go(`/automationengine/executions/${r.executionId}`); }}>
+      {dialog === "replay" && <Confirm title="Replay this run?" confirm="Replay" onClose={() => setDialog(null)} onConfirm={async () => { const r = await api.post<{ executionId: string }>(`/executions/${id}/replay`, {}); toast.ok("Replay started"); go(`/automation/executions/${r.executionId}`); }}>
         This starts a new run with the same input on the same version. The original stays as it is. Anything the workflow sends or changes will happen again.</Confirm>}
     </>
   );

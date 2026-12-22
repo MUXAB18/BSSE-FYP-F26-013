@@ -16,6 +16,7 @@ import { fmtDateTime, money } from "@/lib/format";
 import { usePref } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import { Avatar, btn, TitleSlot } from "./ui";
+import { usePopover } from "./use-popover";
 
 
 /** The rounded checklist square from the reference rail; lucide has no exact match. */
@@ -28,23 +29,8 @@ const NAV: { title?: string; items: Item[] }[] = [
   { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", Calendar]] },
   { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/inbox", "Inbox", MessagesSquare], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
   { title: "Work", items: [["/orders", "Orders", OrdersIcon], ["/production", "Production", Factory], ["/vendors", "Vendors", Building2], ["/issues", "Issues", TriangleAlert]] },
-  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/automationengine", "Automation engine", Zap], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
+  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/automation", "Automation engine", Zap], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
 ];
-
-/** Open state for a small menu that closes on Escape or a click elsewhere. */
-function usePopover() {
-  const [open, setOpen] = useState(false);
-  const box = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event) => { if (!box.current?.contains(e.target as Node)) setOpen(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { setOpen(false); box.current?.querySelector("button")?.focus(); } };
-    document.addEventListener("pointerdown", away);
-    document.addEventListener("keydown", esc);
-    return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
-  }, [open]);
-  return { open, setOpen, box };
-}
 
 export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
@@ -120,7 +106,7 @@ function Rail({ onGo }: { onGo: () => void }) {
             {i > 0 && <div aria-hidden className="mx-3 my-1.5 h-px bg-line lg:mx-2.5" />}
             {g.title && <h2 className="px-3 pt-1 pb-1 text-[12px] font-semibold tracking-wide text-muted uppercase lg:hidden">{g.title}</h2>}
             <ul className="space-y-0.5">{g.items.map(([href, label, Icon]) => {
-              const active = path.startsWith(href);
+              const active = path === href || path.startsWith(`${href}/`);
               const [n, what] = badge[href] ?? [0, ""];
               return (
                 <li key={href}><Link href={href} onClick={onGo} aria-current={active ? "page" : undefined} className={row(active)}>

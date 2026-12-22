@@ -31,18 +31,18 @@ export function WorkflowsPage() {
   const draftOnly = (w: WorkflowRow) => w.status === "DRAFT" && w.activeVersionNo === null && w.stats.runs === 0;
 
   const columns: Column<WorkflowRow>[] = [
-    { key: "name", header: "Workflow", cell: (w) => <Link href={`/automationengine/builder?workflow=${w.id}`} className="font-semibold hover:underline">{w.name}</Link>, className: "max-w-[260px]" },
+    { key: "name", header: "Workflow", cell: (w) => <Link href={`/automation/builder?workflow=${w.id}`} className="font-semibold hover:underline">{w.name}</Link>, className: "max-w-[260px]" },
     { key: "status", header: "Status", cell: (w) => <StatusBadge status={w.status} /> },
     { key: "trigger", header: "Trigger", hideBelow: "md", cell: (w) => (w.triggerKinds.length ? w.triggerKinds.map((k) => TRIGGER_LABEL[k]).join(", ") : <span className="text-muted">{dash}</span>) },
     { key: "last", header: "Last execution", hideBelow: "sm", cell: (w) => w.stats.lastRunAt ? (
-      <span className="flex items-center gap-2"><Link href={`/automationengine/executions/${w.stats.lastExecutionId}`} className="hover:underline">{relative(w.stats.lastRunAt)}</Link>{w.stats.lastRunStatus && <StatusBadge status={w.stats.lastRunStatus} />}</span>
+      <span className="flex items-center gap-2"><Link href={`/automation/executions/${w.stats.lastExecutionId}`} className="hover:underline">{relative(w.stats.lastRunAt)}</Link>{w.stats.lastRunStatus && <StatusBadge status={w.stats.lastRunStatus} />}</span>
     ) : <span className="text-muted">Never run</span> },
     { key: "rate", header: "Success rate", hideBelow: "md", cell: (w) => <span className="tabular-nums">{percent(w.stats.successRate)}<span className="ml-1.5 text-[12px] text-muted">{w.stats.runs} runs</span></span> },
     { key: "owner", header: "Owner", hideBelow: "lg", cell: (w) => w.ownerName ?? dash },
     { key: "updated", header: "Updated", hideBelow: "lg", cell: (w) => <span title={w.updatedAt}>{relative(w.updatedAt)}</span> },
     { key: "actions", header: <span className="sr-only">Actions</span>, className: "w-12 text-right", cell: (w) => (
       <RowMenu label={`Actions for ${w.name}`} items={[
-        { label: "Open in builder", onSelect: () => go(`/automationengine/builder?workflow=${w.id}`) },
+        { label: "Open in builder", onSelect: () => go(`/automation/builder?workflow=${w.id}`) },
         { label: "Run now", hidden: !(w.status === "ACTIVE" && can("workflows.run") && w.triggerKinds.includes("MANUAL")), onSelect: () => setDialog({ kind: "run", w }) },
         { label: "Edit details", hidden: !can("workflows.write") || w.status === "ARCHIVED", onSelect: () => setDialog({ kind: "edit", w }) },
         { label: "Duplicate", hidden: !can("workflows.write"), onSelect: () => setDialog({ kind: "duplicate", w }) },
@@ -70,10 +70,10 @@ export function WorkflowsPage() {
           empty={filtered ? <EmptyState title="No workflows match">Try a different search or clear a filter.</EmptyState> : <EmptyState title="No workflows yet">{can("workflows.write") ? "Create one to start automating." : "Ask a manager to create one."}</EmptyState>} />
       </Panel>
 
-      {dialog?.kind === "create" && <CreateDialog onClose={() => setDialog(null)} onDone={(id) => { done(); go(`/automationengine/builder?workflow=${id}`); }} />}
+      {dialog?.kind === "create" && <CreateDialog onClose={() => setDialog(null)} onDone={(id) => { done(); go(`/automation/builder?workflow=${id}`); }} />}
       {dialog?.kind === "edit" && <EditDialog w={dialog.w} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "duplicate" && <DuplicateDialog w={dialog.w} onClose={() => setDialog(null)} onDone={done} />}
-      {dialog?.kind === "run" && <Confirm title={`Run “${dialog.w.name}” now?`} confirm="Run now" onClose={() => setDialog(null)} onConfirm={async () => { const r = await api.post<{ executionId: string }>(`/workflows/${dialog.w.id}/executions`, {}); toast.ok("Execution started"); done(); go(`/automationengine/executions/${r.executionId}`); }}>
+      {dialog?.kind === "run" && <Confirm title={`Run “${dialog.w.name}” now?`} confirm="Run now" onClose={() => setDialog(null)} onConfirm={async () => { const r = await api.post<{ executionId: string }>(`/workflows/${dialog.w.id}/executions`, {}); toast.ok("Execution started"); done(); go(`/automation/executions/${r.executionId}`); }}>
         This starts one real execution of the live version (v{dialog.w.activeVersionNo}). Anything the workflow sends or changes will happen.
       </Confirm>}
       {dialog?.kind === "activate" && <Confirm title={`${dialog.w.status === "PAUSED" ? "Resume" : "Activate"} “${dialog.w.name}”?`} confirm={dialog.w.status === "PAUSED" ? "Resume" : "Activate"} onClose={() => setDialog(null)}

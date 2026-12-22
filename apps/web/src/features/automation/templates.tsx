@@ -42,7 +42,7 @@ export function TemplatesPage() {
         <DataTable caption="Templates" columns={cols} rowKey={(t) => t.id} rows={{ items: rows, loading: data.loading, error: data.error, reload: data.reload }} empty={<EmptyState title="No templates match" />} />
       </Panel>
       {dialog?.kind === "view" && <ViewDialog t={dialog.t} onClose={() => setDialog(null)} />}
-      {dialog?.kind === "use" && <UseDialog t={dialog.t} onClose={() => setDialog(null)} onDone={(id) => { setDialog(null); toast.ok("Workflow created as a draft"); go(`/automationengine/builder?workflow=${id}`); }} />}
+      {dialog?.kind === "use" && <UseDialog t={dialog.t} onClose={() => setDialog(null)} onDone={(id) => { setDialog(null); toast.ok("Workflow created as a draft"); go(`/automation/builder?workflow=${id}`); }} />}
       {dialog?.kind === "save" && <SaveDialog onClose={() => setDialog(null)} onDone={() => { setDialog(null); toast.ok("Template saved"); data.reload(); }} />}
       {dialog?.kind === "delete" && <Confirm title={`Delete “${dialog.t.name}”?`} confirm="Delete template" danger onClose={() => setDialog(null)} onConfirm={async () => { await api.del(`/workflow-templates/${dialog.t.id}`); toast.ok("Template deleted"); data.reload(); }}>Workflows already made from it are not affected.</Confirm>}
     </>

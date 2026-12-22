@@ -126,8 +126,9 @@ The dashboard needed a few things the first API did not give. They are additions
 
 ### The web module
 
-- Route: `/automationengine` (group `(exporter)`), code in `apps/web/src/features/automation`, shared pieces in `components/automation` and `lib/automation`.
-- The browser never holds tokens. Calls go to `/api/exora/*`, a server route that reads the httpOnly cookies, adds `Authorization` and `X-Org-Id`, refreshes once on 401 (single flight per refresh token), and rejects writes without `X-Exora-Client: web` and a matching `Origin`.
+- Route: `/automation`, its own app outside the `(exporter)` shell (own top bar and sidebar), code in `apps/web/src/features/automation`, shared pieces in `components/automation` and `lib/automation`. `/automationengine/*` still works and redirects.
+- **Its own sign-in:** an email and password that are not the Exora app's. `POST /api/automation/session` signs in through `POST /v1/auth/login` (a password account), `DELETE` signs out (the API session is revoked), `POST /api/automation/account` creates an account and a company (development, or `AUTOMATION_SIGNUP=1`). The tokens live in httpOnly cookies `exora_auto_*` that only this console uses; neither the Clerk session nor the demo cookie opens it, and its cookies do not open the Exora app.
+- The browser never holds tokens. Calls go to `/api/automation/v1/*`, a server route that reads those cookies, adds `Authorization` and `X-Org-Id`, renews the tokens when the access cookie has run out or the API answers 401 (one refresh per refresh token at a time, because the API ends a session whose refresh token is used twice), and rejects writes without `X-Exora-Client: web` and a matching `Origin`.
 - Navigation follows the role (`ROLE_PERMISSIONS` from `@exora/shared`); the server still checks every call. A supervisor sees no queue, integrations or audit; a worker sees no automation data.
 - The API is scoped to one company, so the "tenant" shown with executions is that company (sidebar header, with a switcher for people in several).
 - AI agents, Models and Business rules are "Soon" pages with no controls: there is no backend for them.

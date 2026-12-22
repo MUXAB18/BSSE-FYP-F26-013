@@ -18,6 +18,8 @@ interface Session {
   orgName: string | null;
   can: (p: Permission) => boolean;
   switchCompany: (orgId: string) => void;
+  /** Ends this console's session on the server, then shows the sign-in screen. */
+  signOut: () => Promise<void>;
   retry: () => void;
 }
 const Ctx = createContext<Session | null>(null);
@@ -28,11 +30,12 @@ export const useSession = () => {
 };
 
 /**
- * Who is signed in and which company they are acting in. Signing in and out is the app's own login (cookies); this only asks the API
- * who the cookie belongs to. In the demo workspace there is no server session, so the module says so instead of showing anything made up.
+ * Who is signed in and which company they are acting in. The console has its own sign-in (its own cookies, /api/automation/session); this
+ * only asks the API who the cookie belongs to. `knownSignedOut` is the server's hint that there is no cookie at all, so the sign-in screen
+ * shows at once instead of after a blank loading state.
  */
-export function SessionProvider({ children }: { children: ReactNode }) {
-  const [state, setState] = useState<State>({ phase: "loading" });
+export function SessionProvider({ children, knownSignedOut = false }: { children: ReactNode; knownSignedOut?: boolean }) {
+  const [state, setState] = useState<State>(knownSignedOut ? { phase: "signed-out" } : { phase: "loading" });
   const [attempt, setAttempt] = useState(0);
 
   const settle = useCallback((me: Me, wanted: string | null) => {
@@ -43,6 +46,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
+    if (knownSignedOut && attempt === 0) return;
     let live = true;
     api.get<Me>("/auth/me").then((me) => { if (live) settle(me, orgStore.remembered()); }).catch((e) => {
       if (!live) return;
@@ -50,7 +54,7 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       else setState({ phase: "unreachable", message: e instanceof ApiError ? e.message : "The Exora server did not answer." });
     });
     return () => { live = false; };
-  }, [attempt, settle]);
+  }, [attempt, settle, knownSignedOut]);
 
   useEffect(() => {
     const out = () => setState((s) => (s.phase === "ready" ? { phase: "signed-out" } : s));
@@ -66,6 +70,11 @@ export function SessionProvider({ children }: { children: ReactNode }) {
       can: (p) => roleCan(role, p),
       switchCompany(orgId) { if (state.phase === "ready") settle(state.me, orgId); },
       retry() { setState({ phase: "loading" }); setAttempt((n) => n + 1); },
+      async signOut() {
+        await fetch("/api/automation/session", { method: "DELETE", headers: { "x-exora-client": "web" } }).catch(() => undefined);
+        orgStore.set(null);
+        setState({ phase: "signed-out" });
+      },
     };
   }, [state, settle]);
 

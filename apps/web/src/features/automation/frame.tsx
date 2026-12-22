@@ -1,19 +1,24 @@
 "use client";
 
-import { ChevronDown, LogIn, ServerOff } from "lucide-react";
+import { ChevronDown, ServerOff } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useState, type ReactNode } from "react";
-import { btn, Button, PageHeader } from "@/components/ui";
+import { Button, TitleSlot } from "@/components/ui";
 import { SkeletonRows } from "@/components/automation/kit";
 import { SessionProvider, useSession } from "@/lib/automation/session";
 import { ToastProvider } from "@/lib/automation/toast";
+import { AccountMenu } from "./account-menu";
 import { AUTOMATION_NAV, isActive } from "./nav";
+import { AutomationSignIn } from "./sign-in";
 
-/** The module's outer frame: the session, toasts, the sidebar and the sign-in screen. Every page below it can assume a signed-in company. */
-export function AutomationFrame({ children }: { children: ReactNode }) {
+/**
+ * The console's outer frame, at /automation. It is its own app: its own session and sign-in (not the Exora app's), its own top bar and the sidebar.
+ * Everything below `Console` can assume a signed-in company.
+ */
+export function AutomationFrame({ children, knownSignedOut }: { children: ReactNode; knownSignedOut?: boolean }) {
   return (
-    <SessionProvider>
+    <SessionProvider knownSignedOut={knownSignedOut}>
       <ToastProvider>
         <Gate>{children}</Gate>
       </ToastProvider>
@@ -21,35 +26,56 @@ export function AutomationFrame({ children }: { children: ReactNode }) {
   );
 }
 
-function Gate({ children }: { children: ReactNode }) {
-  const s = useSession();
-  if (s.state.phase === "loading") return <div className="py-6"><PageHeader title="Automation engine" /><div className="rounded-card bg-surface"><SkeletonRows rows={5} /></div></div>;
-  if (s.state.phase === "unreachable") {
-    return (
-      <div className="py-6"><PageHeader title="Automation engine" />
-        <div role="alert" className="mx-auto max-w-md rounded-card bg-surface p-8 text-center">
-          <ServerOff size={26} aria-hidden className="mx-auto text-muted" />
-          <h2 className="mt-3 text-lg font-semibold">The Exora server is not answering</h2>
-          <p className="mt-1 text-[14px] text-muted">{s.state.message} The automation engine shows live data, so it needs the API to be running.</p>
-          <Button variant="primary" className="mt-5" onClick={s.retry}>Try again</Button>
-        </div>
-      </div>
-    );
-  }
-  if (s.state.phase === "signed-out") return <SignedOut />;
-  return <Layout>{children}</Layout>;
+/** The mark and name. In the top bar `compact` drops the name on a phone, so the page title keeps its room. */
+function Brand({ compact }: { compact?: boolean }) {
+  return <><span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-primary text-[15px] font-extrabold text-on-primary shadow-float">E<span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent" /></span><span className={`text-[14px] font-semibold ${compact ? "max-sm:sr-only" : ""}`}>Exora <span className="font-medium text-muted">Automation</span></span></>;
 }
 
-function SignedOut() {
+function Centered({ children }: { children: ReactNode }) {
   return (
-    <div className="py-6"><PageHeader title="Automation engine" sub="Sign in to see live data" />
-      <div className="mx-auto max-w-md rounded-card bg-surface p-8 text-center">
-        <LogIn size={26} aria-hidden className="mx-auto text-muted" />
-        <h2 className="mt-3 text-lg font-semibold">Sign in with a server account</h2>
-        <p className="mt-1 text-[14px] text-muted">The automation engine shows your company&apos;s real workflows, runs and queue. The demo workspace has no server account behind it, so there is nothing to show there.</p>
-        <Link href="/login?next=/automationengine" className={`${btn("primary")} mt-5`}>Go to sign in</Link>
+    <main className="mx-auto grid min-h-dvh max-w-[520px] content-center gap-6 px-5 py-10">
+      <p className="flex items-center justify-center gap-2.5"><Brand /></p>
+      {children}
+    </main>
+  );
+}
+
+function Gate({ children }: { children: ReactNode }) {
+  const s = useSession();
+  if (s.state.phase === "loading") return <Centered><div role="status" aria-label="Loading" className="rounded-card bg-surface"><SkeletonRows rows={4} /></div></Centered>;
+  if (s.state.phase === "unreachable") {
+    return (
+      <Centered>
+        <div role="alert" className="rounded-card bg-surface p-8 text-center">
+          <ServerOff size={26} aria-hidden className="mx-auto text-muted" />
+          <h2 className="mt-3 text-lg font-semibold">The Exora server is not answering</h2>
+          <p className="mt-1 text-[14px] text-muted">{s.state.message} The automation console shows live data, so it needs the API to be running.</p>
+          <Button variant="primary" className="mt-5" onClick={s.retry}>Try again</Button>
+        </div>
+      </Centered>
+    );
+  }
+  if (s.state.phase === "signed-out") return <AutomationSignIn />;
+  return <Console>{children}</Console>;
+}
+
+/** The signed-in console: a top bar (page titles dock into it, as in the Exora app) over the sidebar and the page. */
+function Console({ children }: { children: ReactNode }) {
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
+  return (
+    <TitleSlot value={slot}>
+      <div className="mx-auto min-h-dvh max-w-[1800px] px-4 pb-10 sm:px-6 lg:px-8">
+        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-solid focus:px-4 focus:py-2">Skip to content</a>
+        <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-3 px-4 py-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
+          {/* The blur and fade sit on their own layer: a mask on the bar itself would also hide the menu that opens below it. */}
+          <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]" />
+          <Link href="/automation" aria-label="Automation overview" className="glass flex h-11 shrink-0 items-center gap-2.5 rounded-full py-1 pr-4 pl-1.5 transition-shadow hover:shadow-float max-sm:pr-1.5"><Brand compact /></Link>
+          <div ref={setSlot} className="min-w-0 flex-1 pl-2" />
+          <AccountMenu />
+        </div>
+        <main id="main"><Layout>{children}</Layout></main>
       </div>
-    </div>
+    </TitleSlot>
   );
 }
 

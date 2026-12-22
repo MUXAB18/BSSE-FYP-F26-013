@@ -70,7 +70,7 @@ function Jobs() {
     { key: "kind", header: "Kind", cell: (r) => r.kind, hideBelow: "md" },
     { key: "status", header: "State", cell: (r) => <StatusBadge status={r.status} /> },
     { key: "att", header: "Attempts", cell: (r) => <span className="tabular-nums">{r.attempts}/{r.maxAttempts}</span> },
-    { key: "exec", header: "Execution", hideBelow: "sm", cell: (r) => r.executionId ? <a href={`/automationengine/executions/${r.executionId}`} className="font-mono text-[13px] hover:underline">{shortId(r.executionId)}</a> : dash },
+    { key: "exec", header: "Execution", hideBelow: "sm", cell: (r) => r.executionId ? <a href={`/automation/executions/${r.executionId}`} className="font-mono text-[13px] hover:underline">{shortId(r.executionId)}</a> : dash },
     { key: "created", header: "Created", hideBelow: "sm", cell: (r) => relative(r.createdAt) },
     { key: "err", header: "Last error", hideBelow: "lg", cell: (r) => (r.lastError ? <span className="block max-w-[260px] truncate text-danger-ink" title={r.lastError}>{r.lastError}</span> : dash) },
   ];

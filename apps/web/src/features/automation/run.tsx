@@ -86,7 +86,7 @@ function History({ s, onClose }: { s: ScheduleRow; onClose: () => void }) {
   const cols: Column<ScheduleRun>[] = [
     { key: "at", header: "Due", cell: (h) => dateTime(h.fireAt) }, { key: "st", header: "Result", cell: (h) => <StatusBadge status={h.status} /> },
     { key: "late", header: "Late by", hideBelow: "sm", cell: (h) => (h.lateMs === null ? dash : duration(h.lateMs)) },
-    { key: "ex", header: "Execution", cell: (h) => (h.executionId ? <a href={`/automationengine/executions/${h.executionId}`} className="font-mono text-[13px] hover:underline">{shortId(h.executionId)}</a> : <span className="text-muted">{h.note ?? dash}</span>) },
+    { key: "ex", header: "Execution", cell: (h) => (h.executionId ? <a href={`/automation/executions/${h.executionId}`} className="font-mono text-[13px] hover:underline">{shortId(h.executionId)}</a> : <span className="text-muted">{h.note ?? dash}</span>) },
   ];
   return <Modal title={`Run history: ${s.workflowName ?? "schedule"}`} onClose={onClose} wide><DataTable caption="Schedule run history" columns={cols} list={list} rowKey={(h) => h.fireAt} empty={<EmptyState title="Has not fired yet" />} /></Modal>;
 }
@@ -129,7 +129,7 @@ function EventModal({ id, onClose }: { id: string; onClose: () => void }) {
           <p className="flex flex-wrap items-center gap-2"><StatusBadge status={e.status} /><span className="text-muted">received {dateTime(e.receivedAt)}</span></p>
           {e.lastError && <p role="alert" className="rounded-field bg-danger-soft px-3 py-2 text-danger-ink">{e.lastError}</p>}
           <div><h3 className="mb-1 text-[13px] font-semibold">What it set off</h3>
-            {e.deliveries.length ? <ul className="space-y-1">{e.deliveries.map((d) => <li key={d.triggerId} className="flex flex-wrap items-center gap-2 rounded-field bg-sunken px-3 py-2"><b>{d.workflowName}</b><StatusBadge status={d.status} />{d.executionId && <a href={`/automationengine/executions/${d.executionId}`} className="font-semibold hover:underline">View run</a>}{d.lastError && <span className="text-danger-ink">{d.lastError}</span>}</li>)}</ul> : <p className="text-muted">No workflow was waiting for this event.</p>}</div>
+            {e.deliveries.length ? <ul className="space-y-1">{e.deliveries.map((d) => <li key={d.triggerId} className="flex flex-wrap items-center gap-2 rounded-field bg-sunken px-3 py-2"><b>{d.workflowName}</b><StatusBadge status={d.status} />{d.executionId && <a href={`/automation/executions/${d.executionId}`} className="font-semibold hover:underline">View run</a>}{d.lastError && <span className="text-danger-ink">{d.lastError}</span>}</li>)}</ul> : <p className="text-muted">No workflow was waiting for this event.</p>}</div>
           <div><h3 className="mb-1 text-[13px] font-semibold">Payload</h3><Json value={e.payload} /></div>
         </div>
       )}

@@ -33,3 +33,7 @@ Clerk proves who a person is. Exora still decides what they may do: organisation
 ## Testing
 
 `apps/api/test/clerk-auth.test.ts` runs the API with a fake verifier (`ClerkVerifier`) and `legacyAuth: false`.
+
+## The automation console is a separate sign-in
+
+`/automation` does not use Clerk. It signs in with an email and password through the API's password routes (see ADR-033), with its own cookies `exora_auto_access`, `exora_auto_refresh` and `exora_auto_keep`. So `AUTH_LEGACY` is no longer only a development leftover: in production set `AUTH_LEGACY=1` if the console is used, and `AUTOMATION_SIGNUP=1` only if accounts may be created from its sign-in screen. Clerk users and automation accounts are different `users` rows (different emails); the API accepts both kinds of token. Deleting the password routes would remove the console's sign-in.

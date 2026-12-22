@@ -73,26 +73,26 @@ export function Overview() {
           </div>
 
           <div className="mt-4 grid gap-4 lg:grid-cols-2">
-            <Panel flush title="Recent executions" action={<Link href="/automationengine/executions" className="text-[13px] font-semibold hover:underline">View all</Link>}>
+            <Panel flush title="Recent executions" action={<Link href="/automation/executions" className="text-[13px] font-semibold hover:underline">View all</Link>}>
               <ExecList q={recent} empty="No executions yet" />
             </Panel>
             <Panel flush title="Recent failures" sub="Most recent failed runs">
               <ExecList q={failures} empty="No failures" note="Failed runs show up here." showError />
             </Panel>
-            <Panel flush title="Workflow performance" sub={`Busiest workflows, last ${DAYS[range]} days`} action={<Link href="/automationengine/analytics" className="text-[13px] font-semibold hover:underline">Analytics</Link>}>
+            <Panel flush title="Workflow performance" sub={`Busiest workflows, last ${DAYS[range]} days`} action={<Link href="/automation/analytics" className="text-[13px] font-semibold hover:underline">Analytics</Link>}>
               {!a ? <SkeletonRows rows={4} cols={3} /> : !a.topWorkflows.length ? <Empty title="No runs in this period" /> : (
                 <ul className="px-5 pb-3">{a.topWorkflows.slice(0, 6).map((w) => {
                   const done = w.completed + w.failed;
                   return (
                     <li key={w.workflowId} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
-                      <Link href={`/automationengine/executions?workflowId=${w.workflowId}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{w.name}</Link>
+                      <Link href={`/automation/executions?workflowId=${w.workflowId}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{w.name}</Link>
                       <span className="text-[13px] text-muted tabular-nums">{w.total} runs</span>
                       <span className={`w-14 text-right text-[13px] font-semibold tabular-nums ${w.failed ? "text-danger-ink" : ""}`}>{percent(done ? w.completed / done : null)}</span>
                     </li>);
                 })}</ul>
               )}
             </Panel>
-            <Panel flush title="Upcoming schedules" action={<Link href="/automationengine/schedules" className="text-[13px] font-semibold hover:underline">All schedules</Link>}>
+            <Panel flush title="Upcoming schedules" action={<Link href="/automation/schedules" className="text-[13px] font-semibold hover:underline">All schedules</Link>}>
               {triggers.error && !triggers.data ? <ErrorState compact error={triggers.error} onRetry={triggers.reload} /> : !triggers.data ? <SkeletonRows rows={3} cols={2} /> : !upcoming.length ? <Empty title="Nothing scheduled">Active workflows with a schedule trigger appear here with their next run.</Empty> : (
                 <ul className="px-5 pb-3">{upcoming.map((t) => (
                   <li key={t.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
@@ -103,7 +103,7 @@ export function Overview() {
               )}
             </Panel>
             {ops && (
-              <Panel flush title="Worker health" action={<Link href="/automationengine/queue" className="text-[13px] font-semibold hover:underline">Queue &amp; workers</Link>}>
+              <Panel flush title="Worker health" action={<Link href="/automation/queue" className="text-[13px] font-semibold hover:underline">Queue &amp; workers</Link>}>
                 {workers.error && !workers.data ? <ErrorState compact error={workers.error} onRetry={workers.reload} /> : !workers.data ? <SkeletonRows rows={3} cols={3} /> : !workers.data.items.length ? <Empty title="No workers have reported">Start a worker (npm run dev:flow-worker) and it appears here within seconds.</Empty> : (
                   <ul className="px-5 pb-3">{workers.data.items.slice(0, 5).map((w) => (
                     <li key={w.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
@@ -114,7 +114,7 @@ export function Overview() {
                 )}
               </Panel>
             )}
-            <Panel flush title="Recent event activity" action={<Link href="/automationengine/events" className="text-[13px] font-semibold hover:underline">All events</Link>}>
+            <Panel flush title="Recent event activity" action={<Link href="/automation/events" className="text-[13px] font-semibold hover:underline">All events</Link>}>
               {events.error && !events.data ? <ErrorState compact error={events.error} onRetry={events.reload} /> : !events.data ? <SkeletonRows rows={3} cols={3} /> : !events.data.items.length ? <Empty title="No events yet">Business events appear here as they happen.</Empty> : (
                 <ul className="px-5 pb-3">{events.data.items.map((ev) => (
                   <li key={ev.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
@@ -137,7 +137,7 @@ function ExecList({ q, empty, note, showError }: { q: ReturnType<typeof useQuery
     <ul className="px-5 pb-3">{q.data.items.map((x) => (
       <li key={x.id} className="border-t border-line py-2.5 first:border-t-0">
         <div className="flex items-center gap-3">
-          <Link href={`/automationengine/executions/${x.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{x.workflowName ?? dash}<span className="ml-2 font-mono text-[12px] font-normal text-muted">{shortId(x.id)}</span></Link>
+          <Link href={`/automation/executions/${x.id}`} className="min-w-0 flex-1 truncate font-medium hover:underline">{x.workflowName ?? dash}<span className="ml-2 font-mono text-[12px] font-normal text-muted">{shortId(x.id)}</span></Link>
           <StatusBadge status={x.status} /><span className="w-20 text-right text-[13px] text-muted">{relative(x.createdAt)}</span>
         </div>
         {showError && x.error && <p className="mt-1 truncate text-[13px] text-danger-ink" title={x.error}>{x.error}</p>}

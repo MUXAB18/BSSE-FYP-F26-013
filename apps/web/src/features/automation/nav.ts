@@ -4,7 +4,7 @@ import {
 import type { Permission } from "@/lib/automation/permissions";
 
 export interface NavItem { href: string; label: string; icon: LucideIcon; needs?: Permission; soon?: boolean }
-const ROOT = "/automationengine";
+const ROOT = "/automation";
 /** The automation sidebar: grouped by what a person is trying to do, not by table. `soon` items have no backend yet and say so on their page. */
 export const AUTOMATION_NAV: { title: string; items: NavItem[] }[] = [
   { title: "Monitor", items: [
