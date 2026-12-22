@@ -69,6 +69,7 @@ enum DeliveryStatus {
 }
 
 model Organisation {
+  workflowTemplates WorkflowTemplate[]
   id        String   @id @default(uuid()) @db.Uuid
   kind      OrgKind  @default(exporter)
   name      String
@@ -90,6 +91,7 @@ model Organisation {
 }
 
 model User {
+  templatesCreated WorkflowTemplate[] @relation("TemplateCreator")
   id           String   @id @default(uuid()) @db.Uuid
   name         String
   email        String?  @unique
@@ -1363,4 +1365,27 @@ model RateLimitWindow {
 
   @@id([key, windowStart])
   @@map("rate_limit_windows")
+}
+
+/// A saved workflow graph a company can start new workflows from. Built-in templates live in code (packages/workflow/src/templates.ts), not here.
+model WorkflowTemplate {
+  id               String   @id @default(uuid()) @db.Uuid
+  orgId            String   @map("org_id") @db.Uuid
+  name             String
+  description      String?
+  category         String   @default("general")
+  graph            Json
+  /// Where it was copied from, for the record only. No foreign key: the template must outlive an archived workflow.
+  sourceWorkflowId String?  @map("source_workflow_id") @db.Uuid
+  sourceVersionNo  Int?     @map("source_version_no")
+  createdBy        String   @map("created_by") @db.Uuid
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  org     Organisation @relation(fields: [orgId], references: [id])
+  creator User         @relation("TemplateCreator", fields: [createdBy], references: [id], onDelete: Restrict)
+
+  @@unique([orgId, name])
+  @@index([orgId, category])
+  @@map("workflow_templates")
 }

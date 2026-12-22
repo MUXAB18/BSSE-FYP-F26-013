@@ -17,3 +17,5 @@ export * from "./handler";
 export * from "./schedule";
 export { BUSINESS_EVENTS, businessEvent, isBusinessEvent, projectPayload, type BusinessEvent } from "./triggers/events";
 export { condition, conditionList, checkCondition, passesFilter, CONDITION_OPS, type Condition } from "./triggers/conditions";
+export { BUILTIN_TEMPLATES, builtinTemplate, type BuiltinTemplate } from "./templates";
+export { loadRegistries, nodeModulesFromEnv } from "./registries";

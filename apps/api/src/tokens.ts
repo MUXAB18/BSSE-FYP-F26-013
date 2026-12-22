@@ -1,5 +1,7 @@
 export const PRISMA = Symbol("PRISMA");
 export const CONFIG = Symbol("CONFIG");
+/** The node types this installation can validate and run: { defs, impls } from @exora/workflow (loadRegistries). */
+export const FLOW = Symbol("FLOW");
 export interface ApiConfig {
   /** Signs access tokens. At least 32 random characters; keep it out of git. */
   jwtSecret: string;
@@ -14,6 +16,8 @@ export interface ApiConfig {
   oauth?: OAuthConfig;
   /** Free-only mode: accounts whose provider can charge money (WhatsApp Cloud) cannot be connected. Set FREE_ONLY=false to allow them. */
   freeOnly?: boolean;
+  /** Node types of this installation. Defaults to the built-ins; main.ts adds FLOW_NODE_MODULES so the API validates what the workers run. */
+  flow?: { defs: import("@exora/workflow").DefinitionRegistry; impls: import("@exora/workflow").ImplementationRegistry };
 }
 export interface OAuthConfig {
   redirectUri: string;

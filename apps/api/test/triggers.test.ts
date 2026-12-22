@@ -41,7 +41,7 @@ describe("POST /v1/webhooks/:token", () => {
     expect(ev).toMatchObject({ eventType: "webhook.call", targetTriggerId: h.id, status: "RECEIVED" });
     expect(ev.payload).toMatchObject({ data: { orderNo: "EX-9", qty: 5 } });
     const log = await A().call("GET", `/v1/flow-triggers/${h.id}/deliveries`, { token: owner.token, org: owner.orgId });
-    expect(log.json().map((x: { result: string }) => x.result)).toEqual(["ACCEPTED"]);
+    expect(log.json().items.map((x: { result: string }) => x.result)).toEqual(["ACCEPTED"]);
     expect(JSON.stringify(log.json())).not.toMatch(/EX-9|whsec_|sha256=/);
   });
   it("answers a repeated delivery with 200 and does not store it twice", async () => {
@@ -68,7 +68,7 @@ describe("POST /v1/webhooks/:token", () => {
 describe("managing triggers", () => {
   it("lists triggers, switches one off (its URL then answers 404) and on again, and audits it", async () => {
     const owner = await A().signup("Musab"), h = await webhook(owner);
-    const list = (await A().call("GET", "/v1/flow-triggers", { token: owner.token, org: owner.orgId })).json();
+    const list = (await A().call("GET", "/v1/flow-triggers", { token: owner.token, org: owner.orgId })).json().items;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ id: h.id, kind: "WEBHOOK", enabled: true, workflowId: h.wf, current: true, webhook: { ratePerMinute: 60 } });
     expect(JSON.stringify(list)).not.toContain(h.token);
@@ -99,10 +99,10 @@ describe("managing triggers", () => {
       expect((await A().call(method, path, { token: b.token, org: b.orgId })).statusCode, `${path} as another company`).toBe(404);
       expect((await A().call(method, path, { token: worker.token, org: a.orgId })).statusCode, `${path} as a worker`).toBe(403);
     }
-    expect((await A().call("GET", "/v1/flow-triggers", { token: b.token, org: b.orgId })).json()).toEqual([]);
+    expect((await A().call("GET", "/v1/flow-triggers", { token: b.token, org: b.orgId })).json().items).toEqual([]);
     expect((await A().call("GET", "/v1/flow-triggers", { token: worker.token, org: a.orgId })).statusCode).toBe(403);
     expect((await A().call("GET", "/v1/flow-triggers")).statusCode).toBe(401);
-    expect((await A().call("GET", `/v1/flow-triggers/${h.id}/deliveries`, { token: b.token, org: b.orgId })).json()).toEqual([]);
+    expect((await A().call("GET", `/v1/flow-triggers/${h.id}/deliveries`, { token: b.token, org: b.orgId })).statusCode).toBe(404);
     expect((await post(h, { a: 1 })).statusCode).toBe(202);                                                  // and the trigger was never touched
   });
   it("lists only events that something in the application really emits", async () => {
@@ -126,7 +126,7 @@ describe("running by hand, schedules, events", () => {
     expect((await run({ surprise: 1 })).statusCode).toBe(400);
     const other = await A().signup("Other");
     expect((await A().call("POST", `/v1/workflows/${wf}/run`, { token: other.token, org: other.orgId, body: {} })).statusCode).toBe(404);
-    const events = (await A().call("GET", "/v1/flow-events?status=RECEIVED", { token: owner.token, org: owner.orgId })).json();
+    const events = (await A().call("GET", "/v1/flow-events?status=RECEIVED", { token: owner.token, org: owner.orgId })).json().items;
     expect(events).toHaveLength(1);
     expect(events[0]).toMatchObject({ type: "manual.run", status: "RECEIVED" });
   });
@@ -139,11 +139,11 @@ describe("running by hand, schedules, events", () => {
     expect((await call("POST", `/v1/flow-schedules/${s.id}/pause`)).json()).toMatchObject({ enabled: false, paused: true });
     const resumed = (await call("POST", `/v1/flow-schedules/${s.id}/resume`)).json();
     expect(resumed).toMatchObject({ enabled: true, paused: false });
-    expect((await call("GET", `/v1/flow-schedules/${s.id}/history`)).json()).toEqual([]);
+    expect((await call("GET", `/v1/flow-schedules/${s.id}/history`)).json().items).toEqual([]);
     const other = await A().signup("Other");
     expect((await call("POST", `/v1/flow-schedules/${s.id}/pause`, other)).statusCode).toBe(404);
     expect((await call("GET", `/v1/flow-schedules/${s.id}/history`, other)).statusCode).toBe(404);
     expect((await call("GET", "/v1/flow-schedules", other)).json()).toEqual([]);
-    expect((await call("GET", "/v1/flow-triggers")).json()[0]).toMatchObject({ kind: "SCHEDULE", schedule: { id: s.id, kind: "DAILY" } });
+    expect((await call("GET", "/v1/flow-triggers")).json().items[0]).toMatchObject({ kind: "SCHEDULE", schedule: { id: s.id, kind: "DAILY" } });
   });
 });

@@ -1,4 +1,5 @@
 import { createClient } from "@exora/db";
+import { loadRegistries, nodeModulesFromEnv } from "@exora/workflow";
 import { createApp } from "./app";
 
 try { process.loadEnvFile(new URL("../../../.env", import.meta.url).pathname); } catch { /* real env in CI and prod */ }
@@ -11,6 +12,7 @@ const app = await createApp(prisma, {
   trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track",
   webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3001",
   freeOnly: process.env.FREE_ONLY !== "false",
+  flow: await loadRegistries(nodeModulesFromEnv(), (m, d) => console.log(m, d ?? "")),
   apiBaseUrl: process.env.API_BASE_URL ?? "http://localhost:4000",
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
   oauth: {

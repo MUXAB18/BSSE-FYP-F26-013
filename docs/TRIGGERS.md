@@ -101,9 +101,9 @@ npm run dev:flow-worker     # runs the job worker and the trigger service togeth
 
 Environment: `FLOW_TRIGGERS=off` runs only the job worker; `FLOW_TRIGGER_POLL_MS` (500) is the idle wait. Run as many workers as needed; claims are in the database. API needs `ENCRYPTION_KEY` (webhook secrets) and `API_BASE_URL` (shown in URLs).
 
-## 7. Endpoints (permission `automations.manage`; webhook receiver is public)
+## 7. Endpoints
 
-`GET /v1/event-catalog` · `GET /v1/flow-triggers` · `POST /v1/flow-triggers/:id/enable|disable|rotate-secret|rotate-url` · `GET /v1/flow-triggers/:id/deliveries` · `POST /v1/workflows/:id/run` · `GET /v1/flow-schedules` · `POST /v1/flow-schedules/:id/pause|resume` · `GET /v1/flow-schedules/:id/history` · `GET /v1/flow-events?status=` · `POST /v1/webhooks/:token`. Management actions are written to the audit log.
+Moved into [AUTOMATION_API.md](AUTOMATION_API.md) with their permissions (`workflows.read`, `workflows.publish`, `workflows.run`, `integrations.manage` for secrets). The webhook receiver `POST /v1/webhooks/:token` is public. Management actions are written to the audit log.
 
 ## 8. Known limits
 

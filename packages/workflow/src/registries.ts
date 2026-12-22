@@ -1,0 +1,22 @@
+import { pathToFileURL } from "node:url";
+import { resolve } from "node:path";
+import { createDefaultRegistry } from "./builtins";
+import { registerQualityNodes } from "./nodes/rejection-rate";
+import { ImplementationRegistry, type DefinitionRegistry } from "./registry";
+
+/**
+ * The node types of this installation: the built-ins, the quality node, and any module listed in FLOW_NODE_MODULES.
+ * The API and the worker must build the same registry, or a workflow could validate in one and not run in the other.
+ */
+export async function loadRegistries(files: readonly string[] = [], log: (m: string, d?: Record<string, unknown>) => void = () => undefined): Promise<{ defs: DefinitionRegistry; impls: ImplementationRegistry }> {
+  const defs = createDefaultRegistry(), impls = new ImplementationRegistry();
+  registerQualityNodes(defs, impls);
+  for (const file of files.map((s) => s.trim()).filter(Boolean)) {
+    const mod = (await import(pathToFileURL(resolve(file)).href)) as { default?: (d: DefinitionRegistry, i: ImplementationRegistry) => void };
+    if (typeof mod.default !== "function") throw new Error(`${file} must export default (defs, impls) => void`);
+    mod.default(defs, impls);
+    log("node module loaded", { file });
+  }
+  return { defs, impls };
+}
+export const nodeModulesFromEnv = (env: Record<string, string | undefined> = process.env) => (env.FLOW_NODE_MODULES ?? "").split(",").map((s) => s.trim()).filter(Boolean);

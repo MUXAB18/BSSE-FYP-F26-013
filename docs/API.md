@@ -303,3 +303,7 @@ All need `automations.manage` except the webhook receiver (public; the URL token
 | `POST /v1/workflows/:id/run` `{payload?, requestId?}` | manual run (202), once per `requestId` |
 | `GET /v1/flow-schedules`, `POST …/:id/pause`, `…/resume`, `GET …/:id/history` | schedules |
 | `GET /v1/flow-events?status=` | recorded events |
+
+## Workflow automation API (Chunk 07)
+
+Full route list, permissions, filters and errors: [AUTOMATION_API.md](AUTOMATION_API.md). Lists answer `{items, nextCursor}` (`?limit=&cursor=`). The Chunk 06 trigger routes above now answer in that shape and need `workflows.*` permissions.

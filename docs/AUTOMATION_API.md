@@ -1,0 +1,111 @@
+# Automation API (Chunk 07)
+
+HTTP layer over the workflow engine, triggers and queue. Code: `apps/api/src/flow.controllers.ts`, `workflows.service.ts`, `executions.service.ts`, `operations.service.ts`, `triggers.service.ts`. Request schemas: `packages/shared/src/flow-api.ts`. Tests: `apps/api/test/flow-api.test.ts`, `triggers.test.ts`.
+
+Everything below reads and writes real tables. There are no stored or sample figures. Nothing here was run against a real provider or a deployed host.
+
+## 1. Conventions
+
+- **Auth:** `Authorization: Bearer <access token>` and `X-Org-Id: <company id>`. The guard checks the token, the live session, an active membership in that company, and the route's permission (deny by default). The only public route here is the webhook receiver.
+- **Tenant scope:** the company is always the one from the membership. Bodies and queries are strict zod schemas, so an `orgId` field is a 400. An id from another company is **404**, never 403. Reads use the tenant client (explicit `org_id` plus row level security); the engine and store take the company as an argument.
+- **Errors:** RFC 7807 `application/problem+json` (`title`, `status`, `errors[]`). 400 invalid input or cursor · 401 not signed in · 403 role lacks the permission · 404 not found or not yours · 409 wrong state or name taken · 422 the workflow itself is invalid (`errors` lists each problem).
+- **Lists:** `GET` returns `{ items, nextCursor }`. `?limit=` 1 to 100 (default 25), `?cursor=` from the previous page. Newest first, keyset paging, so rows added while paging are not repeated or skipped. Unpaged lists are named in the table.
+- **Audit:** every change writes an `audit_log` row (`workflow.create`, `workflow.publish`, `execution.cancel`, `approval.decide` and so on) with the actor, IP and user agent.
+
+## 2. Permissions
+
+| Permission | Owner | Manager | Supervisor | Others | Allows |
+|---|---|---|---|---|---|
+| `workflows.read` | yes | yes | yes | no | see workflows, versions, runs, events, triggers, analytics, templates |
+| `workflows.write` | yes | yes | no | no | edit drafts, validate a graph, templates |
+| `workflows.publish` | yes | yes | no | no | publish, pause, resume, archive, switch triggers and schedules |
+| `workflows.run` | yes | yes | no | no | start, cancel, replay runs |
+| `approvals.decide` | yes | yes | yes | no | see and answer approvals assigned to you or your role (the engine checks the assignment again) |
+| `operations.read` | yes | yes | no | no | queue, jobs, dead letters, workers |
+| `operations.manage` | yes | yes | no | no | resolve a dead letter |
+| `integrations.manage` | yes | no | no | no | rotate webhook secrets and URLs, see a new webhook secret at publish |
+| `audit.read` | yes | no | no | no | audit log |
+
+Publishing also checks the publisher: a node that needs a permission the publisher lacks (or a connection that is not the company's) is a validation error.
+
+## 3. Endpoints
+
+`P` = permission. Request bodies and queries are in `flow-api.ts`.
+
+### Workflows and versions
+| Method and route | P | Notes |
+|---|---|---|
+| `GET /v1/workflows` | read | `status`, `q`, `includeArchived`, paged |
+| `POST /v1/workflows` | write | `{name, description?, graph?}` → 201 `{workflow, issues}`; 409 name taken |
+| `GET /v1/workflows/:id` | read | |
+| `PATCH /v1/workflows/:id` | write | `{name?, description?}`; 409 if archived |
+| `POST /v1/workflows/validate` | write | `{graph}` → `{ok, errors, warnings, issues[]}`, saves nothing |
+| `POST /v1/workflows/:id/validate` | read | checks the stored draft (else the active version) |
+| `GET /v1/workflows/:id/versions` | read | history, newest first (unpaged: one row per version) |
+| `GET /v1/workflows/:id/versions/:no` | read | with its graph |
+| `GET /v1/workflows/:id/versions/compare?from=&to=` | read | node and edge differences |
+| `PUT /v1/workflows/:id/draft` | write | `{graph, changeNote?}` → saved with `issues`; 400 malformed graph |
+| `POST /v1/workflows/:id/draft` | write | opens a draft from the active version |
+| `POST /v1/workflows/:id/versions/:no/restore` | write | copies an old version into the draft |
+| `POST /v1/workflows/:id/publish` | publish | validate, freeze, activate, create triggers; 422 with problems; 409 nothing to publish. Webhook secret shown once, only with `integrations.manage` |
+| `POST /v1/workflows/:id/pause`, `/resume`, `/archive` | publish | switches triggers off or on; 409 wrong state; an archived workflow cannot be edited or run |
+
+### Executions and approvals
+| Method and route | P | Notes |
+|---|---|---|
+| `POST /v1/workflows/:id/executions` | run | `{payload?, requestId?, triggerNodeId?, shadow?, versionNo?}` → 202 `{executionId, status, duplicate}`. The same `requestId` returns the same run. Only database work happens in the request; nodes with outside effects run in a worker. 409 if the workflow is not active |
+| `POST /v1/workflows/:id/run` | run | queues a manual start through the event path (Chunk 06) |
+| `GET /v1/executions`, `GET /v1/workflows/:id/executions` | read | `workflowId`, `status`, `triggerKind`, `from`, `to`, `shadow`, paged |
+| `GET /v1/executions/:id` | read | run, version, nodes in plan order, approvals |
+| `GET /v1/executions/:id/nodes/:nodeKey` | read | input, output, every attempt, log lines, artifact names. Secrets are redacted |
+| `GET /v1/executions/:id/logs` | read | `after`, `limit`, `level`; `next` is the last id for the next call |
+| `POST /v1/executions/:id/cancel` | run | `{reason?}`; cancelling a finished run changes nothing |
+| `POST /v1/executions/:id/replay` | run | new run, same input and version; the old run is untouched |
+| `GET /v1/approvals`, `GET /v1/approvals/:id` | decide | owner sees all; others only theirs. `status`, `executionId`, paged |
+| `POST /v1/approvals/:id/decision` | decide | `{outcome: "approved"|"rejected", comment?}`; 404 if not visible, 403 not assigned, 409 already decided |
+
+### Triggers, schedules, events
+| Method and route | P | Notes |
+|---|---|---|
+| `GET /v1/event-catalog` | read | events that can really be emitted |
+| `GET /v1/flow-triggers` | read | `workflowId`, `kind`, `enabled`, paged |
+| `POST /v1/flow-triggers/:id/enable`, `/disable` | publish | 204 |
+| `POST /v1/flow-triggers/:id/rotate-secret`, `/rotate-url` | integrations | shown once |
+| `GET /v1/flow-triggers/:id/deliveries` | read | webhook call log, paged |
+| `GET /v1/flow-schedules` | read | unpaged: at most a few per workflow |
+| `POST /v1/flow-schedules/:id/pause`, `/resume` | publish | |
+| `GET /v1/flow-schedules/:id/history` | read | paged |
+| `GET /v1/flow-events` | read | `status`, `type`, `from`, `to`, paged |
+| `GET /v1/flow-events/:id` | read | payload and the triggers and runs it caused |
+| `POST /v1/webhooks/:token` | public | see TRIGGERS.md |
+
+### Operations, analytics, audit, templates
+| Method and route | P | Notes |
+|---|---|---|
+| `GET /v1/queue` | operations.read | this company's job counts by status, run counts, oldest waiting job, retrying jobs, unresolved dead letters, pending approvals |
+| `GET /v1/queue/jobs` | operations.read | `status`, `executionId`, paged; payloads are never shown |
+| `GET /v1/queue/dead-letters` | operations.read | `resolved`, paged |
+| `POST /v1/queue/dead-letters/:id/resolve` | operations.manage | `{resolution}`; 404 if already resolved |
+| `GET /v1/workers` | operations.read | worker processes from heartbeats: status, load, totals, `alive`. Platform-wide (workers serve every company); host names and process ids are not shown. No heartbeat for 60 s = `UNRESPONSIVE` |
+| `GET /v1/automation-analytics` | read | `from`, `to` (default last 30 days, at most 366), `workflowId`. Counts, success rate, duration average, p50 and p95, per day, top workflows, by trigger, failing node types, events, approvals, schedule results, webhook results |
+| `GET /v1/audit-logs` | audit.read | `action`, `entity`, `entityId`, `actorUserId`, `from`, `to`, paged |
+| `GET /v1/workflow-templates` | read | `{builtin[], items[], nextCursor}`; built-ins first page only; `q`, `category` |
+| `GET /v1/workflow-templates/:id` | read | `builtin:<slug>` or a saved id, with the graph |
+| `POST /v1/workflow-templates` | write | `{name, description?, category?, graph}` or `{name, fromWorkflowId, fromVersionNo?}` → 201 |
+| `DELETE /v1/workflow-templates/:id` | write | own templates only; built-ins are 422 |
+| `POST /v1/workflow-templates/:id/instantiate` | write | `{name}` → new workflow with a draft copy, nothing runs until it is published |
+
+## 4. Business service boundary
+
+The automation layer reads facts and asks the owning services to act; it does not implement orders, production, vendors, customers, evidence, invoices or shipments itself.
+
+- **Today** the API only calls `WorkflowVersioning`, `ExecutionEngine` and the trigger services, and the existing reports service where that is needed. Order, lot, progress and vendor changes are emitted by the database, never made by the engine.
+- **Enforced:** `packages/workflow/src/templates.test.ts` fails if any non-test file in the workflow package writes an order, line, stage, lot, vendor, customer, report, delivery, progress or section table.
+- **Rule for new nodes:** a node that changes business data must call the existing service through a port passed to its implementation. There is no orders, vendor or invoice service in the API yet, so no such node exists, and none was faked.
+
+## 5. Not built, and why
+
+- **Agent management.** There is no agent model, AI node or agent table anywhere in the platform (AI features are planned: `packages/ai`). A CRUD for something that does not exist would be a fake endpoint. Worker processes are covered by `/v1/workers`.
+- **Integration configuration** already exists as `/v1/connections` (catalog, connect, check, disconnect, OAuth). Publishing validates that a node's connection belongs to the company.
+- Node catalog for an editor (names and config schemas of node types) is not exposed yet; the zod config schemas need a serialiser.
+- No screens yet.

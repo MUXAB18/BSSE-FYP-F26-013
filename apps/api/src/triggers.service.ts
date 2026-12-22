@@ -1,8 +1,9 @@
 import { BadRequestException, ConflictException, Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { parseKey, tenantClient, type PrismaClient } from "@exora/db";
 import { BUSINESS_EVENTS } from "@exora/workflow";
-import { fireManual, listSchedules, pauseSchedule, resumeSchedule, rotateWebhookSecret, rotateWebhookToken, scheduleHistory, setTriggerEnabled, TriggerError, WebhookReceiver, type WebhookRequest } from "@exora/workflow/triggers";
+import { fireManual, listSchedules, pauseSchedule, resumeSchedule, rotateWebhookSecret, rotateWebhookToken, setTriggerEnabled, TriggerError, WebhookReceiver, type WebhookRequest } from "@exora/workflow/triggers";
 import { audit } from "./audit";
+import { beforeCursor, decodeCursor, encodeCursor, pageOf } from "./flow-support";
 import type { AuthContext } from "./auth.guard";
 import { CONFIG, PRISMA, type ApiConfig } from "./tokens";
 
@@ -35,17 +36,26 @@ export class TriggersService {
 
   catalog() { return BUSINESS_EVENTS.map((e) => ({ topic: e.topic, title: e.title, entity: e.entity, source: e.source, legacy: e.legacy ?? false })); }
 
-  async list(orgId: string) {
-    const rows = await this.db(orgId).automationTrigger.findMany({ orderBy: { createdAt: "asc" }, include: { version: { select: { versionNo: true, workflow: { select: { id: true, name: true, activeVersionId: true } } } }, subscriptions: { select: { topic: true } }, schedules: { select: { id: true, kind: true, nextFireAt: true, enabled: true, pausedAt: true } } } }) as unknown as {
+  async list(orgId: string, q: { workflowId?: string; kind?: string; enabled?: boolean; limit: number; cursor?: string }) {
+    type Row = {
       id: string; kind: string; enabled: boolean; nodeKey: string | null; versionId: string; filter: string | null; lastFiredAt: Date | null; ratePerMinute: number; createdAt: Date;
       version: { versionNo: number; workflow: { id: string; name: string; activeVersionId: string | null } }; subscriptions: { topic: string }[]; schedules: { id: string; kind: string; nextFireAt: Date | null; enabled: boolean; pausedAt: Date | null }[];
-    }[];
-    return rows.map((t) => ({
-      id: t.id, kind: t.kind, enabled: t.enabled, workflowId: t.version.workflow.id, workflowName: t.version.workflow.name, versionNo: t.version.versionNo, current: t.version.workflow.activeVersionId === t.versionId,
-      nodeKey: t.nodeKey, topic: t.subscriptions[0]?.topic ?? null, filter: t.filter, lastFiredAt: t.lastFiredAt?.toISOString() ?? null,
-      ...(t.kind === "WEBHOOK" ? { webhook: { ratePerMinute: t.ratePerMinute } } : {}),
-      ...(t.schedules[0] ? { schedule: { id: t.schedules[0].id, kind: t.schedules[0].kind, nextFireAt: t.schedules[0].nextFireAt?.toISOString() ?? null, paused: t.schedules[0].pausedAt !== null } } : {}),
-    }));
+    };
+    const rows = await this.db(orgId).automationTrigger.findMany({
+      where: { ...(q.kind ? { kind: q.kind as never } : {}), ...(q.enabled === undefined ? {} : { enabled: q.enabled }), ...(q.workflowId ? { version: { workflowId: q.workflowId } } : {}), ...beforeCursor("createdAt", decodeCursor(q.cursor)) },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: q.limit + 1,
+      include: { version: { select: { versionNo: true, workflow: { select: { id: true, name: true, activeVersionId: true } } } }, subscriptions: { select: { topic: true } }, schedules: { select: { id: true, kind: true, nextFireAt: true, enabled: true, pausedAt: true } } },
+    }) as unknown as Row[];
+    const p = pageOf(rows, q.limit, (r) => encodeCursor(r.createdAt, r.id));
+    return {
+      items: p.items.map((t) => ({
+        id: t.id, kind: t.kind, enabled: t.enabled, workflowId: t.version.workflow.id, workflowName: t.version.workflow.name, versionNo: t.version.versionNo, current: t.version.workflow.activeVersionId === t.versionId,
+        nodeKey: t.nodeKey, topic: t.subscriptions[0]?.topic ?? null, filter: t.filter, lastFiredAt: t.lastFiredAt?.toISOString() ?? null,
+        ...(t.kind === "WEBHOOK" ? { webhook: { ratePerMinute: t.ratePerMinute } } : {}),
+        ...(t.schedules[0] ? { schedule: { id: t.schedules[0].id, kind: t.schedules[0].kind, nextFireAt: t.schedules[0].nextFireAt?.toISOString() ?? null, paused: t.schedules[0].pausedAt !== null } } : {}),
+      })),
+      nextCursor: p.nextCursor,
+    };
   }
 
   async setEnabled(a: Actor, id: string, enabled: boolean) {
@@ -69,9 +79,11 @@ export class TriggersService {
     } catch (e) { return asHttp(e); }
   }
 
-  async deliveries(orgId: string, id: string, limit: number) {
-    const rows = await this.db(orgId).webhookDelivery.findMany({ where: { triggerId: id }, orderBy: { createdAt: "desc" }, take: Math.min(Math.max(1, limit), 200) });
-    return rows.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), result: r.result, httpStatus: r.httpStatus, eventId: r.eventId, bodyBytes: r.bodyBytes, error: r.error }));
+  async deliveries(orgId: string, id: string, q: { limit: number; cursor?: string }) {
+    if (!(await this.db(orgId).automationTrigger.findFirst({ where: { id }, select: { id: true } }))) throw new NotFoundException("Trigger not found");
+    const rows = await this.db(orgId).webhookDelivery.findMany({ where: { triggerId: id, ...beforeCursor("createdAt", decodeCursor(q.cursor)) }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], take: q.limit + 1 });
+    const p = pageOf(rows, q.limit, (r) => encodeCursor(r.createdAt, r.id));
+    return { items: p.items.map((r) => ({ id: r.id, at: r.createdAt.toISOString(), result: r.result, httpStatus: r.httpStatus, eventId: r.eventId, bodyBytes: r.bodyBytes, error: r.error })), nextCursor: p.nextCursor };
   }
 
   async run(a: Actor, workflowId: string, body: { payload?: Record<string, unknown>; requestId?: string; triggerNodeId?: string }) {
@@ -85,16 +97,11 @@ export class TriggersService {
   schedules(orgId: string, workflowId?: string) { return listSchedules(this.prisma, orgId, { workflowId }); }
   async pause(a: Actor, id: string) { try { const r = await pauseSchedule(this.prisma, a.orgId, id); await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "schedule.pause", entity: "automation_schedule", entityId: id }); return r; } catch (e) { return asHttp(e); } }
   async resume(a: Actor, id: string) { try { const r = await resumeSchedule(this.prisma, a.orgId, id); await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "schedule.resume", entity: "automation_schedule", entityId: id }); return r; } catch (e) { return asHttp(e); } }
-  async history(orgId: string, id: string, limit: number) {
+  async history(orgId: string, id: string, q: { limit: number; cursor?: string }) {
     const own = await this.db(orgId).automationSchedule.findFirst({ where: { id }, select: { id: true } });
     if (!own) throw new NotFoundException("Schedule not found");
-    return (await scheduleHistory(this.prisma, orgId, id, limit)).map((h) => ({ fireAt: h.fireAt.toISOString(), status: h.status, executionId: h.executionId, note: h.note, lateMs: h.lateMs }));
-  }
-
-  async events(orgId: string, f: { status?: string; limit: number }) {
-    const ok = ["RECEIVED", "MATCHED", "PROCESSED", "FAILED", "IGNORED"];
-    if (f.status && !ok.includes(f.status)) throw new BadRequestException("Unknown status");
-    const rows = await this.db(orgId).automationEvent.findMany({ where: f.status ? { status: f.status as never } : {}, orderBy: { receivedAt: "desc" }, take: Math.min(Math.max(1, f.limit), 200) });
-    return rows.map((e) => ({ id: e.id, type: e.eventType, entity: e.sourceEntity, entityId: e.sourceEntityId, status: e.status, attempts: e.attempts, lastError: e.lastError, occurredAt: e.occurredAt.toISOString(), processedAt: e.processedAt?.toISOString() ?? null }));
+    const rows = await this.db(orgId).scheduleExecution.findMany({ where: { scheduleId: id, ...beforeCursor("fireAt", decodeCursor(q.cursor)) }, orderBy: [{ fireAt: "desc" }, { id: "desc" }], take: q.limit + 1 });
+    const p = pageOf(rows, q.limit, (r) => encodeCursor(r.fireAt, r.id));
+    return { items: p.items.map((h) => ({ fireAt: h.fireAt.toISOString(), status: h.status, executionId: h.executionId, note: h.note, lateMs: h.lateMs })), nextCursor: p.nextCursor };
   }
 }

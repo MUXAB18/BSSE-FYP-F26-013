@@ -48,7 +48,7 @@ describe("migration and compatibility", () => {
   });
   it("rollback script is valid and removes only the new objects (rolled back here, nothing is lost)", async () => {
     // Newest first: the trigger and scheduler migration (which depends on objects of this one) is rolled back before this one.
-    const stmts = ["20261222090000_triggers_scheduler", "20261221170000_automation_foundation"].flatMap((m) => splitSql(readFileSync(new URL(`../prisma/migrations/${m}/down.sql`, import.meta.url), "utf8")));
+    const stmts = ["20261222120000_workflow_templates", "20261222090000_triggers_scheduler", "20261221170000_automation_foundation"].flatMap((m) => splitSql(readFileSync(new URL(`../prisma/migrations/${m}/down.sql`, import.meta.url), "utf8")));
     class Rollback extends Error {}
     let inside: { w: string | null; r: string | null } | undefined;
     await prisma.$transaction(async (tx) => {

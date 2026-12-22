@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { acceptInviteBody, approveReportBody, automationBody, manualRunBody, rotateSecretBody, testEmailBody, changeRoleBody, connectBody, deliveryDto, EVENT_CATALOG, inviteBody, loginBody, PROVIDER_CATALOG, providerSchema, refreshBody, rejectReportBody, reportDto, setChannelsBody, signupBody, uuid, type DeliveryDto, type ReportDto } from "@exora/shared";
+import { acceptInviteBody, approveReportBody, automationBody, manualRunBody, pageQuery, rotateSecretBody, triggerListQuery, testEmailBody, changeRoleBody, connectBody, deliveryDto, EVENT_CATALOG, inviteBody, loginBody, PROVIDER_CATALOG, providerSchema, refreshBody, rejectReportBody, reportDto, setChannelsBody, signupBody, uuid, type DeliveryDto, type ReportDto } from "@exora/shared";
 import { z } from "zod";
 import { Auth, MaybeAuth, Public, Requires, UserOnly, type AuthContext } from "./auth.guard";
 import { AuthService } from "./auth.service";
@@ -111,8 +111,6 @@ export class HooksController {
   @Post(":token") @Public() @HttpCode(202) receive(@Param("token") token: string, @Body() body: unknown, @Req() req: Parameters<typeof meta>[0]) { return this.s.receiveHook(token.slice(0, 100), body, meta(req).ip ?? "unknown"); }
 }
 
-const limitQuery = (v: string | undefined, d = 50) => { const n = Number(v); return Number.isFinite(n) && n > 0 ? Math.floor(n) : d; };
-
 /** The door webhooks come through. Public by design: the secret URL token and the HMAC signature are the proof (docs/TRIGGERS.md). */
 @Controller("v1/webhooks")
 export class WebhooksController {
@@ -124,21 +122,22 @@ export class WebhooksController {
   }
 }
 
-/** Triggers, schedules and recorded events of this company. */
+/** Triggers and schedules of this company. Event browsing, queue and the rest of the automation API are in flow.controllers.ts. */
 @Controller("v1")
 export class TriggersController {
   constructor(@Inject(TriggersService) private readonly s: TriggersService) {}
-  @Get("event-catalog") @Requires("automations.manage") catalog() { return this.s.catalog(); }
-  @Get("flow-triggers") @Requires("automations.manage") list(@Auth() a: Org) { return this.s.list(a.orgId); }
-  @Post("flow-triggers/:id/enable") @Requires("automations.manage") @HttpCode(204) async enable(@Auth() a: Org, @Param("id") id: string) { await this.s.setEnabled(a, uuid.parse(id), true); }
-  @Post("flow-triggers/:id/disable") @Requires("automations.manage") @HttpCode(204) async disable(@Auth() a: Org, @Param("id") id: string) { await this.s.setEnabled(a, uuid.parse(id), false); }
-  @Post("flow-triggers/:id/rotate-secret") @Requires("automations.manage") @HttpCode(200) rotateSecret(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.rotateSecret(a, uuid.parse(id), rotateSecretBody.parse(b ?? {}).graceHours); }
-  @Post("flow-triggers/:id/rotate-url") @Requires("automations.manage") @HttpCode(200) rotateUrl(@Auth() a: Org, @Param("id") id: string) { return this.s.rotateUrl(a, uuid.parse(id)); }
-  @Get("flow-triggers/:id/deliveries") @Requires("automations.manage") deliveries(@Auth() a: Org, @Param("id") id: string, @Query("limit") limit?: string) { return this.s.deliveries(a.orgId, uuid.parse(id), limitQuery(limit)); }
-  @Post("workflows/:id/run") @Requires("automations.manage") @HttpCode(202) run(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.run(a, uuid.parse(id), manualRunBody.parse(b ?? {})); }
-  @Get("flow-schedules") @Requires("automations.manage") schedules(@Auth() a: Org, @Query("workflowId") workflowId?: string) { return this.s.schedules(a.orgId, workflowId ? uuid.parse(workflowId) : undefined); }
-  @Post("flow-schedules/:id/pause") @Requires("automations.manage") @HttpCode(200) pause(@Auth() a: Org, @Param("id") id: string) { return this.s.pause(a, uuid.parse(id)); }
-  @Post("flow-schedules/:id/resume") @Requires("automations.manage") @HttpCode(200) resume(@Auth() a: Org, @Param("id") id: string) { return this.s.resume(a, uuid.parse(id)); }
-  @Get("flow-schedules/:id/history") @Requires("automations.manage") history(@Auth() a: Org, @Param("id") id: string, @Query("limit") limit?: string) { return this.s.history(a.orgId, uuid.parse(id), limitQuery(limit)); }
-  @Get("flow-events") @Requires("automations.manage") events(@Auth() a: Org, @Query("status") status?: string, @Query("limit") limit?: string) { return this.s.events(a.orgId, { status, limit: limitQuery(limit) }); }
+  @Get("event-catalog") @Requires("workflows.read") catalog() { return this.s.catalog(); }
+  @Get("flow-triggers") @Requires("workflows.read") list(@Auth() a: Org, @Query() query: unknown) { return this.s.list(a.orgId, triggerListQuery.parse(query ?? {})); }
+  @Post("flow-triggers/:id/enable") @Requires("workflows.publish") @HttpCode(204) async enable(@Auth() a: Org, @Param("id") id: string) { await this.s.setEnabled(a, uuid.parse(id), true); }
+  @Post("flow-triggers/:id/disable") @Requires("workflows.publish") @HttpCode(204) async disable(@Auth() a: Org, @Param("id") id: string) { await this.s.setEnabled(a, uuid.parse(id), false); }
+  /** Secrets and URLs are credentials: only people who manage integrations may replace them. */
+  @Post("flow-triggers/:id/rotate-secret") @Requires("integrations.manage") @HttpCode(200) rotateSecret(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.rotateSecret(a, uuid.parse(id), rotateSecretBody.parse(b ?? {}).graceHours); }
+  @Post("flow-triggers/:id/rotate-url") @Requires("integrations.manage") @HttpCode(200) rotateUrl(@Auth() a: Org, @Param("id") id: string) { return this.s.rotateUrl(a, uuid.parse(id)); }
+  @Get("flow-triggers/:id/deliveries") @Requires("workflows.read") deliveries(@Auth() a: Org, @Param("id") id: string, @Query() query: unknown) { return this.s.deliveries(a.orgId, uuid.parse(id), pageQuery.parse(query ?? {})); }
+  /** Queues a manual start through the event path; the trigger service starts it a moment later. POST /v1/workflows/:id/executions starts it at once. */
+  @Post("workflows/:id/run") @Requires("workflows.run") @HttpCode(202) run(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.run(a, uuid.parse(id), manualRunBody.parse(b ?? {})); }
+  @Get("flow-schedules") @Requires("workflows.read") schedules(@Auth() a: Org, @Query("workflowId") workflowId?: string) { return this.s.schedules(a.orgId, workflowId ? uuid.parse(workflowId) : undefined); }
+  @Post("flow-schedules/:id/pause") @Requires("workflows.publish") @HttpCode(200) pause(@Auth() a: Org, @Param("id") id: string) { return this.s.pause(a, uuid.parse(id)); }
+  @Post("flow-schedules/:id/resume") @Requires("workflows.publish") @HttpCode(200) resume(@Auth() a: Org, @Param("id") id: string) { return this.s.resume(a, uuid.parse(id)); }
+  @Get("flow-schedules/:id/history") @Requires("workflows.read") history(@Auth() a: Org, @Param("id") id: string, @Query() query: unknown) { return this.s.history(a.orgId, uuid.parse(id), pageQuery.parse(query ?? {})); }
 }
