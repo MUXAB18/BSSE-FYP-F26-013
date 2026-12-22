@@ -217,3 +217,8 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 #### Login and pipeline footers (second pass on the Mo CRM video)
 - **Login**: form card on the left (email and password with icons, Show/Hide, Keep me signed in, Forgot password, Sign in with a spinner, Continue with SSO), sample cards on the right from `lg:`. Still a demo: nothing is sent, SSO and "keep me signed in" do nothing real, and "Forgot password" says it is not set up.
 - **Pipeline**: each column ends with a footer: weighted value (value times the stage guess in `ODDS`, exported from `features/deal.tsx`) and average age in days. The Leads switch gained a Forecast tab that opens `/forecast`.
+
+#### Login is connected to the API
+- `POST /api/auth/login` (`apps/web/src/app/api/auth/login/route.ts`) validates with zod, calls the API's `POST /v1/auth/login` from the server (`API_URL`, default `http://127.0.0.1:4000/v1`) and stores the tokens in httpOnly cookies `exora_access` and `exora_refresh` (refresh lasts 30 days only if "Keep me signed in" is ticked). The browser never sees the tokens.
+- Wrong password, rate limit and "API not running" each show their own message. "Open demo workspace" skips the API.
+- **Not done yet**: the rest of the web app still runs on sample data and is not gated by the cookies, so signing in does not change what the screens show. Next steps are route protection, token refresh, a sign-out button and loading real data.

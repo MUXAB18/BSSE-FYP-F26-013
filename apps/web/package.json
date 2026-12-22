@@ -11,6 +11,7 @@
     "typecheck": "next typegen && tsc --noEmit"
   },
   "dependencies": {
+    "@exora/shared": "*",
     "lucide-react": "^1.94.0",
     "next": "16.5.3",
     "qrcode.react": "^4.2.0",
