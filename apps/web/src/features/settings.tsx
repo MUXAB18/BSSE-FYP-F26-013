@@ -22,7 +22,7 @@ function Choice({ name, value, onChange, items }: { name: string; value: string;
   );
 }
 function Appearance() {
-  const [theme, setTheme] = usePref("theme"); const [accent, setAccent] = usePref("accent"); const [density, setDensity] = usePref("density"); const [nav, setNav] = usePref("nav");
+  const [theme, setTheme] = usePref("theme"); const [accent, setAccent] = usePref("accent"); const [density, setDensity] = usePref("density"); 
   return (
     <div className="grid items-start gap-5 lg:grid-cols-2">
       <Panel title="Accent colour" sub="Used for buttons, counts and highlights. Late, at risk and on track keep their own colours." className="lg:col-span-2">
@@ -31,8 +31,7 @@ function Appearance() {
       </Panel>
       <Panel title="Theme"><Choice name="Theme" value={theme} onChange={setTheme} items={[["", "Light", "Warm cream and white"], ["dark", "Dark", "Easier on the eyes at night"]]} /></Panel>
       <Panel title="Spacing"><Choice name="Spacing" value={density} onChange={setDensity} items={[["", "Comfortable", "More room around everything"], ["compact", "Compact", "Fits more on the screen"]]} /></Panel>
-      <Panel title="Sidebar"><Choice name="Sidebar" value={nav} onChange={setNav} items={[["", "Full", "Icons with names"], ["mini", "Icons only", "More room for your work"]]} /></Panel>
-      <Panel title="Start again"><p className="text-muted">These choices are saved in this browser only.</p><Button className="mt-4" onClick={() => { setTheme(""); setAccent(""); setDensity(""); setNav(""); }}>Reset appearance</Button></Panel>
+      <Panel title="Start again"><p className="text-muted">These choices are saved in this browser only.</p><Button className="mt-4" onClick={() => { setTheme(""); setAccent(""); setDensity(""); }}>Reset appearance</Button></Panel>
     </div>
   );
 }

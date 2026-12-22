@@ -62,14 +62,16 @@ export function OrdersList() {
         <Button onClick={exportCsv} disabled={!rows.length}><Download size={16} aria-hidden />Export CSV</Button>
         <Link href="/orders/new" className={btn("primary")}><Plus size={16} aria-hidden />New order</Link>
       </PageHeader>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
         <Tabs label="View" value={view} onChange={(v) => set("view", v === "table" ? "" : v)} items={VIEWS} />
-        <label className="relative"><Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search orders" placeholder="Search orders" value={q} onChange={(e) => { setQ(e.target.value); set("q", e.target.value); }} className="field field-soft w-48! bg-surface! pl-10!" /></label>
+        <div className="flex w-full flex-wrap items-center gap-2">
+        <label className="relative min-w-[200px] max-w-[320px] flex-1"><Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search orders" placeholder="Search orders" value={q} onChange={(e) => { setQ(e.target.value); set("q", e.target.value); }} className="field field-soft w-48! bg-surface! pl-10!" /></label>
         <select aria-label="Customer" className="field field-soft w-auto! bg-surface! font-semibold" value={buyer} onChange={(e) => set("buyer", e.target.value)}><option value="">All customers</option>{buyers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
         <select aria-label="Status" className="field field-soft w-auto! bg-surface! font-semibold" value={status} onChange={(e) => set("status", e.target.value)}><option value="">All statuses</option><option value="active">Active</option>{(Object.keys(ORDER_STATUS) as OrderStatus[]).map((s) => <option key={s} value={s}>{ORDER_STATUS[s][2]}</option>)}</select>
         <select aria-label="Delivery risk" className="field field-soft w-auto! bg-surface! font-semibold" value={risk} onChange={(e) => set("risk", e.target.value)}><option value="">Any risk</option><option value="attention">Late or at risk</option><option value="late">Late</option><option value="at_risk">At risk</option><option value="on_track">On track</option></select>
         <select aria-label="Sort by" className="field field-soft w-auto! bg-surface! font-semibold" value={sort} onChange={(e) => set("sort", e.target.value)}><option value="">Newest first</option><option value="promised">Ship date</option><option value="quantity">Quantity</option><option value="produced">Most produced</option><option value="customer">Customer</option></select>
         {(buyer || status || risk || q || sort) && <><Button variant="ghost" onClick={() => go(view === "table" ? "" : `view=${view}`)}>Clear filters</Button><Button onClick={() => setNaming(true)}><Bookmark size={16} aria-hidden />Save this view</Button></>}
+        </div>
       </div>
       <div role="group" aria-label="Saved views" className="mb-4 flex flex-wrap items-center gap-2 text-[13px]">
         {PRESETS.map((v) => <button key={v.name} type="button" aria-pressed={same(v.query, here)} onClick={() => go(v.query)} className={viewChip(same(v.query, here))}>{v.name}</button>)}
@@ -112,15 +114,15 @@ function Table({ rows }: { rows: Order[] }) {
           <span className="mt-2 grid grid-cols-[1fr_auto] items-center gap-3 text-[13px]"><Meter value={producedPct(o)} label={`${o.code} produced`} /><span>{producedPct(o)}%{p && `, ${fmtRange(p.p50, p.p85)}`}</span></span>
         </Link></li>); })}</ul>
       <div className="overflow-x-auto max-md:hidden">
-        <table className="w-full min-w-[1040px]">
-          <thead><tr><th className="th pl-5!">Order</th><th className="th">Product</th><th className="th text-right!">Quantity</th><th className="th text-right!">Value</th><th className="th">Status</th><th className="th w-40">Produced</th><th className="th">Expected</th><th className="th">Promised</th><th className="th pr-5!">Delivery</th></tr></thead>
+        <table className="w-full min-w-[880px]">
+          <thead><tr><th className="th pl-5!">Order</th><th className="th">Product</th><th className="th text-right!">Quantity</th><th className="th text-right!">Value</th><th className="th">Status</th><th className="th w-36">Produced</th><th className="th">Ship date</th><th className="th pr-5!">Delivery</th></tr></thead>
           <tbody>{rows.map((o) => { const p = promises.get(o.id); const made = producedPct(o); return (
             <tr key={o.id} className="transition-colors hover:bg-sunken">
-              <td className="td pl-5!"><Link href={`/orders/${o.id}`} className="font-medium hover:underline decoration-accent decoration-2 underline-offset-4">{o.code}</Link><span className="block text-[13px] text-muted">{buyerName(o.buyerId)}</span></td>
-              <td className="td"><span className="line-clamp-1">{o.description}</span><span className="block text-[13px] text-muted">{o.buyerPoNo}</span></td>
+              <td className="td pl-5!"><Link href={`/orders/${o.id}`} className="font-medium whitespace-nowrap hover:underline decoration-accent decoration-2 underline-offset-4">{o.code}</Link><span className="block text-[13px] text-muted">{buyerName(o.buyerId)}</span></td>
+              <td className="td max-w-[200px]"><span className="line-clamp-1">{o.description}</span><span className="block text-[13px] text-muted">{o.buyerPoNo}</span></td>
               <td className="td text-right">{num(o.quantity)}</td><td className="td text-right whitespace-nowrap">{money(orderTotal(o), o.currency)}</td><td className="td"><StatusPill status={o.status} /></td>
               <td className="td"><span className="grid grid-cols-[1fr_34px] items-center gap-2"><Meter value={made} label={`${o.code} produced`} /><span className="text-right">{made}%</span></span></td>
-              <td className="td whitespace-nowrap">{p ? fmtRange(p.p50, p.p85) : <span className="text-muted">–</span>}</td><td className="td whitespace-nowrap">{fmtDate(o.promisedShipDate)}</td>
+              <td className="td whitespace-nowrap"><span className="block font-medium">{fmtDate(o.promisedShipDate)}</span><span className="block text-[13px] text-muted">{p ? `Expected ${fmtRange(p.p50, p.p85)}` : "No estimate"}</span></td>
               <td className="td pr-5!">{p ? <RiskPill risk={p.risk} /> : <span className="text-muted">–</span>}</td>
             </tr>); })}</tbody>
         </table>

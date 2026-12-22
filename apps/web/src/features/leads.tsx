@@ -109,23 +109,44 @@ function Score({ lead }: { lead: Lead }) {
   );
 }
 
+/** Money per currency, never added across currencies. */
+const totals = (ls: Lead[]) => {
+  const m = new Map<Currency, number>();
+  for (const l of ls) m.set(l.currency, (m.get(l.currency) ?? 0) + l.valueMinor);
+  return [...m].map(([c, v]) => money(v, c)).join(" · ") || "–";
+};
+
 function Pipeline() {
   const { leads, dispatch } = useApp();
   const [over, setOver] = useState<LeadStage | null>(null);
+  const open = leads.filter(isOpen);
+  const won = leads.filter((l) => l.stage === "won"), lost = leads.filter((l) => l.stage === "lost");
+  const rate = won.length + lost.length ? Math.round((won.length / (won.length + lost.length)) * 100) : null;
+  const hot = open.filter((l) => scoreLead(l, TODAY).grade === "Hot");
+  const late = open.filter((l) => (nextTask(l.crm.tasks)?.due ?? "9") < TODAY);
+  const stats: [string, string, string][] = [["In the pipeline", totals(open), plural(open.length, "open lead")], ["Hot leads", String(hot.length), "ready to close"], ["Win rate", rate === null ? "–" : `${rate}%`, `${won.length} won, ${lost.length} lost`], ["Follow-ups late", String(late.length), late.length ? "need a call today" : "all on time"]];
+  const max = Math.max(...LEAD_STAGES.map((s) => leads.filter((l) => l.stage === s.code).length), 1);
   return (
-    <div className="relative flex gap-4 overflow-x-auto pb-3" tabIndex={0} role="region" aria-label="Lead pipeline">
-      {LEAD_STAGES.map((s) => { const rows = leads.filter((l) => l.stage === s.code); const drop = s.code !== "won"; return (
-        <section key={s.code} onDragOver={(e) => { if (drop) { e.preventDefault(); setOver(s.code); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { setOver(null); if (drop) dispatch({ type: "moveLead", leadId: e.dataTransfer.getData("text/plain"), to: s.code }); }}
-          className={`min-h-64 w-72 shrink-0 rounded-card p-2 transition-colors xl:w-auto xl:min-w-56 xl:flex-1 ${over === s.code ? "bg-accent-soft" : ""}`}>
-          <h2 className="mb-3 flex items-center justify-between px-2 font-semibold">{s.label}<span className="grid h-7 min-w-7 place-items-center rounded-full bg-surface px-2 text-[13px]">{rows.length}</span></h2>
-          <ul className="space-y-2.5">{rows.map((l) => (
-            <li key={l.id} draggable={isOpen(l)} onDragStart={(e) => e.dataTransfer.setData("text/plain", l.id)} className="rounded-[20px] bg-surface p-4">
-              <div className="flex items-start justify-between gap-2"><Link href={`/leads?id=${l.id}`} className="font-medium hover:underline">{l.company}</Link><ScoreDot lead={l} /></div>
-              <p className="text-[13px] text-muted">{templateById(l.templateId).name}</p><p className="mt-2 font-medium">{money(l.valueMinor, l.currency)} <span className="font-normal text-muted">for {num(l.quantity)}</span></p>
-              {isOpen(l) && <select aria-label={`Move ${l.company}`} value={l.stage} onChange={(e) => dispatch({ type: "moveLead", leadId: l.id, to: e.target.value as LeadStage })} className="mt-3 min-h-9 w-full rounded-full bg-sunken px-3 text-[13px]">{LEAD_STAGES.filter((x) => x.code !== "won").map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select>}
-            </li>))}{!rows.length && <li className="rounded-[20px] border border-dashed border-field/60 p-4 text-center text-[13px] text-muted">{drop ? "No leads at this step" : "Quoted leads you make customers show here"}</li>}</ul>
-        </section>); })}
-    </div>
+    <>
+      <div className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-4">{stats.map(([l, v, n]) => <div key={l} className="rounded-card bg-surface p-4"><p className="text-[13px] text-muted">{l}</p><p className="figure mt-1 truncate text-[26px] font-semibold tabular-nums">{v}</p><p className="mt-1 text-[11px] text-muted">{n}</p></div>)}</div>
+      <div className="relative flex gap-4 overflow-x-auto pb-3" tabIndex={0} role="region" aria-label="Lead pipeline">
+        {LEAD_STAGES.map((s) => { const rows = leads.filter((l) => l.stage === s.code); const drop = s.code !== "won"; return (
+          <section key={s.code} aria-label={s.label} onDragOver={(e) => { if (drop) { e.preventDefault(); setOver(s.code); } }} onDragLeave={() => setOver(null)} onDrop={(e) => { setOver(null); if (drop) dispatch({ type: "moveLead", leadId: e.dataTransfer.getData("text/plain"), to: s.code }); }}
+            className={`flex min-h-64 w-72 shrink-0 flex-col rounded-card bg-surface p-3 transition-shadow xl:w-auto xl:min-w-52 xl:flex-1 ${over === s.code ? "ring-2 ring-fg" : ""}`}>
+            <h2 className="flex items-center justify-between px-1.5 pt-1 text-[14px] font-semibold">{s.label}<span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-bold">{rows.length}</span></h2>
+            <p className="mt-0.5 truncate px-1.5 text-[12px] text-muted tabular-nums">{totals(rows)}</p>
+            <span aria-hidden className="mx-1.5 mt-2.5 mb-3 block h-1 overflow-hidden rounded-full bg-fg/10"><span className={`block h-full rounded-full ${s.code === "won" ? "bg-ok" : "bg-fg"}`} style={{ width: `${(rows.length / max) * 100}%` }} /></span>
+            <ul className="space-y-2.5">{rows.map((l) => { const sc = scoreLead(l, TODAY); const n = nextTask(l.crm.tasks); const isLate = isOpen(l) && n && n.due < TODAY; return (
+              <li key={l.id} draggable={isOpen(l)} onDragStart={(e) => e.dataTransfer.setData("text/plain", l.id)} className={`rounded-[18px] bg-solid p-3.5 shadow-[0_6px_18px_-12px_rgb(40_52_100/0.5)] ring-1 ring-white/80 dark:ring-line ${isOpen(l) ? "cursor-grab active:cursor-grabbing" : ""}`}>
+                <div className="flex items-start gap-2.5"><Avatar name={l.crm.contacts[0]?.name ?? l.company} size={32} /><span className="min-w-0 flex-1"><Link href={`/leads?id=${l.id}`} className="block truncate text-[14px] font-semibold hover:underline">{l.company}</Link><span className="block truncate text-[12px] text-muted">{templateById(l.templateId).name}</span></span>
+                  <span title={`${sc.grade} lead`} className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${sc.grade === "Hot" ? "bg-danger-soft text-danger-ink" : sc.grade === "Warm" ? "bg-warn-soft text-warn-ink" : "bg-sunken text-muted"}`}>{sc.score}<span className="sr-only"> points, {sc.grade}</span></span></div>
+                <div className="mt-3 flex items-end justify-between gap-2"><span className="figure text-[18px] font-semibold tabular-nums">{money(l.valueMinor, l.currency)}</span><span className="text-[11px] text-muted">{num(l.quantity)} pcs</span></div>
+                {isOpen(l) && <p className={`mt-2 truncate text-[11px] ${isLate ? "font-semibold text-danger-ink" : "text-muted"}`}>{n ? `${isLate ? "Late: " : ""}${n.text}, ${fmtDate(n.due)}` : "No next step"}</p>}
+                {isOpen(l) && <select aria-label={`Move ${l.company}`} value={l.stage} onChange={(e) => dispatch({ type: "moveLead", leadId: l.id, to: e.target.value as LeadStage })} className="mt-2.5 min-h-8 w-full rounded-full bg-sunken px-3 text-[12px]">{LEAD_STAGES.filter((x) => x.code !== "won").map((x) => <option key={x.code} value={x.code}>{x.label}</option>)}</select>}
+              </li>); })}{!rows.length && <li className="rounded-[18px] border border-dashed border-fg/20 p-4 text-center text-[12px] text-muted">{drop ? "No leads at this step" : "Quoted leads you make customers show here"}</li>}</ul>
+          </section>); })}
+      </div>
+    </>
   );
 }
 

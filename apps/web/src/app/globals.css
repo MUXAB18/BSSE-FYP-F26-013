@@ -2,35 +2,39 @@
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 /* Collapsed sidebar. The choice is kept in localStorage and set before first paint. */
-@custom-variant mini { @media (width >= 64rem) { [data-nav="mini"] & { @slot; } } }
+@custom-variant wide { @media (width >= 87.5rem) { @slot; } }
 
-/* Exporter web look, docs/DESIGN.md §5.6. *-ink variants are for small text (WCAG AA). */
+/* Exporter web look, docs/DESIGN.md §5.6: pale blue canvas, frosted glass cards, soft pastel glow, black pills. *-ink variants are for small text (WCAG AA). */
 :root {
-  --bg: #f3f0ea; --surface: #ffffff; --sunken: #f5f2ec; --border: #e8e3d9; --field: #8a857b;
-  --text: #1f2227; --muted: #69655d;
-  --primary: #22252b; --primary-hover: #3a3e46; --on-primary: #ffd23f; --primary-soft: #ece8e0;
-  --accent: #ffcb21; --accent-soft: #fff0bd; --amber: #ffcb21; --on-accent: #1f2227;
-  --ok: #1f8a4c; --ok-ink: #17683a; --ok-soft: #e0f5cf;
-  --warn: #b76e00; --warn-ink: #7d4b00; --warn-soft: #fff0bd;
-  --danger: #d2463b; --danger-ink: #a12a21; --danger-soft: #fddcd9;
-  --info: #2563eb; --info-ink: #1d4fb8; --info-soft: #d9ebfc;
-  --lime: #cbf472; --coral: #ff9088; --peach: #ffd3a3; --sky: #aed6fb;
-  --chart-1: #4a86e0; --chart-2: #dda800; --chart-track: #e3ddd1;
-  --wash-a: #effca6; --wash-b: #fdf1da; --wash-c: #fddfdc;
+  --bg: #edf2fb; --surface: rgb(255 255 255 / 0.62); --surface-solid: #ffffff; --sunken: rgb(28 38 78 / 0.055); --border: rgb(28 38 78 / 0.09); --field: #8a93a8;
+  --text: #0e1118; --muted: #5d6578;
+  --primary: #0e1016; --primary-hover: #2a2e39; --on-primary: #ffffff; --primary-soft: rgb(28 38 78 / 0.08);
+  --accent: #ffd45c; --accent-soft: #fff0c4; --amber: #f7bf3a; --on-accent: #1a1c22;
+  --ok: #1f8a4c; --ok-ink: #17683a; --ok-soft: #d9f4e3;
+  --warn: #b76e00; --warn-ink: #7d4b00; --warn-soft: #ffeebd;
+  --danger: #d2463b; --danger-ink: #a12a21; --danger-soft: #fddedc;
+  --info: #2563eb; --info-ink: #1d4fb8; --info-soft: #dbe6ff;
+  --lime: #c6ecb0; --coral: #ff9d95; --peach: #ffd3a3; --sky: #b7d4ff;
+  --chart-1: #151822; --chart-2: #9aa2b6; --chart-track: #d3d9e8;
+  --wash-a: #ffe7cc; --wash-b: #ffe2ee; --wash-c: #dfe8ff;
+  --glass-edge: rgb(255 255 255 / 0.9); --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.8) inset, 0 10px 34px -14px rgb(58 72 130 / 0.28);
+  --glow-1: #ffcf9a; --glow-2: #ffb9d6; --glow-3: #c4d6ff; --glow-4: #d9d2ff;
   color-scheme: light;
 }
 [data-theme="dark"] {
-  --bg: #15171b; --surface: #1e2025; --sunken: #292c32; --border: #373b43; --field: #7d818a;
-  --text: #f1efe9; --muted: #b0aca3;
-  --primary: #ffcb21; --primary-hover: #ffd95c; --on-primary: #1f2227; --primary-soft: #34373f;
-  --accent: #ffcb21; --accent-soft: #40350f; --amber: #ffcb21; --on-accent: #1f2227;
-  --ok: #4acb7f; --ok-ink: #8bdf9f; --ok-soft: #203821;
-  --warn: #f0a63a; --warn-ink: #f5c368; --warn-soft: #40350f;
-  --danger: #ff7a6e; --danger-ink: #ffa59d; --danger-soft: #45231f;
-  --info: #6ea0ff; --info-ink: #a3c2ff; --info-soft: #1f3048;
-  --lime: #b4dc5c; --coral: #f5857c; --peach: #e8b681; --sky: #8fbfea;
-  --chart-1: #5b8fe0; --chart-2: #c4922a; --chart-track: #373b43;
-  --wash-a: #30351c; --wash-b: #2f2a1e; --wash-c: #352423;
+  --bg: #0c0f16; --surface: rgb(255 255 255 / 0.065); --surface-solid: #1a1e29; --sunken: rgb(255 255 255 / 0.07); --border: rgb(255 255 255 / 0.1); --field: #7d8497;
+  --text: #eef0f6; --muted: #a9b0c1;
+  --primary: #f2f4f9; --primary-hover: #ffffff; --on-primary: #0e1016; --primary-soft: rgb(255 255 255 / 0.1);
+  --accent: #ffd45c; --accent-soft: #40350f; --amber: #f7bf3a; --on-accent: #1a1c22;
+  --ok: #4acb7f; --ok-ink: #8bdf9f; --ok-soft: rgb(74 203 127 / 0.16);
+  --warn: #f0a63a; --warn-ink: #f5c368; --warn-soft: rgb(240 166 58 / 0.16);
+  --danger: #ff7a6e; --danger-ink: #ffa59d; --danger-soft: rgb(255 122 110 / 0.16);
+  --info: #6ea0ff; --info-ink: #a3c2ff; --info-soft: rgb(110 160 255 / 0.16);
+  --lime: #9fd37f; --coral: #f5857c; --peach: #e8b681; --sky: #8fbfea;
+  --chart-1: #eef0f6; --chart-2: #6b7389; --chart-track: #2a3040;
+  --wash-a: #3a2a1e; --wash-b: #3a2231; --wash-c: #202a45;
+  --glass-edge: rgb(255 255 255 / 0.1); --glass-shadow: 0 1px 0 rgb(255 255 255 / 0.06) inset, 0 12px 36px -16px rgb(0 0 0 / 0.6);
+  --glow-1: #4a2c18; --glow-2: #4a1f38; --glow-3: #1d2a52; --glow-4: #2c2552;
   color-scheme: dark;
 }
 
@@ -58,27 +62,35 @@
   --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-track: var(--chart-track);
   --color-amber: var(--amber); --color-lime: var(--lime); --color-coral: var(--coral); --color-peach: var(--peach); --color-sky: var(--sky);
   --font-sans: var(--font-urbanist), system-ui, sans-serif;
-  --radius-field: 14px; --radius-card: 26px;
-  --shadow-float: 0 12px 32px -8px rgb(34 30 20 / 0.2);
+  --radius-field: 14px;
+  --shadow-float: 0 18px 44px -12px rgb(40 52 100 / 0.32);
+  --radius-card: 24px;
+  --color-solid: var(--surface-solid);
 }
 
 @layer base {
-  body { background: var(--bg); color: var(--text); font-family: var(--font-sans); font-size: 15px; font-weight: 500; line-height: 1.45; }
+  body { background: radial-gradient(52% 46% at 46% 4%, var(--glow-1) 0%, transparent 70%), radial-gradient(46% 52% at 92% 58%, var(--glow-2) 0%, transparent 72%), radial-gradient(48% 56% at 4% 78%, var(--glow-3) 0%, transparent 72%), radial-gradient(40% 40% at 70% 100%, var(--glow-4) 0%, transparent 70%), var(--bg); background-attachment: fixed; color: var(--text); font-family: var(--font-sans); font-size: 15px; font-weight: 500; line-height: 1.45; }
   button:not(:disabled), select, summary { cursor: pointer; }
   :focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
   ::selection { background: var(--accent); color: var(--on-accent); }
+  svg.lucide { stroke-width: 1.6; }
   table { font-variant-numeric: tabular-nums; }
   dialog { color: inherit; }
-  dialog::backdrop { background: rgb(20 20 22 / 0.5); }
+  dialog::backdrop { background: rgb(20 26 50 / 0.32); backdrop-filter: blur(6px); }
   h1, h2, h3 { text-wrap: balance; }
   * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 }
 @layer components {
-  .field { width: 100%; min-height: 42px; border: 1px solid var(--field); border-radius: 14px; background: var(--surface); color: var(--text); padding: 8px 14px; }
+  .field { width: 100%; min-height: 42px; border: 1px solid var(--field); border-radius: 14px; background: rgb(255 255 255 / 0.7); color: var(--text); padding: 8px 14px; }
   .field::placeholder { color: var(--muted); }
   .field[aria-invalid="true"] { border-color: var(--danger); }
   /* Filled, no outline: filters and quick-add boxes that sit among other controls. */
   .field-soft { border-color: transparent; border-radius: 999px; background-color: var(--sunken); }
+  [data-theme="dark"] .field { background: rgb(255 255 255 / 0.06); }
+  /* Frosted glass: every card, menu and dialog. */
+  .rounded-card { border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); backdrop-filter: blur(22px) saturate(1.5); }
+  .glass { background: var(--surface); border: 1px solid var(--glass-edge); box-shadow: var(--glass-shadow); backdrop-filter: blur(22px) saturate(1.5); }
+  .glass-strong { background: color-mix(in oklab, var(--surface-solid) 82%, transparent); backdrop-filter: blur(30px) saturate(1.6); border: 1px solid var(--glass-edge); box-shadow: var(--shadow-float); }
   .th { text-align: left; font-weight: 600; color: var(--muted); font-size: 13px; padding: 10px 12px; white-space: nowrap; }
   .td { padding: 12px; border-top: 1px solid var(--border); vertical-align: middle; }
   .figure { font-weight: 400; letter-spacing: -0.035em; line-height: 1; }

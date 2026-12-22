@@ -9,7 +9,7 @@ import { fmtDateTime, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Flow, FlowAction, LinkedAccount } from "@/lib/types";
 
-type Tab = "flows" | "recipes" | "log" | "sheets";
+type Tab = "builder" | "flows" | "recipes" | "log" | "sheets";
 const STEP: Record<FlowAction["type"], { label: string; need: Capability }> = {
   send_message: { label: "Send a message", need: "send_message" }, post_page: { label: "Post on a page", need: "post_page" },
   append_row: { label: "Add a row to a sheet", need: "append_row" }, call_webhook: { label: "Call n8n, Zapier or Make", need: "call_webhook" },
@@ -18,15 +18,16 @@ const OPS = [["eq", "is"], ["neq", "is not"], ["contains", "contains"], ["gt", "
 
 export function Automations() {
   const { links, dispatch } = useApp();
-  const [tab, setTab] = useState<Tab>("flows");
+  const [tab, setTab] = useState<Tab>("builder");
   const [edit, setEdit] = useState<Flow | null>(null);
   const failed = links.runs.filter((r) => r.status === "failed").length;
   return (
     <>
       <PageHeader title="Automations" sub="When something happens, do something: no one has to remember. They run on approved reports and delivery results, in the background. In this demo nothing leaves your computer.">
-        <Tabs label="Section" value={tab} onChange={setTab} items={[["flows", "Automations"], ["recipes", "Ready-made"], ["log", `Run log${failed ? ` (${failed} failed)` : ""}`], ["sheets", "Sheets"]]} />
+        <Tabs label="Section" value={tab} onChange={setTab} items={[["builder", "Builder"], ["flows", "All automations"], ["recipes", "Ready-made"], ["log", `Run log${failed ? ` (${failed} failed)` : ""}`], ["sheets", "Sheets"]]} />
       </PageHeader>
 
+      {tab === "builder" && <Builder onEdit={setEdit} onNew={() => setEdit(blank(links.accounts))} />}
       {tab === "flows" && <HowItWorks />}
       {tab === "flows" && (
         <Panel title="Your automations" sub={`${links.flows.filter((f) => f.enabled).length} of ${links.flows.length} switched on`} action={<Button variant="primary" onClick={() => setEdit(blank(links.accounts))}><Plus size={15} aria-hidden />New</Button>}>
@@ -199,5 +200,48 @@ function WhereReportsGo() {
       </ul>
       <p className="mt-3 text-[13px] text-muted">Missing a channel? <Link href="/connections" className="underline">Connect another account</Link>, then add a ready-made automation for it.</p>
     </Panel>
+  );
+}
+
+/** The workflow canvas: your automations on the left, the steps of the chosen one in the middle, its details on the right. */
+function Builder({ onEdit, onNew }: { onEdit: (f: Flow) => void; onNew: () => void }) {
+  const { links, dispatch } = useApp();
+  const [id, setId] = useState(links.flows[0]?.id ?? "");
+  const flow = links.flows.find((f) => f.id === id) ?? links.flows[0];
+  if (!flow) return <Panel title="Workflows"><Empty title="No automations yet">Start from a ready-made one, or add a new one.</Empty><Button variant="primary" onClick={onNew}><Plus size={15} aria-hidden />New automation</Button></Panel>;
+  const runs = links.runs.filter((r) => r.flowId === flow.id);
+  const ok = runs.filter((r) => r.status === "succeeded").length;
+  const rate = runs.length ? Math.round((ok / runs.length) * 1000) / 10 : null;
+  const last = runs[0];
+  const ev = eventInfo(flow.event);
+  const node = "relative z-10 mx-auto flex w-full max-w-[320px] flex-col gap-2 rounded-[18px] bg-solid p-3 text-left shadow-[0_6px_20px_-10px_rgb(40_52_100/0.45)] ring-1 ring-white/80 dark:ring-line";
+  const detail = "rounded-[10px] bg-sunken px-2.5 py-1.5 text-[11px] text-muted";
+  const line = () => <span aria-hidden className="mx-auto block h-6 w-px bg-fg/25" />;
+  const done = () => last?.status === "succeeded" ? <span className="absolute -top-2 -right-2 grid h-5 w-5 place-items-center rounded-full bg-ok text-white"><Check size={12} aria-hidden /></span> : null;
+  return (
+    <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[220px_minmax(0,1fr)_270px]">
+      <section aria-labelledby="wf" className="rounded-card bg-surface p-4">
+        <div className="flex items-baseline gap-2 px-1"><h2 id="wf" className="text-[15px] font-semibold">Workflows</h2><span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-bold">{links.flows.length}</span><button type="button" onClick={onNew} aria-label="New automation" className="ml-auto grid h-7 w-7 place-items-center rounded-full bg-sunken hover:bg-primary hover:text-on-primary"><Plus size={14} /></button></div>
+        <ul className="mt-3 space-y-1">{links.flows.map((f) => <li key={f.id}><button type="button" aria-pressed={f.id === flow.id} onClick={() => setId(f.id)} className={`flex w-full items-center gap-3 rounded-[16px] p-2.5 text-left ${f.id === flow.id ? "bg-solid shadow-sm" : "hover:bg-sunken"}`}><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken"><Workflow size={15} aria-hidden /></span><span className="min-w-0 flex-1"><span className="block truncate text-[13px] font-semibold">{f.name || "Untitled"}</span><span className="block text-[11px] text-muted">{plural(links.runs.filter((r) => r.flowId === f.id).length, "run")}</span></span><span className={`h-2 w-2 shrink-0 rounded-full ${f.enabled ? "bg-ok" : "bg-fg/25"}`}><span className="sr-only">{f.enabled ? "On" : "Off"}</span></span></button></li>)}</ul>
+      </section>
+
+      <section aria-label="Steps" className="rounded-card bg-surface px-5 py-8">
+        <div className={node}>{done()}<span className="flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-primary text-on-primary"><Workflow size={16} aria-hidden /></span><span className="min-w-0"><span className="block text-[11px] text-muted">Trigger</span><span className="block truncate text-[14px] font-semibold">{ev?.label ?? flow.event}</span></span></span><span className={detail}>When: {(ev?.label ?? flow.event).toLowerCase()}</span></div>
+        {flow.conditions.map((c, i) => <div key={i}>{line()}<div className={node}><span className="flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sunken"><ArrowRight size={16} aria-hidden /></span><span className="min-w-0"><span className="block text-[11px] text-muted">Condition</span><span className="block truncate text-[14px] font-semibold">{c.field.replaceAll(".", " ")} {OPS.find((o) => o[0] === c.op)?.[1]} {c.value}</span></span></span><span className={detail}>Else: it stops here</span></div><span aria-hidden className="mx-auto mt-1 block w-fit rounded-full bg-solid px-2.5 py-0.5 text-[10px] font-bold text-muted shadow-sm ring-1 ring-white/80 dark:ring-line">Yes</span></div>)}
+        {flow.actions.map((a, i) => { const acc = links.accounts.find((x) => x.id === a.accountId); return (
+          <div key={i}>{line()}<button type="button" onClick={() => onEdit(flow)} className={node}>{done()}<span className="flex items-center gap-3"><span className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-sunken"><ArrowRight size={16} aria-hidden /></span><span className="min-w-0"><span className="block text-[11px] text-muted">Action</span><span className="block truncate text-[14px] font-semibold">{STEP[a.type].label}</span></span></span><span className={`${detail} ${acc ? "" : "text-danger-ink"}`}>{acc ? `${provider(acc.provider).name} · ${acc.label}` : "Connect an account first"}</span></button></div>); })}
+        {line()}<button type="button" onClick={() => onEdit(flow)} className="mx-auto flex items-center gap-1.5 rounded-full bg-solid px-3.5 py-1.5 text-[12px] font-semibold shadow-sm ring-1 ring-white/80 hover:bg-primary hover:text-on-primary dark:ring-line"><Plus size={13} aria-hidden />Add step</button>
+      </section>
+
+      <section aria-labelledby="det" className="rounded-card bg-surface p-5">
+        <div className="flex items-center justify-between"><h2 id="det" className="text-[15px] font-semibold">{flow.name || "Untitled"}</h2><button type="button" onClick={() => onEdit(flow)} className="text-[12px] font-semibold text-info-ink hover:underline">Edit</button></div>
+        <p className="mt-1 text-[12px] text-muted">{flow.enabled ? "Switched on: it runs by itself." : "Switched off: nothing runs."}</p>
+        <div className="mt-4 flex gap-2"><Button onClick={() => dispatch({ type: "testFlow", id: flow.id })}><FlaskConical size={15} aria-hidden />Test run</Button><Button variant="primary" onClick={() => dispatch({ type: "toggleFlow", id: flow.id, on: !flow.enabled })}>{flow.enabled ? "Switch off" : "Switch on"}</Button></div>
+        <div className="mt-5 rounded-[18px] bg-sunken p-4"><div className="flex items-baseline justify-between text-[13px]"><span className="font-semibold">Runs so far</span>{rate !== null && <span className={`text-[11px] font-bold ${rate >= 90 ? "text-ok-ink" : "text-danger-ink"}`}>{rate}% success</span>}</div>
+          <div className="mt-3 flex h-14 items-end gap-[3px]" aria-hidden>{runs.slice(0, 24).reverse().map((r) => <span key={r.id} className={`flex-1 rounded-full ${r.status === "succeeded" ? "bg-fg" : "bg-danger"}`} style={{ height: r.status === "succeeded" ? "100%" : "45%" }} />)}{!runs.length && <span className="h-px flex-1 bg-fg/20" />}</div>
+          <p className="mt-2 text-[11px] text-muted">{last ? `Last run ${fmtDateTime(last.at)}` : "Press Test run to see it work."}</p></div>
+        {last && <ul className="mt-3 space-y-1 text-[12px] text-muted">{last.lines.slice(0, 4).map((l, i) => <li key={i} className="flex gap-2"><Check size={12} aria-hidden className="mt-0.5 shrink-0" />{l}</li>)}</ul>}
+      </section>
+    </div>
   );
 }

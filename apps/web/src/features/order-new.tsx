@@ -81,8 +81,8 @@ export function NewOrder() {
   return (
     <>
       <PageHeader title="New order" sub="Saved as a draft. The delivery promise is set when you confirm it."><Tabs label="How to enter the order" value={mode} onChange={setMode} items={[["form", "Fill in the form"], ["paste", "Paste a message"]]} /></PageHeader>
-      <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
-        <form noValidate onSubmit={submit} className="space-y-6 max-xl:order-2">
+      <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1.6fr)_minmax(0,1fr)]">
+        <form noValidate onSubmit={submit} className="space-y-6 max-lg:order-2">
           <Panel title="Order">
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Customer" error={errors.buyerId}>{(p) => <select {...p} value={f.buyerId} onChange={(e) => put("buyerId", e.target.value)}><option value="">Choose a customer</option>{buyers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>}</Field>
@@ -105,7 +105,7 @@ export function NewOrder() {
           </Panel>
           <div className="flex gap-2"><Button type="submit" variant="primary">Save draft order</Button><Button onClick={() => router.push("/orders")}>Cancel</Button></div>
         </form>
-        <div className="space-y-6 max-xl:order-1 xl:sticky xl:top-21">
+        <div className="space-y-6 max-lg:order-1 lg:sticky lg:top-21">
           {mode === "paste" && (
             <Panel title="Paste a message" sub="From WhatsApp or email. Found values go into the form for you to check.">
               <label htmlFor="msg" className="sr-only">Message from the buyer</label>

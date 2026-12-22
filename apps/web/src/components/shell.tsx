@@ -1,28 +1,33 @@
 "use client";
 
 import {
-  Bell, Calculator, CalendarDays, ChartColumn, ClipboardList, ClipboardPaste, Factory, FileCheck2, House, Link2, Menu, Moon, PanelLeftClose, PanelLeftOpen, Pause, Play, Plus, Search, Send, Settings, Sparkles, Sun, Target, TriangleAlert, Truck, Users, Wallet, Workflow, X, type LucideIcon,
+  Bell, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Megaphone, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
-import Image from "next/image";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { TODAY } from "@/lib/demo/catalog";
 import { suggestions } from "@/lib/domain/crm-ai";
 import { isOpen, nextTask } from "@/lib/domain/leads";
 import { isActive } from "@/lib/domain/orders";
 import { milestoneStatus } from "@/lib/domain/payments";
-import { fmtDateTime } from "@/lib/format";
+import { fmtDateTime, money } from "@/lib/format";
 import { usePref } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
-import { Avatar, btn } from "./ui";
+import { Avatar, btn, TitleSlot } from "./ui";
+
+
+/** The rounded checklist square from the reference rail; lucide has no exact match. */
+const OrdersIcon = (({ size = 24, strokeWidth = 1.5, className }: { size?: number | string; strokeWidth?: number | string; className?: string }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="m8 9.6 1.3 1.3L11.8 8.4" /><path d="M14 10h2.5" /><path d="M8 15h8" /></svg>
+)) as unknown as LucideIcon;
 
 type Item = [href: string, label: string, icon: LucideIcon];
 const NAV: { title?: string; items: Item[] }[] = [
-  { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", CalendarDays]] },
-  { title: "Sales", items: [["/crm", "CRM assistant", Sparkles], ["/leads", "Leads", Target], ["/buyers", "Customers", Users], ["/planner", "Order planner", Calculator]] },
-  { title: "Work", items: [["/orders", "Orders", ClipboardList], ["/production", "Production", Factory], ["/vendors", "Vendors", Truck], ["/issues", "Issues", TriangleAlert]] },
-  { title: "Follow-up", items: [["/reports", "Reports", FileCheck2], ["/delivery", "Delivery", Send], ["/automations", "Automations", Workflow], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartColumn]] },
+  { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", Calendar]] },
+  { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
+  { title: "Work", items: [["/orders", "Orders", OrdersIcon], ["/production", "Production", Factory], ["/vendors", "Vendors", Building2], ["/issues", "Issues", TriangleAlert]] },
+  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
 ];
 
 /** Open state for a small menu that closes on Escape or a click elsewhere. */
@@ -42,28 +47,41 @@ function usePopover() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
+  const [palette, setPalette] = useState(false);
+  const [slot, setSlot] = useState<HTMLElement | null>(null);
   const close = () => setOpen(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
   return (
-    <div className="mx-auto min-h-dvh max-w-[1720px] lg:grid lg:grid-cols-[268px_minmax(0,1fr)] mini:grid-cols-[100px_minmax(0,1fr)]">
-      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-surface focus:px-4 focus:py-2">Skip to content</a>
-      {open && <div className="fixed inset-0 z-30 bg-black/45 lg:hidden" onClick={close} />}
-      <aside id="nav" onKeyDown={(e) => e.key === "Escape" && close()} className={`no-print fixed inset-y-0 left-0 z-40 w-[280px] p-3 transition-[translate,visibility] duration-200 lg:visible lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0 ${open ? "visible translate-x-0" : "invisible -translate-x-full"}`}>
-        <Sidebar onGo={close} />
+    <div className="mx-auto min-h-dvh max-w-[1800px] lg:grid lg:grid-cols-[92px_minmax(0,1fr)]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-solid focus:px-4 focus:py-2">Skip to content</a>
+      {open && <div className="fixed inset-0 z-30 bg-black/35 backdrop-blur-sm lg:hidden" onClick={close} />}
+      <aside id="nav" onKeyDown={(e) => e.key === "Escape" && close()} className={`no-print fixed inset-y-0 left-0 z-40 w-[300px] transition-[translate,visibility] duration-200 max-lg:glass-strong max-lg:rounded-r-[28px] lg:visible lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0 ${open ? "visible translate-x-0" : "invisible -translate-x-full"}`}>
+        <Rail onGo={close} />
       </aside>
-      <div className="min-w-0 px-4 pb-10 sm:px-6 lg:pr-6 lg:pl-3 print:p-0">
-        <TopBar onMenu={() => setOpen(true)} menuOpen={open} />
-        <main id="main">{children}</main>
-        <LiveBar />
-      </div>
+      <TitleSlot value={slot}>
+        <div className="min-w-0 px-4 pb-10 sm:px-6 lg:pr-8 lg:pl-3 print:p-0">
+          <TopBar onMenu={() => setOpen(true)} menuOpen={open} onSearch={() => setPalette(true)} setSlot={setSlot} />
+          <main id="main">{children}</main>
+          <LiveBar />
+        </div>
+      </TitleSlot>
+      {palette && <CommandPalette onClose={() => setPalette(false)} />}
     </div>
   );
 }
 
-function Sidebar({ onGo }: { onGo: () => void }) {
+/** Labels in the rail are folded away until the pointer or keyboard focus is anywhere in it. */
+const LBL = "whitespace-nowrap max-lg:hidden lg:opacity-0 lg:transition-opacity lg:duration-200 lg:group-hover/rail:opacity-100 lg:group-hover/rail:delay-100 lg:group-focus-within/rail:opacity-100";
+const GROW = "lg:transition-[width,background-color,box-shadow] lg:group-hover/rail:bg-solid/92 lg:group-hover/rail:shadow-float lg:group-focus-within/rail:bg-solid/92 lg:backdrop-blur-xl lg:overflow-x-hidden lg:duration-300 lg:ease-[cubic-bezier(0.22,1,0.36,1)] lg:delay-150 lg:group-hover/rail:w-[232px] lg:group-hover/rail:delay-0 lg:group-focus-within/rail:w-[232px] lg:group-focus-within/rail:delay-0";
+
+/** The floating icon rail on wide screens, and the labelled drawer on phones. */
+function Rail({ onGo }: { onGo: () => void }) {
   const path = usePathname();
   const { reports, leads, buyers, members, promises, orders, issues, crmAuto, delivery, links } = useApp();
-  const [nav, setNav] = usePref("nav");
-  const mini = nav === "mini";
   const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
   const me = members[0];
   const badge: Record<string, [n: number, what: string]> = {
@@ -77,80 +95,88 @@ function Sidebar({ onGo }: { onGo: () => void }) {
     "/orders": [[...promises.values()].filter((p) => p.risk === "late").length, "late"],
     "/payments": [orders.filter((o) => isActive(o) || o.status === "shipped").flatMap((o) => o.milestones).filter((m) => milestoneStatus(m, TODAY) === "overdue").length, "overdue"],
   };
-  const pinned = buyers.filter((b) => b.favourite).slice(0, 3);
-  // Labels are hidden in the narrow sidebar, so each icon gets a tooltip on hover and on keyboard focus.
+  // Labels are hidden in the rail, so each icon gets a tooltip on hover and on keyboard focus.
   const hint = (text: string) => {
-    const show = (e: { currentTarget: HTMLElement }) => { if (mini) { const r = e.currentTarget.getBoundingClientRect(); setTip({ text, top: r.top + r.height / 2 }); } };
+    const show = (e: { currentTarget: HTMLElement }) => { const r = e.currentTarget.getBoundingClientRect(); setTip({ text, top: r.top + r.height / 2 }); };
     return { onMouseEnter: show, onFocus: show, onMouseLeave: () => setTip(null), onBlur: () => setTip(null) };
   };
-  const row = (active: boolean) => `group relative flex min-h-10 items-center gap-3 rounded-full px-1.5 font-semibold transition-colors mini:min-h-11 mini:w-11 mini:p-0 mini:justify-center ${active ? "bg-primary text-on-primary" : "text-muted hover:bg-sunken hover:text-fg"}`;
-  const group = "mini:rounded-full mini:bg-surface mini:p-1.5";
+  const row = (active: boolean) => `relative flex h-11 w-full items-center gap-3 overflow-hidden rounded-full px-2 font-semibold transition-[background-color,box-shadow,color] duration-300 lg:px-0 lg:pl-3 ${active ? "bg-solid text-fg shadow-[0_2px_8px_rgb(40_52_100/0.2)]" : "text-muted hover:bg-sunken hover:text-fg"}`;
+  const tool = "flex h-11 items-center gap-3 overflow-hidden rounded-full font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 hover:bg-sunken hover:text-fg max-lg:w-11 max-lg:justify-center lg:w-full lg:pl-3";
   return (
-    <div className="flex h-full flex-col rounded-[30px] bg-surface px-3 py-4 mini:items-center mini:bg-transparent mini:px-0 mini:py-1">
-      <div className="mb-3 flex items-center gap-2 px-2 mini:flex-col mini:px-0">
-        <Link href="/dashboard" onClick={onGo} aria-label="Exora home" className="flex items-center gap-2 rounded-field text-[22px] font-bold tracking-tight">
-          <Image src="/mark.png" alt="" width={54} height={30} priority className="dark:hidden" /><Image src="/mark-dark.png" alt="" width={54} height={30} className="hidden dark:block" /><span className="mini:hidden">Exora</span>
+    <div className="group/rail flex h-full flex-col gap-3 p-3 lg:items-start lg:py-4 lg:pr-0 lg:pl-4">
+      <div className="flex items-center gap-3 px-1 lg:flex-col lg:px-0">
+        <Link href="/dashboard" onClick={onGo} aria-label="Exora home" {...hint("Exora")} className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary text-on-primary lg:ml-1 shadow-[0_6px_16px_-4px_rgb(14_16_22/0.5)]">
+          <span className="relative text-[24px] leading-none font-extrabold tracking-tighter">E<span aria-hidden className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-accent" /></span>
         </Link>
-        <button type="button" aria-label={mini ? "Expand sidebar" : "Collapse sidebar"} aria-expanded={!mini} onClick={() => { setTip(null); setNav(mini ? "" : "mini"); }} {...hint("Expand")} className={`${round} ml-auto max-lg:hidden mini:ml-0 mini:bg-surface`}><PanelLeftOpen size={18} className="hidden mini:block" /><PanelLeftClose size={18} className="mini:hidden" /></button>
-        <button type="button" aria-label="Close menu" onClick={onGo} className={`${round} ml-auto lg:hidden`}><X size={18} /></button>
+        <span className="text-lg font-bold tracking-tight lg:hidden">Exora</span>
+        <button type="button" aria-label="Close menu" onClick={onGo} className="glass ml-auto grid h-10 w-10 place-items-center rounded-full lg:hidden"><X size={18} /></button>
+        <Link href="/orders/new" onClick={onGo} aria-label="New order" {...hint("New order")} className="glass grid h-11 w-11 place-items-center rounded-full transition-shadow hover:shadow-float lg:ml-1.5 max-lg:hidden"><CirclePlus size={22} aria-hidden strokeWidth={1.5} /></Link>
       </div>
 
-      <nav aria-label="Main" className="-mx-1 min-h-0 flex-1 space-y-2.5 overflow-y-auto px-1 [scrollbar-width:none]">
+      <nav aria-label="Main" className={`glass min-h-0 flex-1 overflow-y-auto rounded-[28px] p-1.5 [scrollbar-width:none] lg:w-14 lg:rounded-[28px] ${GROW}`}>
         {NAV.map((g, i) => (
-          <div key={i} className={group}>
-            {g.title && <h2 className="px-3 pb-1 text-[13px] font-semibold text-fg mini:hidden">{g.title}</h2>}
+          <Fragment key={i}>
+            {i > 0 && <div aria-hidden className="mx-3 my-1.5 h-px bg-line lg:mx-2.5" />}
+            {g.title && <h2 className="px-3 pt-1 pb-1 text-[12px] font-semibold tracking-wide text-muted uppercase lg:hidden">{g.title}</h2>}
             <ul className="space-y-0.5">{g.items.map(([href, label, Icon]) => {
               const active = path.startsWith(href);
               const [n, what] = badge[href] ?? [0, ""];
               return (
-                <li key={href}><Link href={href} onClick={onGo} aria-current={active ? "page" : undefined} className={row(active)} {...hint(n ? `${label}, ${n} ${what}` : label)}>
-                  <span className={`grid h-8 w-8 shrink-0 place-items-center rounded-full ${active ? "" : "ring-1 ring-line ring-inset mini:ring-0"}`}><Icon size={18} aria-hidden /></span>
-                  <span className="mini:sr-only">{label}</span>
-                  {n > 0 && <span title={`${n} ${what}`} className="mr-1.5 ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[13px] leading-none font-bold text-on-accent mini:absolute mini:-top-0.5 mini:-right-0.5 mini:m-0 mini:h-4.5 mini:min-w-4.5 mini:px-1 mini:text-[11px]">{n}<span className="sr-only"> {what}</span></span>}
+                <li key={href}><Link href={href} onClick={onGo} aria-current={active ? "page" : undefined} className={row(active)}>
+                  <Icon size={19} aria-hidden strokeWidth={1.5} className="shrink-0" />
+                  <span className={`text-[14px] max-lg:inline ${LBL.replace("max-lg:hidden ", "")}`}>{label}</span>
+                  {n > 0 && <><span aria-hidden className="absolute top-0.5 left-[27px] grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] leading-none font-bold text-on-accent transition-opacity duration-200 max-lg:hidden lg:group-hover/rail:opacity-0 lg:group-focus-within/rail:opacity-0">{n}</span>
+                    <span title={`${n} ${what}`} className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[13px] leading-none font-bold text-on-accent lg:mr-3 lg:opacity-0 lg:transition-opacity lg:duration-200 lg:group-hover/rail:opacity-100 lg:group-hover/rail:delay-100 lg:group-focus-within/rail:opacity-100">{n}<span className="sr-only"> {what}</span></span></>}
                 </Link></li>);
             })}</ul>
-          </div>))}
-        {pinned.length > 0 && <div className={`${group} mini:hidden [@media(max-height:980px)]:hidden`}><h2 className="px-3 pb-1 text-[13px] font-semibold">Favourite customers</h2>
-          <ul className="space-y-0.5">{pinned.map((b) => <li key={b.id}><Link href={`/buyers?id=${b.id}`} onClick={onGo} className="flex min-h-11 items-center gap-3 rounded-full px-1.5 text-muted hover:bg-sunken hover:text-fg"><Avatar name={b.name} photo={b.photo} size={34} /><span className="truncate">{b.name}</span></Link></li>)}</ul></div>}
+          </Fragment>))}
       </nav>
 
-      <div className="mt-3 space-y-2.5 mini:flex mini:flex-col mini:items-center">
-        <ThemeSwitch mini={mini} />
-        <div className="flex items-center gap-1 rounded-[22px] bg-sunken p-1.5 mini:flex-col mini:rounded-full mini:bg-surface">
-          <Link href="/profile" onClick={onGo} aria-current={path === "/profile" ? "page" : undefined} {...hint(me.name)} className="flex min-w-0 flex-1 items-center gap-2.5 rounded-[18px] p-1 hover:bg-surface mini:p-0">
-            <Avatar name={me.name} photo={me.photo} size={42} /><span className="min-w-0 mini:sr-only"><span className="block truncate leading-tight font-semibold">{me.name}</span><span className="block text-[13px] text-muted">My profile</span></span>
-          </Link>
-          <Link href="/settings" onClick={onGo} aria-label="Settings" aria-current={path === "/settings" ? "page" : undefined} {...hint("Settings")} className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${path === "/settings" ? "bg-primary text-on-primary" : "hover:bg-surface mini:hover:bg-sunken"}`}><Settings size={18} /></Link>
-        </div>
+      <div className={`glass flex items-center gap-1 rounded-[28px] p-1.5 lg:w-14 lg:flex-col lg:items-stretch ${GROW}`}>
+        <ThemeButton className={tool} />
+        <Link href="/settings" onClick={onGo} aria-label="Settings" aria-current={path === "/settings" ? "page" : undefined} className={`${tool} ${path === "/settings" ? "bg-solid text-fg shadow-[0_2px_8px_rgb(40_52_100/0.2)]" : ""}`}><Settings size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>Settings</span></Link>
+        <Link href="/profile" onClick={onGo} aria-label={`${me.name}, my profile`} aria-current={path === "/profile" ? "page" : undefined} className="flex h-11 items-center gap-3 overflow-hidden rounded-full max-lg:w-11 lg:w-full lg:pl-1"><Avatar name={me.name} photo={me.photo} size={36} /><span className={`text-[14px] font-semibold ${LBL}`}>{me.name}</span></Link>
+        <span className="ml-1 min-w-0 lg:hidden"><span className="block truncate text-sm leading-tight font-semibold">{me.name}</span><span className="block text-[12px] text-muted">My profile</span></span>
       </div>
-      {tip && mini && <span role="presentation" className="pointer-events-none fixed left-[92px] z-50 -translate-y-1/2 rounded-full bg-primary px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-on-primary shadow-float max-lg:hidden" style={{ top: tip.top }}>{tip.text}</span>}
+      {tip && <span role="presentation" className="pointer-events-none fixed left-[86px] z-50 -translate-y-1/2 rounded-full bg-primary px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-on-primary shadow-float max-lg:hidden" style={{ top: tip.top }}>{tip.text}</span>}
     </div>
   );
 }
-const round = "grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken transition-colors hover:bg-primary hover:text-on-primary";
 
-function ThemeSwitch({ mini }: { mini: boolean }) {
+function ThemeButton({ className }: { className: string }) {
   const [theme, setTheme] = usePref("theme");
   const dark = theme === "dark";
-  // Styled from the theme itself, not from React state, so it is right on the first paint after a reload.
-  const side = "flex min-h-9 flex-1 items-center justify-center gap-2 rounded-full text-[13px] font-semibold mini:w-9 mini:flex-none";
+  // Both icons are in the page and CSS picks one from the theme, so it is right on the first paint after a reload.
   return (
-    <button type="button" role="switch" aria-checked={dark} aria-label="Dark mode" title={mini ? "Light or dark" : undefined} onClick={() => setTheme(dark ? "" : "dark")} className="flex w-full rounded-full bg-sunken p-1 mini:w-auto mini:flex-col mini:bg-surface">
-      <span className={`${side} bg-primary text-on-primary dark:bg-transparent dark:text-muted`}><Sun size={16} aria-hidden /><span className="mini:hidden">Light</span></span><span className={`${side} text-muted dark:bg-primary dark:text-on-primary`}><Moon size={16} aria-hidden /><span className="mini:hidden">Dark</span></span>
+    <button type="button" role="switch" aria-checked={dark} aria-label="Dark mode" onClick={() => setTheme(dark ? "" : "dark")} className={className}>
+      <Moon size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto dark:hidden" /><Sun size={19} aria-hidden strokeWidth={1.5} className="hidden shrink-0 max-lg:mx-auto dark:block" />
+      <span className={`text-[14px] ${LBL}`}>{dark ? "Light mode" : "Dark mode"}</span>
     </button>
   );
 }
 
-function TopBar({ onMenu, menuOpen }: { onMenu: () => void; menuOpen: boolean }) {
+function TopBar({ onMenu, menuOpen, onSearch, setSlot }: { onMenu: () => void; menuOpen: boolean; onSearch: () => void; setSlot: (el: HTMLElement | null) => void }) {
+  const { members } = useApp();
+  const me = members[0];
   return (
-    <div className="no-print sticky top-0 z-20 -mx-2 mb-3 flex items-center gap-2 bg-bg px-2 py-4">
-      <button type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="nav" onClick={onMenu} className="grid h-12 w-12 shrink-0 place-items-center rounded-full bg-surface lg:hidden"><Menu size={19} /></button>
-      <GlobalSearch />
-      <span className="ml-auto hidden text-[13px] whitespace-nowrap text-muted 2xl:block">Demo data, resets on reload</span>
+    <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-2.5 px-4 py-4 backdrop-blur-xl sm:-mx-6 sm:px-6 lg:-mx-3 lg:px-3 [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]">
+      <button type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="nav" onClick={onMenu} className="glass grid h-11 w-11 shrink-0 place-items-center rounded-full lg:hidden"><Menu size={19} /></button>
+      <div ref={setSlot} className="min-w-0 flex-1" />
+      <SearchTrigger onClick={onSearch} />
       <LiveSwitch />
       <Notifications />
+      <Link href="/profile" aria-label={`${me.name}, my profile`} className="glass hidden h-11 shrink-0 items-center gap-2 rounded-full py-1 pr-3 pl-1 text-sm font-semibold transition-shadow hover:shadow-float md:flex"><Avatar name={me.name} photo={me.photo} size={32} />{me.name.split(" ")[0]}<ChevronDown size={14} aria-hidden className="text-muted" /></Link>
       <CreateMenu />
     </div>
+  );
+}
+
+function SearchTrigger({ onClick }: { onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" aria-label="Search or jump to a page" className="glass flex h-11 shrink-0 items-center gap-2.5 rounded-full px-3.5 text-[13px] text-muted transition-shadow hover:shadow-float max-md:w-11 max-md:justify-center max-md:px-0 md:w-[260px] xl:w-[300px]">
+      <Search size={17} aria-hidden /><span className="truncate max-md:hidden">Search orders, customers…</span>
+      <kbd aria-hidden className="ml-auto rounded-md bg-sunken px-1.5 py-0.5 font-sans text-[11px] font-semibold max-md:hidden">⌘K</kbd>
+    </button>
   );
 }
 
@@ -161,9 +187,9 @@ function CreateMenu() {
   const { open, setOpen, box } = usePopover();
   return (
     <div ref={box} className="relative shrink-0">
-      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${btn("primary")} h-12 px-5! max-sm:w-12 max-sm:px-0!`}><Plus size={18} aria-hidden /><span className="max-sm:sr-only">Create</span></button>
-      {open && <ul className="absolute top-full right-0 mt-2 w-72 rounded-card bg-surface p-2 shadow-float">{CREATE.map(([href, label, note, Icon]) => (
-        <li key={href}><Link href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-[18px] p-2 hover:bg-sunken"><span className="grid h-11 w-11 shrink-0 place-items-center rounded-[14px] bg-accent-soft"><Icon size={18} aria-hidden /></span><span><span className="block font-semibold">{label}</span><span className="block text-[13px] text-muted">{note}</span></span></Link></li>))}</ul>}
+      <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className={`${btn("primary")} h-11 px-5! shadow-[0_8px_20px_-8px_rgb(14_16_22/0.6)] max-sm:w-11 max-sm:px-0!`}><Plus size={17} aria-hidden /><span className="max-sm:sr-only">Create</span></button>
+      {open && <ul className="glass-strong absolute top-full right-0 mt-2 w-72 rounded-[22px] p-2">{CREATE.map(([href, label, note, Icon]) => (
+        <li key={href}><Link href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-[16px] p-2 hover:bg-sunken"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken"><Icon size={17} aria-hidden /></span><span><span className="block font-semibold">{label}</span><span className="block text-[13px] text-muted">{note}</span></span></Link></li>))}</ul>}
     </div>
   );
 }
@@ -172,8 +198,8 @@ function CreateMenu() {
 function LiveSwitch() {
   const { live, setLive } = useApp();
   return (
-    <button type="button" aria-pressed={live} title="Plays simulated factory updates on the demo data" onClick={() => setLive(!live)} className={`flex h-12 shrink-0 items-center gap-2 rounded-full px-4.5 text-sm font-semibold whitespace-nowrap transition-colors max-xl:w-12 max-xl:justify-center max-xl:px-0 2xl:ml-0 xl:ml-auto ${live ? "bg-lime text-on-accent" : "bg-surface hover:bg-sunken"}`}>
-      {live ? <Pause size={17} aria-hidden /> : <Play size={17} aria-hidden />}<span className="max-xl:sr-only">{live ? "Pause demo" : "Play live demo"}</span>
+    <button type="button" aria-pressed={live} title="Plays simulated factory updates on the demo data" onClick={() => setLive(!live)} className={`flex h-11 shrink-0 items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors max-2xl:w-11 max-2xl:justify-center max-2xl:px-0 ${live ? "bg-lime text-on-accent" : "glass hover:bg-solid"}`}>
+      {live ? <Pause size={16} aria-hidden /> : <Play size={16} aria-hidden />}<span className="max-2xl:sr-only">{live ? "Pause demo" : "Play live demo"}</span>
     </button>
   );
 }
@@ -181,7 +207,7 @@ function LiveBar() {
   const { live, setLive, liveUpdate } = useApp();
   if (!live) return null;
   return (
-    <div className="no-print fixed inset-x-4 bottom-4 z-20 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-3 rounded-full bg-[#22252b] py-2 pr-2 pl-5 text-sm text-white shadow-float lg:left-[268px]">
+    <div data-theme="dark" className="no-print fixed inset-x-4 bottom-4 z-20 mx-auto flex w-fit max-w-[calc(100%-32px)] items-center gap-3 rounded-full bg-[#0e1016] py-2 pr-2 pl-5 text-sm text-white shadow-float lg:left-[92px]">
       <span className="live-dot h-2.5 w-2.5 shrink-0 rounded-full bg-lime" aria-hidden /><b className="max-sm:hidden">Simulated</b>
       {liveUpdate ? <Link href={liveUpdate.href} className="truncate hover:underline">{liveUpdate.text}</Link> : <span className="truncate">Starting the factory…</span>}
       <button type="button" aria-label="Pause demo" onClick={() => setLive(false)} className="grid h-9 w-9 shrink-0 place-items-center rounded-full bg-white/15 hover:bg-white/25"><Pause size={16} /></button>
@@ -189,58 +215,93 @@ function LiveBar() {
   );
 }
 
-type Hit = { key: string; kind: string; title: string; detail: string; href: string };
-const CREATE_HITS: Hit[] = CREATE.map(([href, title, detail]) => ({ key: href, kind: "Create", title, detail, href }));
-const SHORTCUTS: Hit[] = [
-  ...CREATE_HITS, ...NAV.flatMap((g) => g.items.map(([href, title]) => ({ key: href, kind: "Page", title, detail: g.title ?? "", href }))),
-  { key: "/profile", kind: "Page", title: "My profile", detail: "", href: "/profile" }, { key: "/settings", kind: "Page", title: "Settings", detail: "Organisation, team, product templates", href: "/settings" },
-  { key: "look", kind: "Page", title: "Appearance", detail: "Colours, dark mode, spacing", href: "/settings?tab=look" },
+type Group = "order" | "customer" | "lead" | "action";
+type Hit = { key: string; group: Group; title: string; detail: string; href: string; icon?: LucideIcon; name?: string; tag?: [text: string, tone: string]; end?: string };
+const GROUPS: [Group | "all", string, string][] = [["all", "All", "All"], ["order", "Orders", "Orders"], ["customer", "Customers", "Customers"], ["lead", "Leads", "Leads"], ["action", "Actions", "Actions"]];
+const TAG = { ok: "bg-ok-soft text-ok-ink", warn: "bg-warn-soft text-warn-ink", danger: "bg-danger-soft text-danger-ink", dark: "bg-primary text-on-primary", muted: "bg-sunken text-muted" };
+const CREATE_HITS: Hit[] = CREATE.map(([href, title, detail, icon]) => ({ key: href, group: "action", title, detail, href, icon }));
+const PAGE_HITS: Hit[] = [
+  ...NAV.flatMap((g) => g.items.map(([href, title, icon]) => ({ key: href, group: "action" as const, title: `Open ${title.toLowerCase()}`, detail: g.title ?? "Overview", href, icon }))),
+  { key: "/profile", group: "action", title: "Open my profile", detail: "Your details and photo", href: "/profile", icon: Users },
+  { key: "/settings", group: "action", title: "Open settings", detail: "Organisation, team, product templates", href: "/settings", icon: Settings },
+  { key: "look", group: "action", title: "Change appearance", detail: "Colours, dark mode, spacing", href: "/settings?tab=look", icon: Sparkles },
 ];
-function GlobalSearch() {
-  const { orders, buyers, leads, buyerName } = useApp();
+
+/** ⌘K: orders, customers, leads and every page in one list. */
+function CommandPalette({ onClose }: { onClose: () => void }) {
+  const { orders, buyers, leads, buyerName, promises } = useApp();
   const router = useRouter();
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
-  const [focus, setFocus] = useState(false);
+  const [group, setGroup] = useState<Group | "all">("all");
   const field = useRef<HTMLInputElement>(null);
+  const list = useRef<HTMLUListElement>(null);
   useEffect(() => {
-    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); field.current?.focus(); } };
-    document.addEventListener("keydown", key);
-    return () => document.removeEventListener("keydown", key);
+    field.current?.focus();
+    const prev = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => { document.body.style.overflow = prev; };
   }, []);
-  const needle = q.trim().toLowerCase();
-  const all: Hit[] = needle ? [
-    ...SHORTCUTS,
-    ...buyers.map((b) => ({ key: b.id, kind: "Customer", title: b.name, detail: b.crm.contacts.map((c) => c.name).join(", "), href: `/buyers?id=${b.id}` })),
-    ...leads.map((l) => ({ key: l.id, kind: "Lead", title: l.company, detail: l.crm.contacts.map((c) => c.name).join(", "), href: `/leads?id=${l.id}` })),
-    ...orders.map((o) => ({ key: o.id, kind: "Order", title: o.code, detail: `${buyerName(o.buyerId)}, ${o.description} ${o.buyerPoNo}`, href: `/orders/${o.id}` })),
-  ] : CREATE_HITS;
-  const hits = all.filter((h) => `${h.title} ${h.detail}`.toLowerCase().includes(needle)).slice(0, 8);
-  const open = focus && (!!needle || hits.length > 0);
-  const go = (h: Hit) => { setQ(""); setAt(0); field.current?.blur(); router.push(h.href); };
+  const { hits } = useMemo(() => {
+    const needle = q.trim().toLowerCase();
+    const risk = (id: string): [string, string] => { const r = promises.get(id)?.risk; return r === "late" ? ["Late", TAG.danger] : r === "at_risk" ? ["At risk", TAG.warn] : r === "on_track" ? ["On track", TAG.ok] : ["", ""]; };
+    const all: Hit[] = [
+      ...orders.map((o) => { const [t, c] = risk(o.id); return { key: o.id, group: "order" as const, title: o.code, detail: `${buyerName(o.buyerId)} · ${o.description}`, href: `/orders/${o.id}`, icon: ClipboardList, tag: t ? [t, c] as [string, string] : undefined, end: money(o.quantity * o.unitPriceMinor, o.currency) }; }),
+      ...buyers.map((b) => ({ key: b.id, group: "customer" as const, title: b.name, detail: `${b.city || b.country}${b.crm.contacts[0] ? ` · ${b.crm.contacts[0].name}` : ""}`, href: `/buyers?id=${b.id}`, name: b.name, tag: ["Customer", TAG.ok] as [string, string] })),
+      ...leads.map((l) => ({ key: l.id, group: "lead" as const, title: l.company, detail: `${l.country} · ${l.crm.contacts[0]?.name ?? l.source}`, href: `/leads?id=${l.id}`, name: l.company, tag: [l.stage[0].toUpperCase() + l.stage.slice(1), l.stage === "won" ? TAG.ok : l.stage === "lost" ? TAG.muted : TAG.dark] as [string, string], end: money(l.valueMinor, l.currency) })),
+      ...CREATE_HITS, ...PAGE_HITS,
+    ];
+    const found = needle
+      ? all.filter((h) => `${h.title} ${h.detail}`.toLowerCase().includes(needle))
+      : [...CREATE_HITS.slice(0, 2), ...PAGE_HITS.slice(0, 4), ...all.filter((h) => h.group === "order").slice(0, 3)];
+    const shown = found.filter((h) => group === "all" || h.group === group).slice(0, 14);
+    const order: Group[] = ["order", "customer", "lead", "action"];
+    shown.sort((a, b) => order.indexOf(a.group) - order.indexOf(b.group));
+    return { hits: shown };
+  }, [q, group, orders, buyers, leads, buyerName, promises]);
+  const go = (h: Hit) => { onClose(); router.push(h.href); };
+  const active = Math.min(at, Math.max(hits.length - 1, 0));
+  useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: "nearest" }); }, [active, hits]);
+  const label: Record<Group, string> = { order: "Orders", customer: "Customers", lead: "Leads", action: "Actions" };
   return (
-    <div className="relative w-full max-w-lg" onFocus={() => setFocus(true)} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget)) { setQ(""); setAt(0); setFocus(false); } }}>
-      <Search size={17} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" />
-      <input ref={field} role="combobox" aria-keyshortcuts="Meta+K Control+K" aria-expanded={open} aria-controls="hits" aria-activedescendant={open && hits[at] ? `hit-${hits[at].key}` : undefined} aria-label="Search or jump to a page" placeholder="Search or jump to a page"
-        className="h-12 w-full rounded-full bg-surface pr-16 pl-11 max-sm:pr-4 text-ellipsis placeholder:text-muted" value={q}
-        onChange={(e) => { setQ(e.target.value); setAt(0); }}
+    <div className="no-print fixed inset-0 z-50 flex items-start justify-center bg-[rgb(20_26_50/0.28)] px-4 pt-[10vh] backdrop-blur-md" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div role="dialog" aria-modal="true" aria-label="Search" className="glass-strong w-full max-w-[640px] overflow-hidden rounded-[26px]"
         onKeyDown={(e) => {
-          if (e.key === "ArrowDown") { e.preventDefault(); setAt((i) => Math.min(i + 1, hits.length - 1)); }
-          if (e.key === "ArrowUp") { e.preventDefault(); setAt((i) => Math.max(i - 1, 0)); }
-          if (e.key === "Enter" && hits[at]) go(hits[at]);
-          if (e.key === "Escape") { if (q) setQ(""); else field.current?.blur(); }
-        }} />
-      {!q && <kbd aria-hidden className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 rounded-full bg-sunken px-2.5 py-1 font-sans text-[12px] text-muted max-sm:hidden">⌘ K</kbd>}
-      {open && (
-        <ul id="hits" role="listbox" aria-label="Results" className="absolute top-full left-0 mt-2 w-[min(440px,calc(100vw-32px))] overflow-hidden rounded-card bg-surface p-1.5 shadow-float">
-          {hits.map((h, i) => (
-            <li key={h.key} id={`hit-${h.key}`} role="option" aria-selected={i === at} onMouseDown={(e) => e.preventDefault()} onClick={() => go(h)} onMouseEnter={() => setAt(i)} className={`flex cursor-pointer items-center gap-3 rounded-[18px] px-3 py-2 ${i === at ? "bg-sunken" : ""}`}>
-              <span className="min-w-0 flex-1"><span className="block font-medium">{h.title}</span><span className="block truncate text-[13px] text-muted">{h.detail}</span></span><span className="text-[13px] text-muted">{h.kind}</span>
-            </li>
-          ))}
-          {!hits.length && <li className="px-3 py-3 text-muted">Nothing matches “{q}”</li>}
+          if (e.key === "Escape") { e.preventDefault(); onClose(); }
+          if (e.key === "ArrowDown") { e.preventDefault(); setAt(Math.min(active + 1, hits.length - 1)); }
+          if (e.key === "ArrowUp") { e.preventDefault(); setAt(Math.max(active - 1, 0)); }
+          if (e.key === "Enter" && hits[active]) { e.preventDefault(); go(hits[active]); }
+          if (e.key === "Tab") { e.preventDefault(); const i = GROUPS.findIndex((g) => g[0] === group); setGroup(GROUPS[(i + (e.shiftKey ? GROUPS.length - 1 : 1)) % GROUPS.length][0]); setAt(0); }
+        }}>
+        <div className="flex items-center gap-3 border-b border-line px-5 py-3.5">
+          <Search size={18} aria-hidden className="shrink-0 text-muted" />
+          <input ref={field} role="combobox" aria-expanded aria-controls="palette-hits" aria-activedescendant={hits[active] ? `pal-${hits[active].key}` : undefined} aria-label="Search orders, customers, leads and pages" placeholder="Search orders, customers, leads…" value={q}
+            onChange={(e) => { setQ(e.target.value); setAt(0); }} className="min-w-0 flex-1 bg-transparent text-[16px] font-semibold placeholder:font-medium placeholder:text-muted focus:outline-none" />
+          <span role="group" aria-label="Filter" className="flex shrink-0 gap-1 max-sm:hidden">{GROUPS.map(([k, , name]) => (
+            <button key={k} type="button" tabIndex={-1} aria-pressed={group === k} onClick={() => { setGroup(k); setAt(0); field.current?.focus(); }} className={`rounded-full px-2.5 py-1 text-[12px] font-semibold ${group === k ? "bg-primary text-on-primary" : "bg-sunken text-muted hover:text-fg"}`}>{name}</button>))}</span>
+        </div>
+        <ul id="palette-hits" ref={list} role="listbox" aria-label="Results" className="max-h-[min(56vh,460px)] overflow-y-auto p-2">
+          {hits.map((h, i) => {
+            const Icon = h.icon;
+            return (
+              <Fragment key={h.key}>
+                {(i === 0 || hits[i - 1].group !== h.group) && <li role="presentation" className="px-3 pt-2.5 pb-1 text-[12px] font-semibold text-muted">{label[h.group]}</li>}
+                <li id={`pal-${h.key}`} role="option" aria-selected={i === active} onMouseMove={() => setAt(i)} onClick={() => go(h)} className={`flex cursor-pointer items-center gap-3 rounded-[16px] px-3 py-2 ${i === active ? "bg-solid shadow-[0_1px_4px_rgb(40_52_100/0.14)]" : ""}`}>
+                  {h.name ? <Avatar name={h.name} size={34} /> : <span className="grid h-[34px] w-[34px] shrink-0 place-items-center rounded-full bg-sunken">{Icon && <Icon size={16} aria-hidden />}</span>}
+                  <span className="min-w-0 flex-1"><span className="block truncate text-[14px] font-semibold">{h.title}</span><span className="block truncate text-[12px] text-muted">{h.detail}</span></span>
+                  {h.tag && h.tag[0] && <span className={`shrink-0 rounded-full px-2 py-0.5 text-[11px] font-semibold ${h.tag[1]}`}>{h.tag[0]}</span>}
+                  {h.end && <span className="shrink-0 text-[13px] font-semibold tabular-nums max-sm:hidden">{h.end}</span>}
+                  {i === active && <CornerDownLeft size={14} aria-hidden className="shrink-0 text-muted" />}
+                </li>
+              </Fragment>);
+          })}
+          {!hits.length && <li role="presentation" className="px-4 py-8 text-center text-muted">Nothing matches “{q}”</li>}
         </ul>
-      )}
+        <div className="flex items-center gap-4 border-t border-line px-5 py-2.5 text-[12px] text-muted">
+          <span className="flex items-center gap-4 max-sm:hidden"><span><kbd className="font-sans font-semibold">↑↓</kbd> Navigate</span><span><kbd className="font-sans font-semibold">↵</kbd> Open</span><span><kbd className="font-sans font-semibold">esc</kbd> Close</span><span><kbd className="font-sans font-semibold">Tab</kbd> Filter</span></span>
+          <span className="ml-auto tabular-nums" role="status">{hits.length} {hits.length === 1 ? "result" : "results"}</span>
+        </div>
+      </div>
     </div>
   );
 }
@@ -251,16 +312,16 @@ function Notifications() {
   const unread = notifications.filter((n) => !n.read).length;
   return (
     <div ref={box} className="relative shrink-0">
-      <button type="button" aria-expanded={open} aria-label={`Notifications, ${unread} unread`} onClick={() => setOpen(!open)} className="relative grid h-12 w-12 place-items-center rounded-full bg-surface hover:bg-sunken">
-        <Bell size={19} aria-hidden />
-        {unread > 0 && <span className="absolute top-1 right-1 grid h-4.5 min-w-4.5 place-items-center rounded-full bg-accent px-1 text-[11px] font-semibold text-on-accent">{unread}</span>}
+      <button type="button" aria-expanded={open} aria-label={`Notifications, ${unread} unread`} onClick={() => setOpen(!open)} className="glass relative grid h-11 w-11 place-items-center rounded-full transition-shadow hover:shadow-float">
+        <Bell size={18} aria-hidden strokeWidth={1.5} />
+        {unread > 0 && <span className="absolute top-2 right-2.5 h-2.5 w-2.5 rounded-full bg-danger ring-2 ring-white/80 dark:ring-[#1a1e29]"><span className="sr-only">{unread} unread</span></span>}
       </button>
       {open && (
-        <div className="absolute top-full right-0 mt-1.5 w-[min(340px,calc(100vw-32px))] overflow-hidden rounded-card bg-surface shadow-float max-sm:-right-12">
-          <div className="flex items-center justify-between px-4 py-2.5"><h2 className="font-semibold">Notifications</h2>{unread > 0 && <button type="button" onClick={() => dispatch({ type: "readNotifications" })} className="text-[13px] font-semibold hover:underline">Mark all read</button>}</div>
+        <div className="glass-strong absolute top-full right-0 mt-2 w-[min(360px,calc(100vw-32px))] overflow-hidden rounded-[24px] max-sm:-right-24">
+          <div className="flex items-center justify-between px-5 py-3"><h2 className="font-semibold">Notifications</h2>{unread > 0 && <button type="button" onClick={() => dispatch({ type: "readNotifications" })} className="text-[13px] font-semibold hover:underline">Mark all read</button>}</div>
           <ul className="max-h-96 overflow-y-auto">
             {notifications.map((n) => (
-              <li key={n.id} className="border-t border-line"><Link href={n.href} onClick={() => setOpen(false)} className="block px-4 py-3 hover:bg-sunken">
+              <li key={n.id} className="border-t border-line"><Link href={n.href} onClick={() => setOpen(false)} className="block px-5 py-3 hover:bg-sunken">
                 <span className={n.read ? "" : "font-semibold"}>{n.title}{!n.read && <span className="sr-only"> (unread)</span>}</span>
                 <span className="block text-[13px] text-muted">{n.body}</span><span className="block text-xs text-muted">{fmtDateTime(n.at)}</span>
               </Link></li>

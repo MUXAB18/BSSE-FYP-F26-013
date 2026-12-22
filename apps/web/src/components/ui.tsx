@@ -3,7 +3,8 @@
 import {
   AlarmClock, BadgeCheck, Camera, Check, CircleDashed, CircleX, Clock, LoaderCircle, PauseCircle, Ship, TriangleAlert, X, type LucideIcon,
 } from "lucide-react";
-import { useEffect, useId, useRef, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useId, useRef, useSyncExternalStore, type ButtonHTMLAttributes, type ReactNode } from "react";
+import { createPortal } from "react-dom";
 import type { MilestoneStatus, OrderStatus, Risk } from "@/lib/types";
 
 type Tone = "ok" | "warn" | "danger" | "info" | "muted";
@@ -50,18 +51,33 @@ export function Button({ variant = "secondary", className = "", ...p }: ButtonHT
 export const btn = (variant: "primary" | "secondary" | "danger" | "ghost" = "secondary") =>
   `inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full px-4.5 py-2 text-sm font-semibold whitespace-nowrap transition-colors duration-150 disabled:opacity-50 ${{
     primary: "bg-primary text-on-primary hover:bg-primary-hover",
-    secondary: "bg-surface ring-1 ring-line ring-inset hover:bg-sunken",
-    danger: "bg-surface text-danger-ink ring-1 ring-line ring-inset hover:bg-danger-soft",
+    secondary: "bg-surface ring-1 ring-white/80 ring-inset shadow-[0_1px_2px_rgb(40_52_100/0.08)] backdrop-blur-md hover:bg-solid dark:ring-line",
+    danger: "bg-surface text-danger-ink ring-1 ring-white/80 ring-inset hover:bg-danger-soft dark:ring-line",
     ghost: "hover:bg-sunken",
   }[variant]}`;
 
+/** The top bar offers a slot where the page title sits next to search and the profile, as in the reference design. */
+export const TitleSlot = createContext<HTMLElement | null>(null);
+const never = () => () => {};
 export function PageHeader({ title, sub, children }: { title: ReactNode; sub?: ReactNode; children?: ReactNode }) {
+  // The slot is only known on the client, so the first (hydrating) render must match the server's inline header.
+  const mounted = useSyncExternalStore(never, () => true, () => false);
+  const slot = useContext(TitleSlot);
+  // A short subtitle sits beside the title in the top bar; a long one goes below, so the bar never grows or truncates it.
+  const short = typeof sub === "string" ? sub.length <= 64 : !!sub;
+  const head = (
+    <div className="flex min-w-0 items-baseline gap-x-3">
+      <h1 className="shrink-0 text-[21px] leading-tight font-semibold tracking-tight whitespace-nowrap sm:text-[23px]">{title}</h1>
+      {sub && short && <p className="truncate text-[13px] text-muted max-md:hidden">{sub}</p>}
+    </div>
+  );
+  if (mounted && slot) {
+    const long = sub && !short;
+    return <>{createPortal(head, slot)}{(children || long) && <header className="mb-5 flex max-w-full min-w-0 flex-wrap items-center justify-between gap-x-6 gap-y-3">{long ? <p className="max-w-2xl text-[13px] text-muted">{sub}</p> : <span />}{children && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div>}</header>}</>;
+  }
   return (
     <header className="mb-6 flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
-      <div className="min-w-0">
-        <h1 className="text-[30px] leading-tight font-semibold tracking-tight">{title}</h1>
-        {sub && <p className="mt-1 text-muted">{sub}</p>}
-      </div>
+      <div className="min-w-0"><h1 className="text-[21px] leading-tight font-semibold tracking-tight sm:text-[23px]">{title}</h1>{sub && <p className="mt-1 max-w-2xl text-[13px] text-muted">{sub}</p>}</div>
       {children && <div className="flex max-w-full min-w-0 flex-wrap items-center gap-2">{children}</div>}
     </header>
   );
@@ -72,7 +88,7 @@ export function Panel({ title, sub, action, children, className = "", flush }: {
     <section className={`min-w-0 rounded-card bg-surface ${flush ? "overflow-hidden pb-1" : ""} ${className}`}>
       {title && (
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1 px-5 pt-5 pb-3">
-          <div><h2 className="text-[17px] font-semibold tracking-tight">{title}</h2>{sub && <p className="text-[13px] text-muted">{sub}</p>}</div>
+          <div><h2 className="text-[15px] font-semibold tracking-tight">{title}</h2>{sub && <p className="text-[13px] text-muted">{sub}</p>}</div>
           {action}
         </div>
       )}
@@ -83,7 +99,7 @@ export function Panel({ title, sub, action, children, className = "", flush }: {
 
 export function Meter({ value, label, tone = "chart-1" }: { value: number; label: string; tone?: "chart-1" | "chart-2" }) {
   return (
-    <div role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label} className="h-2 w-full overflow-hidden rounded-full bg-sunken">
+    <div role="meter" aria-valuenow={value} aria-valuemin={0} aria-valuemax={100} aria-label={label} className="h-1.5 w-full overflow-hidden rounded-full bg-sunken">
       <div className={`h-full rounded-full transition-[width] duration-500 ${tone === "chart-1" ? "bg-chart-1" : "bg-chart-2"}`} style={{ width: `${value}%` }} />
     </div>
   );
@@ -110,7 +126,7 @@ export function Modal({ title, onClose, children, wide }: { title: string; onClo
   }, []);
   return (
     <dialog ref={ref} aria-labelledby={id} onClose={onClose} onClick={(e) => e.target === ref.current && ref.current?.close()}
-      className={`m-auto max-h-[90dvh] w-[calc(100%-32px)] overflow-y-auto rounded-card bg-surface p-0 shadow-float ${wide ? "max-w-2xl" : "max-w-md"}`}>
+      className={`glass-strong m-auto max-h-[90dvh] w-[calc(100%-32px)] overflow-y-auto rounded-card p-0 ${wide ? "max-w-2xl" : "max-w-md"}`}>
       <div className="p-6">
         <div className="mb-4 flex items-start justify-between gap-4">
           <h2 id={id} className="text-lg font-semibold">{title}</h2>
@@ -128,19 +144,19 @@ export function Empty({ title, children }: { title: string; children?: ReactNode
 
 export function Tabs<T extends string>({ value, onChange, items, label, inset }: { value: T; onChange: (v: T) => void; items: [T, string][]; label: string; inset?: boolean }) {
   return (
-    <div role="group" aria-label={label} className={`inline-flex max-w-full gap-1 overflow-x-auto rounded-full p-1 ${inset ? "bg-sunken" : "bg-surface"}`}>
+    <div role="group" aria-label={label} className={`inline-flex max-w-full gap-0.5 overflow-x-auto rounded-full p-1 ${inset ? "bg-sunken" : "bg-surface ring-1 ring-white/80 backdrop-blur-md dark:ring-line"}`}>
       {items.map(([k, text]) => (
         <button key={k} type="button" aria-pressed={value === k} onClick={() => onChange(k)}
-          className={`min-h-9 rounded-full px-4 text-sm font-medium whitespace-nowrap transition-colors ${value === k ? "bg-primary text-on-primary" : "text-muted hover:text-fg"}`}>{text}</button>
+          className={`min-h-8 rounded-full px-3.5 text-[13px] font-semibold whitespace-nowrap transition-colors ${value === k ? "bg-solid text-fg shadow-[0_1px_3px_rgb(40_52_100/0.18)]" : "text-muted hover:text-fg"}`}>{text}</button>
       ))}
     </div>
   );
 }
 
-const AVATAR = ["bg-amber text-on-accent", "bg-lime text-on-accent", "bg-coral text-on-accent", "bg-sky text-on-accent", "bg-peach text-on-accent"];
+const AVATAR = ["bg-peach text-on-accent", "bg-lime text-on-accent", "bg-coral text-on-accent", "bg-sky text-on-accent", "bg-accent text-on-accent"];
 /** The photo if there is one, otherwise initials on a colour that always stays the same for that name. */
 export function Avatar({ name, photo, size = 40, className = "" }: { name: string; photo?: string; size?: number; className?: string }) {
-  const box = { width: size, height: size, borderRadius: size * 0.32 };
+  const box = { width: size, height: size, borderRadius: size };
   // eslint-disable-next-line @next/next/no-img-element -- a local preview of a file the user picked, nothing to optimise
   if (photo) return <img src={photo} alt="" className={`shrink-0 object-cover ${className}`} style={box} />;
   const words = name.replace(/[^\p{L}\s]/gu, " ").split(/\s+/).filter(Boolean);
@@ -173,6 +189,15 @@ export const iconBtn = "inline-grid h-10 w-10 shrink-0 place-items-center rounde
 /** Filter chips that can be switched on and off one by one. */
 export const chip = (on: boolean) => `inline-flex min-h-[42px] items-center gap-2 rounded-full px-4 text-sm font-semibold whitespace-nowrap transition-colors ${on ? "bg-primary text-on-primary" : "bg-surface text-muted hover:text-fg"}`;
 /** A coloured tile with one big number. */
+/** A headline number. The colour class only tints a small dot; the card itself stays glass (black when it is the primary tile). */
 export function Tile({ label, value, note, cls }: { label: string; value: ReactNode; note?: ReactNode; cls: string }) {
-  return <div className={`rounded-card p-5 ${cls}`}><p className="font-semibold">{label}</p><p className="figure mt-6 text-[46px]">{value}</p>{note && <p className="mt-2 text-[13px]">{note}</p>}</div>;
+  const dark = cls.includes("bg-primary");
+  const dot = cls.match(/bg-(?!primary)[a-z-]+/)?.[0] ?? "bg-fg/30";
+  return (
+    <div className={`rounded-card p-5 ${dark ? "bg-primary text-on-primary" : "bg-surface"}`}>
+      <p className="flex items-center gap-2 text-[13px] font-semibold"><span aria-hidden className={`h-2.5 w-2.5 rounded-full ${dark ? "bg-accent" : dot}`} />{label}</p>
+      <p className="figure mt-4 text-[36px] leading-none font-semibold tabular-nums">{value}</p>
+      {note && <p className={`mt-2 text-[13px] ${dark ? "opacity-70" : "text-muted"}`}>{note}</p>}
+    </div>
+  );
 }

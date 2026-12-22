@@ -11,7 +11,7 @@ import { addDays, diffDays, fmtLongDate, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 
 export const KIND: Record<AgendaKind, { label: string; dot: string; cell: string }> = {
-  shipment: { label: "Shipments", dot: "bg-chart-1", cell: "bg-info-soft" }, payment: { label: "Payments", dot: "bg-amber", cell: "bg-warn-soft" },
+  shipment: { label: "Shipments", dot: "bg-info", cell: "bg-info-soft" }, payment: { label: "Payments", dot: "bg-amber", cell: "bg-warn-soft" },
   lead: { label: "Lead follow-ups", dot: "bg-ok", cell: "bg-ok-soft" }, customer: { label: "Customer tasks", dot: "bg-danger", cell: "bg-danger-soft" },
 };
 export const monthName = (iso: string) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));

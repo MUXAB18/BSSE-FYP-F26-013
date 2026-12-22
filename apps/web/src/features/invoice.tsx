@@ -1,0 +1,94 @@
+"use client";
+
+import { ArrowLeft, Check, CircleDollarSign, Copy, Eye, FileText, Printer, Send, Wallet } from "lucide-react";
+import Link from "next/link";
+import { useState } from "react";
+import { Button, Empty, PageHeader, Tabs } from "@/components/ui";
+import { TODAY } from "@/lib/demo/catalog";
+import { milestoneStatus, outstanding, received } from "@/lib/domain/payments";
+import { diffDays, fmtDate, fmtDateTime, money } from "@/lib/format";
+import { useApp } from "@/lib/store";
+import { ReceiptModal } from "./receipt-modal";
+
+/** One payment of an order shown as an invoice: the document, what is still owed, and what happened to it. */
+export function Invoice({ id }: { id: string }) {
+  const { orders, buyers, buyerName } = useApp();
+  const [tab, setTab] = useState<"preview" | "payments" | "activity">("preview");
+  const [pay, setPay] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const order = orders.find((o) => o.milestones.some((m) => m.id === id));
+  const m = order?.milestones.find((x) => x.id === id);
+  if (!order || !m) return <><PageHeader title="Invoice" /><Empty title="This invoice does not exist"><Link href="/payments" className="underline">Back to payments</Link></Empty></>;
+  const buyer = buyers.find((b) => b.id === order.buyerId);
+  const contact = buyer?.crm.contacts[0];
+  const n = order.milestones.indexOf(m) + 1;
+  const code = `INV-${order.code.replace("EX-", "")}-${String(n).padStart(2, "0")}`;
+  const issued = order.events[0]?.at.slice(0, 10) ?? TODAY;
+  const total = order.quantity * order.unitPriceMinor;
+  const share = total ? Math.round((m.amountMinor / total) * 100) : 0;
+  const got = received(m), owed = outstanding(m);
+  const paidOn = m.receipts.at(-1);
+  const st = milestoneStatus(m, TODAY);
+  const left = m.dueDate ? diffDays(TODAY, m.dueDate) : null;
+  const cur = order.currency;
+  const timeline: { at: string; text: string; icon: typeof Check }[] = [
+    { at: issued, text: `Order ${order.code} confirmed`, icon: FileText },
+    ...(m.dueDate ? [{ at: m.dueDate, text: `${m.label} due${m.beforeShipment ? " before shipping" : ""}`, icon: Send }] : []),
+    ...m.receipts.map((r) => ({ at: r.receivedAt, text: `${money(r.amountMinor, cur)} received${r.reference ? `, ref ${r.reference}` : ""}`, icon: CircleDollarSign })),
+  ].sort((a, b) => a.at.localeCompare(b.at));
+  const copy = () => { navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }); };
+  return (
+    <>
+      <PageHeader title={code} sub={`${buyerName(order.buyerId)} · ${money(m.amountMinor, cur)} · due ${fmtDate(m.dueDate)}`} />
+      <div className="no-print mb-4 flex flex-wrap items-center justify-between gap-3">
+        <Tabs label="Invoice" value={tab} onChange={setTab} items={[["preview", "Preview"], ["payments", "Payments"], ["activity", "Activity"]]} />
+        <div className="flex flex-wrap items-center gap-2">
+          <Link href="/payments" className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-surface px-4.5 text-sm font-semibold ring-1 ring-white/80 ring-inset hover:bg-solid dark:ring-line"><ArrowLeft size={15} aria-hidden />Payments</Link>
+          <Button onClick={() => window.print()}><Printer size={15} aria-hidden />PDF</Button>
+          <Link href={`/orders/${order.id}?tab=payments`} className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-surface px-4.5 text-sm font-semibold ring-1 ring-white/80 ring-inset hover:bg-solid dark:ring-line">Order</Link>
+          {owed > 0 && <Button variant="primary" onClick={() => setPay(true)}><Wallet size={15} aria-hidden />Record payment</Button>}
+        </div>
+      </div>
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="rounded-card bg-sunken p-4 sm:p-8">
+          {tab === "preview" && (
+            <article aria-label={`Invoice ${code}`} className="relative mx-auto max-w-[640px] rounded-[10px] bg-white p-8 text-[#0e1118] shadow-[0_20px_50px_-20px_rgb(40_52_100/0.45)]">
+              <header className="flex items-start justify-between gap-4">
+                <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[#0e1016] text-[18px] font-extrabold text-white">E</span><div><p className="font-bold">Exora Exports</p><p className="text-[11px] text-[#5d6578]">Sialkot, Pakistan</p></div></div>
+                <div className="text-right"><p className="text-[10px] tracking-widest text-[#5d6578]">INVOICE</p><p className="text-[16px] font-bold">{code}</p></div>
+              </header>
+              <div className="mt-7 grid grid-cols-2 gap-6 text-[12px]">
+                <div><p className="text-[10px] text-[#5d6578]">Billed to</p><p className="mt-1 font-bold">{buyerName(order.buyerId)}</p>{contact && <p className="text-[#5d6578]">{contact.name}</p>}<p className="text-[#5d6578]">{[buyer?.address, buyer?.city, buyer?.country].filter(Boolean).join(", ")}</p></div>
+                <div><p className="text-[10px] text-[#5d6578]">Details</p><dl className="mt-1 space-y-0.5"><div className="flex gap-2"><dt className="text-[#5d6578]">Issued</dt><dd className="font-semibold">{fmtDate(issued)}</dd></div><div className="flex gap-2"><dt className="text-[#5d6578]">Due</dt><dd className="font-semibold">{fmtDate(m.dueDate)}</dd></div><div className="flex gap-2"><dt className="text-[#5d6578]">Terms</dt><dd>{order.paymentTerms}</dd></div><div className="flex gap-2"><dt className="text-[#5d6578]">PO</dt><dd>{order.buyerPoNo}</dd></div></dl></div>
+              </div>
+              <table className="mt-7 w-full text-[12px]"><thead><tr className="text-left text-[10px] text-[#5d6578]"><th className="pb-2 font-normal">Item</th><th className="pb-2 text-right font-normal">Qty</th><th className="pb-2 text-right font-normal">Rate</th><th className="pb-2 text-right font-normal">Amount</th></tr></thead>
+                <tbody><tr className="border-t border-[#e8ebf3]"><td className="py-3"><span className="block font-semibold">{order.description}</span><span className="text-[11px] text-[#5d6578]">{order.code} · {order.incoterm}</span></td><td className="text-right tabular-nums">{order.quantity.toLocaleString("en-US")}</td><td className="text-right tabular-nums">{money(order.unitPriceMinor, cur)}</td><td className="text-right font-semibold tabular-nums">{money(total, cur)}</td></tr>
+                  <tr className="border-t border-[#e8ebf3]"><td className="py-3"><span className="block font-semibold">{m.label}</span><span className="text-[11px] text-[#5d6578]">{share}% of the order value</span></td><td className="text-right">1</td><td className="text-right tabular-nums">{money(m.amountMinor, cur)}</td><td className="text-right font-semibold tabular-nums">{money(m.amountMinor, cur)}</td></tr></tbody></table>
+              <dl className="mt-5 ml-auto w-56 space-y-1.5 text-[12px]"><div className="flex justify-between"><dt className="text-[#5d6578]">Order value</dt><dd className="tabular-nums">{money(total, cur)}</dd></div><div className="flex justify-between"><dt className="text-[#5d6578]">This payment</dt><dd className="tabular-nums">{money(m.amountMinor, cur)}</dd></div><div className="flex justify-between"><dt className="text-[#5d6578]">Received</dt><dd className="tabular-nums">−{money(got, cur)}</dd></div><div className="flex items-baseline justify-between border-t border-[#e8ebf3] pt-2"><dt className="font-bold">Total due</dt><dd className="text-[18px] font-bold tabular-nums">{money(owed, cur)}</dd></div></dl>
+              <p className="mt-6 flex items-center gap-2 rounded-[10px] bg-[#f3f5fa] px-3 py-2.5 text-[11px] text-[#5d6578]"><Wallet size={14} aria-hidden />Pay by bank transfer and quote {code}.</p>
+              {owed === 0 && paidOn && <span aria-label={`Paid ${fmtDate(paidOn.receivedAt)}`} className="pointer-events-none absolute top-[44%] left-[18%] -rotate-12 rounded-[14px] border-[5px] border-[#2e9e6a]/80 px-6 py-1.5 text-center text-[#2e9e6a]/85"><span className="block text-[44px] leading-none font-extrabold tracking-[0.12em]">PAID</span><span className="block text-[10px] font-bold tracking-widest uppercase">{fmtDate(paidOn.receivedAt)}{paidOn.reference ? ` · ${paidOn.reference}` : ""}</span></span>}
+            </article>)}
+          {tab === "payments" && (
+            <div className="mx-auto max-w-[640px] rounded-card bg-surface p-5"><h2 className="text-[15px] font-semibold">Payments received</h2>
+              {m.receipts.length ? <ul className="mt-3 divide-y divide-line">{m.receipts.map((r) => <li key={r.id} className="flex items-center justify-between gap-3 py-3 text-[14px]"><span><span className="block font-semibold">{money(r.amountMinor, cur)}</span><span className="text-[12px] text-muted">{fmtDate(r.receivedAt)}{r.reference ? ` · ${r.reference}` : ""}</span></span><Check size={16} className="text-ok" aria-hidden /></li>)}</ul> : <p className="mt-3 text-[13px] text-muted">Nothing has been received yet.</p>}</div>)}
+          {tab === "activity" && (
+            <div className="mx-auto max-w-[640px] rounded-card bg-surface p-5"><h2 className="text-[15px] font-semibold">Order activity</h2>
+              <ul className="mt-3 divide-y divide-line">{order.events.slice(-8).reverse().map((e) => <li key={e.seq} className="py-2.5 text-[13px]"><span className="block">{e.text}</span><span className="text-[12px] text-muted">{e.actor}, {fmtDateTime(e.at)}</span></li>)}</ul></div>)}
+        </div>
+
+        <aside className="no-print grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-1">
+          <section aria-labelledby="due" className="rounded-card bg-surface p-5">
+            <div className="flex items-center justify-between"><h2 id="due" className="text-[13px] text-muted">Amount due</h2><span className="inline-flex items-center gap-1 text-[11px] font-semibold text-muted"><Eye size={12} aria-hidden />{st === "paid" ? "Settled" : st === "overdue" ? "Overdue" : "Open"}</span></div>
+            <p className="figure mt-2 text-[34px] font-semibold tabular-nums">{money(owed, cur)}</p>
+            <div role="meter" aria-label="Paid" aria-valuenow={m.amountMinor ? Math.round((got / m.amountMinor) * 100) : 0} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-1.5 overflow-hidden rounded-full bg-fg/10"><div className="h-full rounded-full bg-ok" style={{ width: `${m.amountMinor ? (got / m.amountMinor) * 100 : 0}%` }} /></div>
+            <p className="mt-1.5 flex justify-between text-[11px] text-muted"><span className="font-semibold text-ok-ink">{money(got, cur)} paid</span><span>{left === null ? "No due date" : owed === 0 ? "Done" : left >= 0 ? `${left} days left` : `${-left} days late`}</span></p>
+            <div className="mt-4 flex gap-2">{owed > 0 ? <Button variant="primary" className="flex-1" onClick={() => setPay(true)}>Record payment</Button> : <span className="inline-flex min-h-[42px] flex-1 items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary"><Check size={15} aria-hidden />Paid in full</span>}<Button onClick={copy}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy link"}</Button></div>
+          </section>
+          <section aria-labelledby="tl" className="rounded-card bg-surface p-5"><h2 id="tl" className="text-[15px] font-semibold">Timeline</h2>
+            <ol className="mt-4 space-y-4">{timeline.map((t, i) => <li key={i} className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken"><t.icon size={14} aria-hidden /></span><span><span className="block text-[13px] font-semibold">{t.text}</span><span className="text-[11px] text-muted">{fmtDate(t.at)}</span></span></li>)}</ol></section>
+        </aside>
+      </div>
+      {pay && <ReceiptModal order={order} milestone={m} onClose={() => setPay(false)} />}
+    </>
+  );
+}

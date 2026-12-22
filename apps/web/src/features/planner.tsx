@@ -35,8 +35,8 @@ export function OrderPlanner() {
   return (
     <>
       <PageHeader title="Order planner" sub="Check if you can deliver before you say yes to a buyer. Nothing is saved here." />
-      <div className="grid items-start gap-5 xl:grid-cols-[360px_minmax(0,1fr)]">
-        <Panel title="What is the buyer asking for?" className="xl:sticky xl:top-21">
+      <div className="grid items-start gap-5 lg:grid-cols-[340px_minmax(0,1fr)]">
+        <Panel title="What is the buyer asking for?" className="lg:sticky lg:top-21">
           <div className="space-y-4">
             <Field label="Product type" hint={`${templateById(templateId).stages.length} stages`}>{(p) => <select {...p} value={templateId} onChange={(e) => setTemplate(e.target.value)}>{templates.map((t) => <option key={t.id} value={t.id}>{t.name}</option>)}</select>}</Field>
             <Field label="Quantity" error={badQty ? "Enter a whole number from 1 to 100,000." : undefined}>{(p) => <input {...p} inputMode="numeric" value={qtyText} onChange={(e) => setQty(e.target.value.replace(/[,\s]/g, ""))} />}</Field>
@@ -56,7 +56,7 @@ export function OrderPlanner() {
                   <Link href={`/orders/new?template=${templateId}&quantity=${quantity}&lot=${lotSizeFor(quantity)}&date=${date}`} className="inline-flex min-h-[42px] items-center gap-2 rounded-full bg-[#22252b] px-5 text-sm font-semibold text-white">Create this order<ArrowRight size={16} aria-hidden /></Link></div>
               </div>
             </section>
-            <div className="grid gap-4 lg:grid-cols-3">{result.plans.map(({ key, promise: p, vendors: used }, i) => { const P = PLAN[key]; return (
+            <div className="grid grid-cols-[repeat(auto-fit,minmax(200px,1fr))] gap-4">{result.plans.map(({ key, promise: p, vendors: used }, i) => { const P = PLAN[key]; return (
               <section key={key} className="flex flex-col rounded-card bg-surface p-5">
                 <div className="flex items-start justify-between gap-2"><span className="grid h-12 w-12 place-items-center rounded-[16px] bg-primary text-on-primary"><P.icon size={21} aria-hidden /></span><span className="flex flex-wrap justify-end gap-1.5">{i === 0 && result.plans.length > 1 && <Pill tone="info">Quickest</Pill>}<RiskPill risk={p.risk} /></span></div>
                 <h3 className="mt-4 font-semibold">{P.name}</h3><p className="text-[13px] text-muted">{P.note}</p>

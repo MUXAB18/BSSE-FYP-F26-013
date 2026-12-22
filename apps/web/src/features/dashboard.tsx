@@ -1,22 +1,24 @@
 "use client";
 
 import {
-  AlarmClock, ArrowDown, ArrowRight, ArrowUp, Banknote, Calculator, ChevronLeft, ChevronRight, ClipboardPaste, FileCheck2, Hand, PackageCheck, PhoneCall, Plus, Scissors, Shirt, SlidersHorizontal, TriangleAlert, UserPlus, Volleyball, type LucideIcon,
+  AlarmClock, ArrowDown, ArrowRight, ArrowUp, Banknote, ChevronLeft, ChevronRight, Download, FileCheck2, Hand, PackageCheck, PhoneCall, Plus, Scissors, Shirt, SlidersHorizontal, TriangleAlert, Volleyball, type LucideIcon,
 } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState, type ReactNode } from "react";
+import { Fragment, useState, useSyncExternalStore, type ReactNode } from "react";
 import { OutputChart, PromiseTimeline, StageLoadChart } from "@/components/charts";
-import { Avatar, btn, Button, iconBtn, Meter, Modal, Panel, RiskPill, StatusPill, Stitches, Tabs } from "@/components/ui";
+import { Avatar, btn, Button, iconBtn, Meter, Modal, PageHeader, Panel, RiskPill, StatusPill, Stitches, Tabs } from "@/components/ui";
 import { stageName, templateById, TODAY } from "@/lib/demo/catalog";
 import { agendaItems } from "@/lib/domain/agenda";
 import { isOpen, nextTask, scoreLead } from "@/lib/domain/leads";
 import { currentStageIndex, isActive, producedPct } from "@/lib/domain/orders";
 import { milestoneStatus, outstanding, paidPct, unpaidBeforeShipment } from "@/lib/domain/payments";
 import { stageLoads } from "@/lib/domain/wip";
-import { addDays, diffDays, fmtDate, fmtDateTime, fmtLongDate, fmtRange, money, num, plural } from "@/lib/format";
+import { addDays, diffDays, fmtDate, fmtDateTime, fmtLongDate, fmtRange, money, plural } from "@/lib/format";
+import { downloadCsv } from "@/lib/csv";
 import { useStored } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import type { Currency, Order } from "@/lib/types";
+import { Overview } from "./dashboard-overview";
 import { AgendaRow, KIND, monthName, weekStart } from "./calendar";
 
 type Todo = { key: string; rank: number; icon: LucideIcon; tone: string; title: string; detail: string; href: string; cta: string };
@@ -24,21 +26,15 @@ type Todo = { key: string; rank: number; icon: LucideIcon; tone: string; title: 
 const PRODUCT: Record<string, LucideIcon> = { Football: Volleyball, Gloves: Hand, Garment: Shirt, Surgical: Scissors };
 const CARD = { late: "bg-danger-soft", at_risk: "bg-accent-soft", on_track: "bg-info-soft" };
 
-const ACTIONS: [href: string, label: string, icon: LucideIcon][] = [
-  ["/orders/new", "New order", Plus], ["/orders/new?paste=1", "Paste a message", ClipboardPaste], ["/planner", "Can we deliver?", Calculator],
-  ["/reports", "Approve reports", FileCheck2], ["/payments", "Record payment", Banknote], ["/leads?new=1", "Add lead", UserPlus],
-];
-
 /** The cards a person can hide or move. The first group is the wide column, the second the side column. */
 const CARDS = {
-  main: { numbers: "Order numbers", todos: "Needs you today", running: "In production" },
-  side: { agenda: "Calendar week", leads: "Leads to follow up", inbox: "Inbox" },
-  foot: { closer: "Look closer" },
+  main: { todos: "Needs you today", running: "In production", closer: "Look closer" },
+  side: { leads: "Leads to follow up", inbox: "Inbox", agenda: "Calendar week" },
 } as const;
 type Column = keyof typeof CARDS;
 interface Layout { order: string[]; hidden: string[]; }
 const EVERY = Object.values(CARDS).flatMap((c) => Object.keys(c));
-const DEFAULT_LAYOUT: Layout = { order: EVERY, hidden: [] };
+const DEFAULT_LAYOUT: Layout = { order: EVERY, hidden: ["agenda"] };
 const isLayout = (v: unknown): v is Layout => {
   const l = v as Layout | null;
   return !!l && Array.isArray(l.order) && Array.isArray(l.hidden) && EVERY.every((k) => l.order.includes(k));
@@ -54,8 +50,8 @@ function Customise({ layout, save, onClose }: { layout: Layout; save: (l: Layout
   return (
     <Modal title="Customise your dashboard" onClose={onClose}>
       <p className="-mt-2 mb-4 text-muted">Choose what you see and in which order. Saved in this browser.</p>
-      {(["main", "side", "foot"] as const).map((c) => (
-        <fieldset key={c} className="mb-4"><legend className="mb-1.5 text-[13px] font-semibold">{{ main: "Main column", side: "Side column", foot: "Bottom" }[c]}</legend>
+      {(["main", "side"] as const).map((c) => (
+        <fieldset key={c} className="mb-4"><legend className="mb-1.5 text-[13px] font-semibold">{{ main: "Main column", side: "Side column" }[c]}</legend>
           <ul className="space-y-1.5">{inColumn(layout, c).map((k, i, all) => { const name = (CARDS[c] as Record<string, string>)[k]; const shown = !layout.hidden.includes(k); return (
             <li key={k} className="flex items-center gap-1 rounded-[18px] bg-sunken py-1.5 pr-1.5 pl-4">
               <label className="flex min-h-9 flex-1 items-center gap-3"><input type="checkbox" className="h-4 w-4 accent-[var(--primary)]" checked={shown} onChange={() => save({ ...layout, hidden: shown ? [...layout.hidden, k] : layout.hidden.filter((x) => x !== k) })} /><span className={`font-medium ${shown ? "" : "text-muted"}`}>{name}</span></label>
@@ -68,17 +64,16 @@ function Customise({ layout, save, onClose }: { layout: Layout; save: (l: Layout
 
 export function Dashboard() {
   const app = useApp();
-  const { orders, promises, reports, issues, buyerName, assigneeName, dailyOutput, leads, members } = app;
+  const { orders, promises, reports, issues, buyerName, assigneeName, leads, members } = app;
   const [all, setAll] = useState(false);
   const [layout, setLayout] = useStored("dashboard", DEFAULT_LAYOUT, isLayout);
   const [customise, setCustomise] = useState(false);
+  const greeting = useSyncExternalStore(() => () => {}, () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }, () => "Hello");
   const active = orders.filter(isActive);
   const running = orders.filter((o) => promises.has(o.id));
   const count = (r: string) => [...promises.values()].filter((p) => p.risk === r).length;
   const late = count("late"), atRisk = count("at_risk");
   const pending = reports.filter((r) => r.status === "pending_approval");
-  const overall = active.length ? Math.round(active.reduce((t, o) => t + producedPct(o) * o.quantity, 0) / active.reduce((t, o) => t + o.quantity, 0)) : 0;
-  const today = dailyOutput[dailyOutput.length - 1].qty;
 
   const overdue = active.concat(orders.filter((o) => o.status === "shipped")).flatMap((o) =>
     o.milestones.filter((m) => milestoneStatus(m, TODAY) === "overdue").map((m) => ({ o, m })));
@@ -117,28 +112,8 @@ export function Dashboard() {
   const urgency = { late: 0, at_risk: 1, on_track: 2 };
   const ranked = [...running].filter((o) => o.status === "in_production").sort((a, b) => urgency[promises.get(a.id)!.risk] - urgency[promises.get(b.id)!.risk] || a.promisedShipDate!.localeCompare(b.promisedShipDate!));
   const [first, ...others] = ranked;
-  const parts = [
-    { name: "Late", n: late, cls: "bg-coral", href: "/orders?risk=late" }, { name: "At risk", n: atRisk, cls: "bg-amber", href: "/orders?risk=at_risk" },
-    { name: "On track", n: count("on_track"), cls: "bg-lime", href: "/orders?risk=on_track" }, { name: "Draft", n: orders.filter((o) => o.status === "draft").length, cls: "tex-dots", href: "/orders?status=draft" },
-    { name: "Shipped or closed", n: orders.filter((o) => o.status === "shipped" || o.status === "closed").length, cls: "tex-hatch", href: "/orders" },
-  ].filter((p) => p.n);
-  const figures = [
-    { label: "Pieces finished today", value: num(today), note: "across all stages", href: "/production" },
-    { label: "Open leads", value: num(openLeads.length), note: `${openLeads.filter((l) => scoreLead(l, TODAY).grade === "Hot").length} hot`, href: "/leads" },
-    { label: "Reports to approve", value: num(pending.length), note: pending.length ? "before customers see them" : "all caught up", href: "/reports" },
-    { label: "Overdue payments", value: num(overdue.length), note: [...owed].map(([c, v]) => money(v, c)).join(" + ") || "nothing overdue", href: "/payments" },
-  ];
   const cards: Record<string, ReactNode> = {
-    numbers: <section className="rounded-card bg-surface p-5 sm:p-6">
-            <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
-              <div><h2 className="text-muted">Active orders</h2><p className="mt-2 flex items-end gap-3"><span className="figure text-[64px]">{active.length}</span><span className="mb-1.5 rounded-full bg-accent px-2.5 py-1 text-[13px] leading-none font-semibold text-on-accent">{overall}% produced</span></p></div>
-              <ul className="flex flex-wrap gap-x-5 gap-y-1 text-[13px]">{parts.map((p) => <li key={p.name} className="flex items-center gap-2"><span className={`h-3 w-3 rounded-[4px] ${p.cls}`} />{p.name}</li>)}</ul>
-            </div>
-            <div className="mt-4 flex gap-1.5">{parts.map((p) => <Link key={p.name} href={p.href} aria-label={`${p.n} ${p.name.toLowerCase()}`} title={`${p.n} ${p.name.toLowerCase()}`} className="group min-w-8" style={{ flexGrow: p.n, flexBasis: 0 }}><span className="mb-1.5 block font-medium tabular-nums">{p.n}</span><span className={`block h-12 rounded-[16px] transition-opacity group-hover:opacity-80 ${p.cls}`} /></Link>)}</div>
-            <div className="mt-7 grid grid-cols-2 gap-x-6 gap-y-6 lg:grid-cols-4">{figures.map((k) => (
-              <Link key={k.label} href={k.href} className="group border-t border-line pt-4"><span className="block text-muted group-hover:text-fg">{k.label}</span><span className="figure mt-2.5 block text-[42px]">{k.value}</span><span className="mt-2 block text-[13px] text-muted">{k.note}</span></Link>))}</div>
-          </section>,
-    todos: <Panel title="Needs you today" flush action={todos.length > 5 && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={btn()}>{all ? "Show fewer" : `Show all ${todos.length}`}</button>}>
+    todos: <Panel title={<span className="flex items-center gap-2">Needs you today<span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-bold">{todos.length}</span></span>} flush action={todos.length > 5 && <button type="button" aria-expanded={all} onClick={() => setAll(!all)} className={btn()}>{all ? "Show fewer" : `Show all ${todos.length}`}</button>}>
           {todos.length ? <ul className="px-2 pb-2">{(all ? todos : todos.slice(0, 5)).map((t) => (
             <li key={t.key}><Link href={t.href} className="group flex items-center gap-3.5 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-sunken">
               <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken group-hover:bg-surface ${t.tone}`}><t.icon size={18} aria-hidden /></span>
@@ -158,21 +133,23 @@ export function Dashboard() {
   const column = (c: Column) => show(c).map((k) => <Fragment key={k}>{cards[k]}</Fragment>);
   const main = show("main").length > 0, side = show("side").length > 0;
   return (
-    <div className="space-y-5">
-      <section className="hero rounded-card p-5 sm:p-7">
-        <div className="flex flex-wrap items-start justify-between gap-3">
-          <div><h1 className="text-[34px] leading-tight font-semibold tracking-tight sm:text-[44px]">Hello, {members[0].name.split(" ")[0]}</h1><p className="mt-1">{fmtLongDate(TODAY)}. {late ? `${plural(late, "order")} will be late` : "No order is late"} and {atRisk} {atRisk === 1 ? "is" : "are"} at risk.</p></div>
-          <Button onClick={() => setCustomise(true)}><SlidersHorizontal size={16} aria-hidden />Customise</Button>
+    <div className="space-y-4">
+      <PageHeader title={`${greeting}, ${members[0].name.split(" ")[0]}`} sub={`${fmtLongDate(TODAY)} · ${late ? plural(late, "order") + " late" : "No order is late"}, ${atRisk} at risk`} />
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Dashboard views" className="glass flex max-w-full gap-0.5 overflow-x-auto rounded-full p-1">{[["/dashboard", "Overview"], ["/orders", "Orders"], ["/production", "Production"], ["/payments", "Payments"], ["/insights", "Insights"]].map(([href, label]) => (
+          <Link key={href} href={href} aria-current={href === "/dashboard" ? "page" : undefined} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${href === "/dashboard" ? "bg-solid shadow-[0_1px_3px_rgb(40_52_100/0.18)]" : "text-muted hover:text-fg"}`}>{label}</Link>))}</nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button onClick={() => setCustomise(true)}><SlidersHorizontal size={15} aria-hidden />Customise</Button>
+          <Button onClick={() => downloadCsv("exora-active-orders.csv", [["Order", "Customer", "Status", "Pieces", "Produced %", "Promised ship date"], ...active.map((o) => [o.code, buyerName(o.buyerId), o.status, o.quantity, producedPct(o), o.promisedShipDate ?? ""])])}><Download size={15} aria-hidden />Export</Button>
+          <Link href="/orders/new" className={`${btn("primary")} shadow-[0_8px_20px_-8px_rgb(14_16_22/0.6)]`}><Plus size={15} aria-hidden />New order</Link>
         </div>
-        {first && <Featured o={first} />}
-        <nav aria-label="Quick actions" className="mt-3 grid grid-cols-2 gap-2.5 sm:grid-cols-3 xl:grid-cols-6">{ACTIONS.map(([href, label, Icon]) => (
-          <Link key={href} href={href} className="group flex items-center gap-3 rounded-[20px] bg-surface/75 p-2.5 font-semibold transition-colors hover:bg-surface xl:flex-col xl:items-start xl:gap-5 xl:p-4"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-surface transition-colors group-hover:bg-primary group-hover:text-on-primary"><Icon size={18} aria-hidden /></span><span className="leading-tight">{label}</span></Link>))}</nav>
-      </section>
-      {(main || side) && <div className={`grid items-start gap-5 ${main && side ? "xl:grid-cols-[minmax(0,1fr)_350px]" : ""}`}>
-        {main && <div className="min-w-0 space-y-5">{column("main")}</div>}
-        {side && <div className={`grid gap-5 ${main ? "md:max-xl:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3"}`}>{column("side")}</div>}
+      </div>
+      <Overview />
+      {first && <Featured o={first} />}
+      {(main || side) && <div className={`grid grid-cols-[minmax(0,1fr)] items-start gap-4 ${main && side ? "lg:grid-cols-[minmax(0,1fr)_340px]" : ""}`}>
+        {main && <div className="min-w-0 space-y-4">{column("main")}</div>}
+        {side && <div className={`grid grid-cols-[minmax(0,1fr)] gap-4 ${main ? "md:max-lg:grid-cols-2" : "md:grid-cols-2 xl:grid-cols-3"}`}>{column("side")}</div>}
       </div>}
-      {column("foot")}
       {customise && <Customise layout={layout} save={setLayout} onClose={() => setCustomise(false)} />}
     </div>
   );
@@ -240,7 +217,7 @@ function Featured({ o }: { o: Order }) {
   const p = promises.get(o.id)!;
   const made = producedPct(o);
   return (
-    <Link href={`/orders/${o.id}`} data-theme="dark" className="mt-6 grid items-center gap-x-6 gap-y-4 rounded-[24px] bg-[#22252b] p-4 text-fg transition-shadow hover:shadow-float sm:p-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_auto]">
+    <Link href={`/orders/${o.id}`} data-theme="dark" className="grid items-center gap-x-6 gap-y-4 rounded-[24px] bg-[#0e1016] p-4 text-fg transition-shadow hover:shadow-float sm:p-5 lg:grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_auto]">
       <span className="flex min-w-0 items-center gap-4"><ProductTile o={o} /><span className="min-w-0"><span className="flex flex-wrap items-center gap-2"><span className="font-semibold">{o.code}</span><RiskPill risk={p.risk} /></span><span className="block truncate">{o.description}</span><span className="block truncate text-[13px] text-muted">{buyerName(o.buyerId)}</span></span></span>
       <span><Stitches value={made} label={`${o.code} produced`} /><span className="mt-1.5 flex justify-between gap-3 text-[13px] whitespace-nowrap"><span className="font-semibold">{made}% produced</span><span className="truncate text-muted">at {where(o).toLowerCase()}</span></span></span>
       <span className="flex gap-6 lg:block lg:text-right"><span className="block text-[13px] text-muted">Ready <b className="text-fg">{fmtRange(p.p50, p.p85)}</b></span><span className="block text-[13px] text-muted">Promised <b className="text-fg">{fmtDate(o.promisedShipDate)}</b></span></span>
