@@ -1,16 +1,17 @@
 "use client";
 
-import { ChevronDown, ServerOff } from "lucide-react";
+import { Bot, FilePlus2, LayoutTemplate, Menu, Plus, Search, ServerOff } from "lucide-react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
-import { useState, type ReactNode } from "react";
-import { Button, TitleSlot } from "@/components/ui";
+import { useEffect, useState, type ReactNode } from "react";
+import { btn, Button, TitleSlot } from "@/components/ui";
 import { SkeletonRows } from "@/components/automation/kit";
+import { AutomationRail } from "@/components/automation/rail";
+import { usePopover } from "@/components/use-popover";
 import { SessionProvider, useSession } from "@/lib/automation/session";
 import { ToastProvider } from "@/lib/automation/toast";
 import { AccountMenu } from "./account-menu";
-import { AUTOMATION_NAV, isActive } from "./nav";
 import { Blocked } from "./blocked";
+import { AutomationPalette } from "./palette";
 import { AutomationSignIn } from "./sign-in";
 
 /**
@@ -61,77 +62,72 @@ function Gate({ children }: { children: ReactNode }) {
   return <Console>{children}</Console>;
 }
 
-/** The signed-in console: a top bar (page titles dock into it, as in the Exora app) over the sidebar and the page. */
+/**
+ * The signed-in console, laid out like the Exora app: the floating icon rail on the left, and beside it a top bar (the page's title docks into it,
+ * then search, the account menu and Create) over the page. On a phone the rail is a drawer behind the menu button.
+ */
 function Console({ children }: { children: ReactNode }) {
   const [slot, setSlot] = useState<HTMLElement | null>(null);
+  const [open, setOpen] = useState(false), [palette, setPalette] = useState(false);
+  const close = () => setOpen(false);
+  useEffect(() => {
+    const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); } };
+    document.addEventListener("keydown", key);
+    return () => document.removeEventListener("keydown", key);
+  }, []);
   return (
-    <TitleSlot value={slot}>
-      <div className="mx-auto min-h-dvh max-w-[1800px] px-4 pb-10 sm:px-6 lg:px-8">
-        <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-solid focus:px-4 focus:py-2">Skip to content</a>
-        <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-3 px-4 py-4 sm:-mx-6 sm:px-6 lg:-mx-8 lg:px-8">
-          {/* The blur and fade sit on their own layer: a mask on the bar itself would also hide the menu that opens below it. */}
-          <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]" />
-          <Link href="/automation" aria-label="Automation overview" className="glass flex h-11 shrink-0 items-center gap-2.5 rounded-full py-1 pr-4 pl-1.5 transition-shadow hover:shadow-float max-sm:pr-1.5"><Brand compact /></Link>
-          <div ref={setSlot} className="min-w-0 flex-1 pl-2" />
-          <AccountMenu />
+    <div className="mx-auto min-h-dvh max-w-[1800px] lg:grid lg:grid-cols-[92px_minmax(0,1fr)]">
+      <a href="#main" className="sr-only focus:not-sr-only focus:fixed focus:top-2 focus:left-2 focus:z-50 focus:rounded-full focus:bg-solid focus:px-4 focus:py-2">Skip to content</a>
+      {open && <div className="fixed inset-0 z-30 bg-black/35 backdrop-blur-sm lg:hidden" onClick={close} />}
+      <aside id="automation-nav" onKeyDown={(e) => e.key === "Escape" && close()} className={`no-print fixed inset-y-0 left-0 z-40 w-[300px] transition-[translate,visibility] duration-200 max-lg:glass-strong max-lg:rounded-r-[28px] lg:visible lg:sticky lg:top-0 lg:h-dvh lg:w-auto lg:translate-x-0 ${open ? "visible translate-x-0" : "invisible -translate-x-full"}`}>
+        <AutomationRail onGo={close} />
+      </aside>
+      <TitleSlot value={slot}>
+        <div className="min-w-0 px-4 pb-10 sm:px-6 lg:pr-8 lg:pl-3 print:p-0">
+          <TopBar onMenu={() => setOpen(true)} menuOpen={open} onSearch={() => setPalette(true)} setSlot={setSlot} />
+          <main id="main">{children}</main>
         </div>
-        <main id="main"><Layout>{children}</Layout></main>
-      </div>
-    </TitleSlot>
+      </TitleSlot>
+      {palette && <AutomationPalette onClose={() => setPalette(false)} />}
+    </div>
   );
 }
 
-function Layout({ children }: { children: ReactNode }) {
-  const path = usePathname();
-  const { can, state, switchCompany } = useSession();
-  const [open, setOpen] = useState(false);
-  const groups = AUTOMATION_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.needs || can(i.needs)) })).filter((g) => g.items.length);
-  const current = groups.flatMap((g) => g.items).find((i) => isActive(path, i.href));
-  const companies = state.phase === "ready" ? state.me.memberships : [];
-  const nav = (
-    <nav aria-label="Automation" className="space-y-4">
-      {groups.map((g) => (
-        <div key={g.title}>
-          <h2 className="px-3 pb-1 text-[12px] font-semibold tracking-wide text-muted uppercase">{g.title}</h2>
-          <ul className="space-y-0.5">
-            {g.items.map((i) => {
-              const active = isActive(path, i.href), Icon = i.icon;
-              return (
-                <li key={i.href}>
-                  <Link href={i.href} onClick={() => setOpen(false)} aria-current={active ? "page" : undefined}
-                    className={`flex min-h-10 items-center gap-2.5 rounded-full px-3 text-[14px] font-medium transition-colors ${active ? "bg-primary text-on-primary" : "text-muted hover:bg-sunken hover:text-fg"}`}>
-                    <Icon size={17} aria-hidden strokeWidth={1.6} className="shrink-0" /><span className="min-w-0 flex-1 truncate">{i.label}</span>
-                    {i.soon && <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${active ? "bg-white/20" : "bg-sunken"}`}>Soon</span>}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
-    </nav>
-  );
+function TopBar({ onMenu, menuOpen, onSearch, setSlot }: { onMenu: () => void; menuOpen: boolean; onSearch: () => void; setSlot: (el: HTMLElement | null) => void }) {
+  const { can } = useSession();
   return (
-    <div className="gap-6 py-2 lg:grid lg:grid-cols-[216px_minmax(0,1fr)]">
-      <aside className="no-print lg:sticky lg:top-[84px] lg:self-start">
-        <div className="mb-3 rounded-[20px] bg-surface p-3">
-          <p className="truncate text-[14px] font-semibold">Exora</p>
-          <p className="text-[12px] text-muted">Automation engine</p>
-          <p className="mt-2 inline-block rounded-full bg-ok-soft px-2.5 py-1 text-[11px] font-semibold text-ok-ink">Administrator</p>
-          {companies.length > 1 && (
-            <label className="mt-2 block"><span className="sr-only">Switch company</span>
-              <select aria-label="Switch company" value={state.phase === "ready" ? state.orgId : ""} onChange={(e) => switchCompany(e.target.value)} className="field field-soft min-h-9! text-[13px]">
-                {companies.map((c) => <option key={c.orgId} value={c.orgId}>{c.orgName}</option>)}
-              </select>
-            </label>
-          )}
-        </div>
-        <button type="button" aria-expanded={open} aria-controls="automation-menu" onClick={() => setOpen(!open)} className="glass mb-3 flex min-h-11 w-full items-center justify-between rounded-full px-4 text-[14px] font-semibold lg:hidden">
-          <span>{current?.label ?? "Automation menu"}</span><ChevronDown size={16} aria-hidden className={open ? "rotate-180" : ""} />
-        </button>
-        <div id="automation-menu" className={`${open ? "block" : "hidden"} mb-4 max-lg:rounded-[20px] max-lg:bg-surface max-lg:p-2 lg:mb-0 lg:block`}>{nav}</div>
-      </aside>
-      <div className="min-w-0">{children}</div>
+    <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-2.5 px-4 py-4 sm:-mx-6 sm:px-6 lg:-mx-3 lg:px-3">
+      {/* The blur and the fade live on their own layer: a mask on the bar itself would also hide the menus that open below it. */}
+      <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]" />
+      <button type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="automation-nav" onClick={onMenu} className="glass grid h-11 w-11 shrink-0 place-items-center rounded-full lg:hidden"><Menu size={19} /></button>
+      <div ref={setSlot} className="min-w-0 flex-1" />
+      <button type="button" onClick={onSearch} aria-haspopup="dialog" aria-keyshortcuts="Meta+K Control+K" aria-label="Jump to a page or find a workflow" className="glass flex h-11 shrink-0 items-center gap-2.5 rounded-full px-3.5 text-[13px] text-muted transition-shadow hover:shadow-float md:w-[240px] max-md:w-11 max-md:justify-center max-md:px-0">
+        <Search size={17} aria-hidden /><span className="truncate max-md:hidden">Jump to a page or workflow…</span>
+        <kbd aria-hidden className="ml-auto rounded-md bg-sunken px-1.5 py-0.5 font-sans text-[11px] font-semibold max-md:hidden">⌘K</kbd>
+      </button>
+      <AccountMenu />
+      {can("workflows.write") && <CreateMenu />}
+    </div>
+  );
+}
+
+/** What people start from the top bar, like Create in the Exora app. */
+function CreateMenu() {
+  const { can } = useSession();
+  const { open, setOpen, box } = usePopover();
+  const items: [href: string, label: string, note: string, Icon: typeof Plus][] = [
+    ["/automation/workflows?new=1", "New workflow", "Blank, or copy a ready-made one", FilePlus2],
+    ["/automation/templates", "From a template", "Browse the ready-made workflows", LayoutTemplate],
+    ...(can("agents.read") ? [["/automation/agents", "Try an AI agent", "Ask an agent about an order", Bot] as [string, string, string, typeof Plus]] : []),
+  ];
+  return (
+    <div ref={box} className="relative shrink-0">
+      <button type="button" aria-expanded={open} aria-haspopup="true" onClick={() => setOpen(!open)} className={`${btn("primary")} h-11 px-5! shadow-[0_8px_20px_-8px_rgb(14_16_22/0.6)] max-sm:w-11 max-sm:px-0!`}><Plus size={17} aria-hidden /><span className="max-sm:sr-only">Create</span></button>
+      {open && (
+        <ul className="glass-strong absolute top-full right-0 z-30 mt-2 w-72 rounded-[22px] p-2">{items.map(([href, label, note, Icon]) => (
+          <li key={href}><Link href={href} onClick={() => setOpen(false)} className="flex items-center gap-3 rounded-[16px] p-2 hover:bg-sunken"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-sunken"><Icon size={17} aria-hidden /></span><span><span className="block font-semibold">{label}</span><span className="block text-[12px] text-muted">{note}</span></span></Link></li>
+        ))}</ul>
+      )}
     </div>
   );
 }

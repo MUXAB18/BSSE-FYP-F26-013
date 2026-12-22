@@ -41,7 +41,7 @@ export function Starters({ canWrite, onBlank }: { canWrite: boolean; onBlank: ()
                 <h3 className="min-w-0 text-[14px] leading-snug font-semibold">{t.name}</h3>
               </div>
               <p className="mt-2 line-clamp-3 flex-1 text-[13px] text-muted" title={t.description ?? undefined}>{t.description}</p>
-              <div className="mt-3"><Button onClick={() => setPick(t)}>Use this workflow</Button></div>
+              <div className="mt-3"><Button variant="ghost" className="bg-sunken hover:bg-primary hover:text-on-primary" onClick={() => setPick(t)}>Use this workflow</Button></div>
             </li>
           );
         })}

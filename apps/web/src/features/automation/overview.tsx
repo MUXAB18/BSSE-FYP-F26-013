@@ -1,10 +1,11 @@
 "use client";
 
+import { ArchiveX, BadgeCheck, CircleCheck, CirclePause, CirclePlay, CircleX, ListChecks, LoaderCircle, Plus, RotateCw, ServerCog, Cpu, Workflow } from "lucide-react";
 import Link from "next/link";
-import { useMemo, useState } from "react";
+import { useMemo, useState, useSyncExternalStore } from "react";
 import { ErrorState, SkeletonRows, Stat, StatSkeleton, StatusBadge } from "@/components/automation/kit";
 import { fillDays, SplitBar, TrendChart } from "@/components/automation/charts";
-import { Empty, Panel, PageHeader, Tabs } from "@/components/ui";
+import { btn, Empty, Panel, PageHeader, Tabs } from "@/components/ui";
 import { count, dash, duration, percent, relative, shortDateTime, shortId } from "@/lib/automation/format";
 import { useQuery } from "@/lib/automation/hooks";
 import { useSession } from "@/lib/automation/session";
@@ -12,6 +13,9 @@ import { AgentsOverviewPanel } from "./agents";
 import type { Analytics, EventRow, ExecutionRow, Page, Queue, TriggerRow, Workers } from "@/lib/automation/types";
 
 const DAYS = { "7": 7, "30": 30, "90": 90 } as const;
+/** The same pill switcher the Exora dashboard has under its title: the console's main views. */
+const VIEWS: [href: string, label: string][] = [["/automation", "Overview"], ["/automation/executions", "Executions"], ["/automation/approvals", "Approvals"], ["/automation/queue", "Queue"], ["/automation/analytics", "Analytics"]];
+const noop = () => () => undefined;
 type Range = keyof typeof DAYS;
 
 /** The overview. Every figure is a live API answer: analytics, queue, workers, executions, triggers and events. Nothing is stored here. */
@@ -32,32 +36,42 @@ export function Overview() {
   const depth = queue.data ? (queue.data.jobs.QUEUED ?? 0) + (queue.data.jobs.RETRYING ?? 0) : null;
   const upcoming = (triggers.data?.items ?? []).filter((t) => t.schedule?.nextFireAt && !t.schedule.paused).sort((x, y) => x.schedule!.nextFireAt!.localeCompare(y.schedule!.nextFireAt!)).slice(0, 5);
 
+  const greeting = useSyncExternalStore(noop, () => { const h = new Date().getHours(); return h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening"; }, () => "Hello");
+  const waiting = e?.waitingApproval ?? 0, failed = e ? e.failed + e.timedOut : 0;
+  const status = !e ? "Live view of Exora's automations" : waiting || failed ? [waiting && `${waiting} waiting for a decision`, failed && `${failed} failed in ${DAYS[range]} days`].filter(Boolean).join(" · ") : "Everything is running normally";
+  const views = can("approvals.decide") ? VIEWS : VIEWS.filter(([href]) => !href.endsWith("/approvals"));
   return (
     <>
-      <PageHeader title="Overview" sub="Live view of this company's automations">
-        <Tabs label="Period" value={range} onChange={setRange} items={[["7", "7 days"], ["30", "30 days"], ["90", "90 days"]]} />
-      </PageHeader>
+      <PageHeader title={greeting} sub={status} />
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <nav aria-label="Console views" className="glass flex max-w-full gap-0.5 overflow-x-auto rounded-full p-1">{views.map(([href, label]) => (
+          <Link key={href} href={href} aria-current={href === "/automation" ? "page" : undefined} className={`rounded-full px-3.5 py-1.5 text-[13px] font-semibold ${href === "/automation" ? "bg-solid shadow-[0_1px_3px_rgb(40_52_100/0.18)]" : "text-muted hover:text-fg"}`}>{label}</Link>))}</nav>
+        <div className="flex flex-wrap items-center gap-2">
+          <Tabs label="Period" value={range} onChange={setRange} items={[["7", "7 days"], ["30", "30 days"], ["90", "90 days"]]} />
+          {can("workflows.write") && <Link href="/automation/workflows?new=1" className={`${btn("primary")} shadow-[0_8px_20px_-8px_rgb(14_16_22/0.6)]`}><Plus size={15} aria-hidden />New workflow</Link>}
+        </div>
+      </div>
       {stats.error && !a ? <div className="rounded-card bg-surface"><ErrorState error={stats.error} onRetry={stats.reload} /></div> : (
         <>
           <section aria-label="Workflows and executions" className="grid grid-cols-2 gap-3 md:grid-cols-4">
             {!a || !e ? Array.from({ length: 8 }, (_, i) => <StatSkeleton key={i} />) : <>
-              <Stat label="Total workflows" value={count(a.workflows.total - a.workflows.archived)} note={a.workflows.archived ? `${a.workflows.archived} archived not counted` : `${a.workflows.draft} in draft`} />
-              <Stat label="Active workflows" value={count(a.workflows.active)} tone="ok" />
-              <Stat label="Paused workflows" value={count(a.workflows.paused)} tone={a.workflows.paused ? "warn" : undefined} />
-              <Stat label="Waiting approvals" value={count(e.waitingApproval)} note={a.approvals.pending ? `${a.approvals.pending} pending in period` : undefined} tone={e.waitingApproval ? "warn" : undefined} />
-              <Stat label="Executions" value={count(e.total)} note={`last ${DAYS[range]} days`} />
-              <Stat label="Successful" value={count(e.completed)} note={`success rate ${percent(e.successRate)}`} tone="ok" />
-              <Stat label="Failed" value={count(e.failed + e.timedOut)} note={e.timedOut ? `${e.timedOut} timed out` : undefined} tone={e.failed + e.timedOut ? "danger" : undefined} />
-              <Stat label="Running" value={count(e.inProgress)} note={`avg duration ${duration(e.durationMs.avg)}`} />
+              <Stat icon={Workflow} href="/automation/workflows" label="Total workflows" value={count(a.workflows.total - a.workflows.archived)} note={a.workflows.archived ? `${a.workflows.archived} archived not counted` : `${a.workflows.draft} in draft`} />
+              <Stat icon={CirclePlay} href="/automation/workflows" label="Active workflows" value={count(a.workflows.active)} tone="ok" />
+              <Stat icon={CirclePause} href="/automation/workflows" label="Paused workflows" value={count(a.workflows.paused)} tone={a.workflows.paused ? "warn" : undefined} />
+              <Stat icon={BadgeCheck} href="/automation/approvals" label="Waiting approvals" value={count(e.waitingApproval)} note={a.approvals.pending ? `${a.approvals.pending} pending in period` : undefined} tone={e.waitingApproval ? "warn" : undefined} />
+              <Stat icon={ListChecks} href="/automation/executions" label="Executions" value={count(e.total)} note={`last ${DAYS[range]} days`} />
+              <Stat icon={CircleCheck} href="/automation/executions" label="Successful" value={count(e.completed)} note={`success rate ${percent(e.successRate)}`} tone="ok" />
+              <Stat icon={CircleX} href="/automation/executions" label="Failed" value={count(e.failed + e.timedOut)} note={e.timedOut ? `${e.timedOut} timed out` : undefined} tone={e.failed + e.timedOut ? "danger" : undefined} />
+              <Stat icon={LoaderCircle} href="/automation/executions" label="Running" value={count(e.inProgress)} note={`avg duration ${duration(e.durationMs.avg)}`} />
             </>}
           </section>
           {ops && (
             <section aria-label="Operations" className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
               {queue.error && !queue.data ? <div className="col-span-full rounded-card bg-surface"><ErrorState compact error={queue.error} onRetry={queue.reload} /></div> : !queue.data || !workers.data ? Array.from({ length: 4 }, (_, i) => <StatSkeleton key={i} />) : <>
-                <Stat label="Queue depth" value={count(depth)} note={queue.data.oldestWaitingMs ? `oldest waiting ${duration(queue.data.oldestWaitingMs)}` : "nothing waiting"} tone={queue.data.oldestWaitingMs > 60_000 ? "warn" : undefined} />
-                <Stat label="Active workers" value={`${workers.data.summary.alive}/${workers.data.summary.total}`} note={`${workers.data.summary.inFlight} of ${workers.data.summary.capacity} slots busy`} tone={workers.data.summary.alive === 0 ? "danger" : undefined} />
-                <Stat label="Dead letters" value={count(queue.data.unresolvedDeadLetters)} note="unresolved" tone={queue.data.unresolvedDeadLetters ? "danger" : undefined} />
-                <Stat label="Retrying jobs" value={count(queue.data.retryingJobs)} tone={queue.data.retryingJobs ? "warn" : undefined} />
+                <Stat icon={ServerCog} href="/automation/queue" label="Queue depth" value={count(depth)} note={queue.data.oldestWaitingMs ? `oldest waiting ${duration(queue.data.oldestWaitingMs)}` : "nothing waiting"} tone={queue.data.oldestWaitingMs > 60_000 ? "warn" : undefined} />
+                <Stat icon={Cpu} href="/automation/queue" label="Active workers" value={`${workers.data.summary.alive}/${workers.data.summary.total}`} note={`${workers.data.summary.inFlight} of ${workers.data.summary.capacity} slots busy`} tone={workers.data.summary.alive === 0 ? "danger" : undefined} />
+                <Stat icon={ArchiveX} href="/automation/queue" label="Dead letters" value={count(queue.data.unresolvedDeadLetters)} note="unresolved" tone={queue.data.unresolvedDeadLetters ? "danger" : undefined} />
+                <Stat icon={RotateCw} href="/automation/queue" label="Retrying jobs" value={count(queue.data.retryingJobs)} tone={queue.data.retryingJobs ? "warn" : undefined} />
               </>}
             </section>
           )}

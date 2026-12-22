@@ -1,6 +1,7 @@
 "use client";
 
-import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, Lock, RefreshCw, Search } from "lucide-react";
+import { ChevronLeft, ChevronRight, CircleAlert, LoaderCircle, Lock, RefreshCw, Search, type LucideIcon } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { ApiError } from "@/lib/automation/api";
 import { errorText, type ListState } from "@/lib/automation/hooks";
@@ -136,16 +137,22 @@ export function DateField({ label, value, onChange }: { label: string; value: st
 export function Toolbar({ children }: { children: ReactNode }) { return <div className="flex flex-wrap items-center gap-2 px-4 pb-3">{children}</div>; }
 
 /** A small headline figure. Smaller and flatter than a card on purpose: the number is the point. */
-export function Stat({ label, value, note, tone }: { label: string; value: ReactNode; note?: ReactNode; tone?: "danger" | "warn" | "ok" }) {
-  return (
-    <div className="min-w-0 rounded-[20px] bg-surface p-4">
-      <p className="truncate text-[13px] text-muted">{label}</p>
-      <p className={`mt-1.5 text-[26px] leading-none font-semibold tabular-nums ${tone === "danger" ? "text-danger-ink" : tone === "warn" ? "text-warn-ink" : ""}`}>{value}</p>
-      {note && <p className="mt-1.5 truncate text-[12px] text-muted">{note}</p>}
-    </div>
+/** A headline number, drawn like the cards on the Exora dashboard: a round icon and a muted label, then the figure. With `href` the whole card is a link to where the number comes from. */
+export function Stat({ label, value, note, tone, icon: Icon, href }: { label: string; value: ReactNode; note?: ReactNode; tone?: "danger" | "warn" | "ok"; icon?: LucideIcon; href?: string }) {
+  const body = (
+    <>
+      <div className="flex items-center gap-2.5">
+        {Icon && <span aria-hidden className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken"><Icon size={15} /></span>}
+        <p className="min-w-0 flex-1 truncate text-[13px] font-semibold text-muted">{label}</p>
+      </div>
+      <p className={`figure mt-3 text-[30px] font-semibold tabular-nums ${tone === "danger" ? "text-danger-ink" : tone === "warn" ? "text-warn-ink" : tone === "ok" ? "text-ok-ink" : ""}`}>{value}</p>
+      {note && <p className="mt-2 truncate text-[12px] text-muted">{note}</p>}
+    </>
   );
+  const box = "block min-w-0 rounded-card bg-surface p-4";
+  return href ? <Link href={href} className={`${box} transition-shadow hover:shadow-float`}>{body}</Link> : <div className={box}>{body}</div>;
 }
-export function StatSkeleton() { return <div className="rounded-[20px] bg-surface p-4"><Skeleton className="h-3.5 w-1/2" /><Skeleton className="mt-3 h-6 w-2/5" /></div>; }
+export function StatSkeleton() { return <div className="rounded-card bg-surface p-4"><Skeleton className="h-8 w-1/2 rounded-full" /><Skeleton className="mt-3 h-7 w-2/5" /></div>; }
 
 /** Asks before something that cannot be undone. The button shows progress, and a refusal from the API is shown inside the dialog. */
 export function Confirm({ title, children, confirm, danger, onConfirm, onClose }: { title: string; children: ReactNode; confirm: string; danger?: boolean; onConfirm: () => Promise<void>; onClose: () => void }) {

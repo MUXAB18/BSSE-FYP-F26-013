@@ -9,7 +9,7 @@ import { useSession } from "@/lib/automation/session";
 
 /** The signed-in person in the automation console's top bar: who they are and where, a dark mode switch, and sign out. */
 export function AccountMenu() {
-  const { state, signOut } = useSession();
+  const { state, signOut, switchCompany } = useSession();
   const { open, setOpen, box } = usePopover();
   const [theme, setTheme] = usePref("theme");
   const [busy, setBusy] = useState(false);
@@ -28,6 +28,12 @@ export function AccountMenu() {
             <Avatar name={name} size={48} />
             <div className="min-w-0"><p className="truncate font-semibold">{name}</p><p className="truncate text-[13px] text-muted">Exora administrator</p><p className="truncate text-[12px] text-muted">{email}</p></div>
           </div>
+          {state.me.memberships.length > 1 && (
+            <label className="mt-2 block px-1"><span className="mb-1 block px-2 text-[12px] font-semibold text-muted">Company</span>
+              <select aria-label="Switch company" value={state.orgId} onChange={(e) => switchCompany(e.target.value)} className="field field-soft min-h-9! text-[13px]">
+                {state.me.memberships.map((c) => <option key={c.orgId} value={c.orgId}>{c.orgName}</option>)}
+              </select></label>
+          )}
           <ul className="mt-2">
             <li><button type="button" role="switch" aria-checked={dark} onClick={() => setTheme(dark ? "" : "dark")} className={row}>
               <Moon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted dark:hidden" /><Sun size={17} aria-hidden strokeWidth={1.6} className="hidden shrink-0 text-muted dark:block" />Dark mode

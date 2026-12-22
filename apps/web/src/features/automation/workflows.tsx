@@ -2,6 +2,7 @@
 
 import { Plus } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Confirm, DataTable, EmptyState, RowMenu, SearchField, SelectField, StatusBadge, Toolbar, type Column } from "@/components/automation/kit";
 import { Button, Field, Modal, PageHeader, Panel } from "@/components/ui";
@@ -27,6 +28,10 @@ export function WorkflowsPage() {
   const [search, setSearch] = useState(""), [status, setStatus] = useState(""), [trigger, setTrigger] = useState(""), [sort, setSort] = useState("created");
   const q = useDebounced(search);
   const [dialog, setDialog] = useState<Dialog | null>(null);
+  // "New workflow" in the rail, the Create menu and the palette arrive here as ?new=1 and open the dialog; closing it clears the mark.
+  const router = useRouter(), wantsNew = useSearchParams().get("new") === "1" && can("workflows.write");
+  const creating = dialog?.kind === "create" || wantsNew;
+  const closeCreate = () => { setDialog(null); if (wantsNew) router.replace("/automation/workflows"); };
   const list = useCursorList<WorkflowRow>("/workflows", { limit: 15, q: q || undefined, status: status || undefined, trigger: trigger || undefined, sort });
   const done = () => { setDialog(null); list.reload(); };
   const draftOnly = (w: WorkflowRow) => w.status === "DRAFT" && w.activeVersionNo === null && w.stats.runs === 0;
@@ -71,7 +76,7 @@ export function WorkflowsPage() {
           empty={filtered ? <EmptyState title="No workflows match">Try a different search or clear a filter.</EmptyState> : <Starters canWrite={can("workflows.write")} onBlank={() => setDialog({ kind: "create" })} />} />
       </Panel>
 
-      {dialog?.kind === "create" && <CreateDialog onClose={() => setDialog(null)} onDone={(id) => { done(); go(`/automation/builder?workflow=${id}`); }} />}
+      {creating && <CreateDialog onClose={closeCreate} onDone={(id) => { done(); go(`/automation/builder?workflow=${id}`); }} />}
       {dialog?.kind === "edit" && <EditDialog w={dialog.w} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "duplicate" && <DuplicateDialog w={dialog.w} onClose={() => setDialog(null)} onDone={done} />}
       {dialog?.kind === "run" && <Confirm title={`Run “${dialog.w.name}” now?`} confirm="Run now" onClose={() => setDialog(null)} onConfirm={async () => { const r = await api.post<{ executionId: string }>(`/workflows/${dialog.w.id}/executions`, {}); toast.ok("Execution started"); done(); go(`/automation/executions/${r.executionId}`); }}>
