@@ -264,3 +264,8 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 #### Leads restored, Customers aligned with the deal page
 - The Leads list-and-detail layout is back to the earlier version (rail, score ring, Up next, People, Messages); the search box and summary tiles added on 22 Dec were removed.
 - The customer profile now follows the deal page and the support ticket customer card in the reference videos: a compact header (photo, name, status, contact line, actions), a row of four summary tiles (total ordered, still owed, active orders, late or at risk), then the tabs. Overview shows a snapshot, private notes and the three latest orders. Neither video has a customer list page, so the rail on the left is ours.
+
+#### Customer profile (from the contact profile reference)
+- Layout follows the reference: a pill tab bar on top; on the left a profile card (photo, name, status, Email / Call / Chat / Order buttons), an About list, the main contact, the next step and tags; on the right four tiles (lifetime value, open orders, still owed, last contact), an "Orders by month" bar chart, a "Relationship health" score and the recent orders, notes, next steps and messages.
+- Relationship health is a plain score: starts at 50, plus or minus for overdue payments, late or at-risk orders, contact in the last 14 days and number of orders. The three small tiles under it show payments paid, orders on time and average days to pay.
+- The Orders tab is the complete order history: every order including drafts and cancelled, newest first, with a filter (All, Active, Shipped or closed, Draft or cancelled), ordered and ship dates, value, production progress, payments and status, plus an order and payment history list.
