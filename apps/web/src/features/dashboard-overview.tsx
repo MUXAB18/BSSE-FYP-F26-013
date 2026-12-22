@@ -131,7 +131,7 @@ function TodayCard() {
             {x.detail && <Avatar name={x.detail} size={28} />}
           </Link></li>);
       })}{!items.length && <li className="px-1 py-6 text-[13px] text-muted">Nothing is planned. Ship dates, payments and follow-ups appear here.</li>}</ul>
-      <Link href="/calendar" className="mt-3 inline-flex items-center gap-1.5 px-1 text-[12px] font-semibold hover:underline"><CalendarCheck size={14} aria-hidden />Open calendar</Link>
+      <Link href="/calendar" className="mt-3 inline-flex min-h-6 items-center gap-1.5 px-1 text-[12px] font-semibold hover:underline"><CalendarCheck size={14} aria-hidden />Open calendar</Link>
     </section>
   );
 }

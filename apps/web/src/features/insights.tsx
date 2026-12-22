@@ -92,8 +92,8 @@ function Goals() {
           <dl className="space-y-2.5 text-[13px]">{[["Finished", num(made)], ["Waiting", num(pieces - made)], ["Orders on track", `${onTrack} of ${running.length}`]].map(([k, v]) => <div key={k}><dt className="text-[11px] text-muted">{k}</dt><dd className="text-[16px] font-bold tabular-nums">{v}</dd></div>)}<div><dt className="text-[11px] text-muted">Gap to plan</dt><dd className="text-[16px] font-bold text-warn-ink tabular-nums">{num(pieces - made)}</dd></div></dl>
         </div>
       </section>
-      <div className="grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-3">{buyersRows.map((b) => (
-        <Link key={b.id} href={`/buyers?id=${b.id}`} className="rounded-card flex flex-col bg-surface p-4 transition-shadow hover:shadow-float">
+      <div className="grid grid-cols-[minmax(0,1fr)] content-start gap-4 sm:grid-cols-2 xl:grid-cols-3">{buyersRows.map((b) => (
+        <Link key={b.id} href={`/buyers?id=${b.id}`} className="rounded-card flex min-h-[132px] flex-col bg-surface p-4 transition-shadow hover:shadow-float">
           <span className="flex items-center gap-2.5"><Avatar name={buyerName(b.id)} photo={buyers.find((x) => x.id === b.id)?.photo} size={32} /><span className="min-w-0"><span className="block truncate text-[13px] font-semibold">{buyerName(b.id)}</span><span className="block text-[11px] text-muted">ordered {num(b.q)}</span></span></span>
           <span className="mt-auto flex items-end justify-between pt-5"><span className="figure text-[26px] font-semibold tabular-nums">{num(b.m)}</span><span className={`text-[12px] font-bold ${b.pct < 60 ? "text-danger-ink" : "text-ok-ink"}`}>{b.pct}%</span></span>
           <span className="mt-2 block h-1.5 overflow-hidden rounded-full bg-fg/10"><span className={`block h-full rounded-full ${b.pct < 60 ? "bg-danger" : "bg-fg"}`} style={{ width: `${b.pct}%` }} /></span>

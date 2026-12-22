@@ -37,7 +37,7 @@ export function Inbox() {
   return (
     <>
       <PageHeader title="Inbox" sub={`${threads.length} conversations · ${waiting} waiting for you`} />
-      <div className="grid items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-[300px_minmax(0,1fr)] xl:grid-cols-[300px_minmax(0,1fr)_300px]">
         <section className="rounded-card bg-surface p-3" aria-label="Conversations">
           <div className="flex items-center gap-2 rounded-full bg-sunken px-3"><Search size={15} className="text-muted" aria-hidden /><input aria-label="Search conversations" placeholder="Search" className="min-w-0 flex-1 bg-transparent py-2.5 outline-none" value={q} onChange={(e) => setQ(e.target.value)} /></div>
           <div className="mt-2 flex gap-1" role="group" aria-label="Show">{([["all", "All"], ["waiting", `Waiting ${waiting}`]] as const).map(([k, l]) => <button key={k} type="button" aria-pressed={only === k} onClick={() => setOnly(k)} className={`rounded-full px-3 py-1.5 text-[12px] font-semibold ${only === k ? "bg-primary text-on-primary" : "text-muted hover:bg-sunken"}`}>{l}</button>)}</div>

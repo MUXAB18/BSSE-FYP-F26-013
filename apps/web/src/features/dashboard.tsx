@@ -199,7 +199,7 @@ export function Inbox() {
       {!rows.length && <li className="px-2 pb-2 text-muted">No messages yet.</li>}</ul></Panel>
   );
 }
-const More = ({ href, label }: { href: string; label: string }) => <Link href={href} className="mt-0.5 text-[13px] font-medium hover:underline">{label}</Link>;
+const More = ({ href, label }: { href: string; label: string }) => <Link href={href} className="inline-flex min-h-6 items-center text-[13px] font-medium hover:underline">{label}</Link>;
 
 function where(o: Order) {
   const at = o.lots.map((l) => l.stages[currentStageIndex(l)]?.code).filter(Boolean);

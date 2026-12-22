@@ -65,7 +65,7 @@ export function CrmAssistant() {
             <li key={b.id} className="py-3"><details>
               <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3">
                 <span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold ${h.grade === "Healthy" ? "bg-lime text-on-accent" : h.grade === "Watch" ? "bg-amber text-on-accent" : "bg-danger-soft text-danger-ink"}`}>{h.score}</span>
-                <Link href={`/buyers?id=${b.id}`} className="min-w-0 flex-1 font-medium hover:underline">{b.name}</Link>
+                <Link href={`/buyers?id=${b.id}`} className="inline-flex min-h-6 min-w-0 flex-1 items-center font-medium hover:underline">{b.name}</Link>
                 <Pill tone={h.grade === "Healthy" ? "ok" : h.grade === "Watch" ? "warn" : "danger"}>{h.grade}</Pill>
               </summary>
               <ul className="mt-3 grid gap-1.5 sm:grid-cols-2">{h.reasons.map((r) => <li key={r.text} className="flex justify-between gap-3 rounded-field bg-sunken px-3 py-2 text-[13px]"><span>{r.text}</span><span className="font-medium">{r.points} / {r.max}</span></li>)}</ul>

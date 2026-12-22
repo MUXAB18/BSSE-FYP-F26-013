@@ -46,6 +46,7 @@ export function OrderDetail({ id }: { id: string }) {
         {next && <Button variant="primary" disabled={closeBlocked} title={closeBlocked ? "All payments must be settled first" : undefined} onClick={() => go(next.to)}>{next.label}</Button>}
       </PageHeader>
 
+      <Steps o={o} />
       <dl className="mb-6 grid grid-cols-2 gap-px overflow-hidden rounded-card bg-line lg:grid-cols-5 [&>div]:bg-surface [&>div]:px-5 [&>div]:py-3.5 [&_dd]:mt-0.5 [&_dd]:text-base [&_dd]:font-semibold [&_dt]:text-[13px] [&_dt]:text-muted">
         <div><dt>Expected ready</dt><dd>{p ? fmtRange(p.p50, p.p85) : "–"}</dd></div>
         <div><dt>{o.promisedShipDate ? "Promised" : "Requested"}</dt><dd>{fmtDate(o.promisedShipDate ?? o.requestedShipDate)}</dd></div>
@@ -67,7 +68,28 @@ export function OrderDetail({ id }: { id: string }) {
   );
 }
 
-function StatusModal({ o, to, unpaid, onClose }: { o: Order; to: OrderStatus; unpaid: number; onClose: () => void }) {
+const STEPS: [OrderStatus, string][] = [["draft", "Draft"], ["confirmed", "Confirmed"], ["in_production", "In production"], ["ready_to_ship", "Ready to ship"], ["shipped", "Shipped"], ["closed", "Closed"]];
+/** The same steps as the pipeline board, with the current one marked. A paused or cancelled order says so instead. */
+function Steps({ o }: { o: Order }) {
+  const at = STEPS.findIndex(([k]) => k === o.status);
+  const side = o.status === "on_hold" || o.status === "cancelled";
+  // A held order was in production; show how far it had got.
+  const reached = side ? (o.status === "on_hold" ? 2 : -1) : at;
+  return (
+    <nav aria-label="Order steps" className="rounded-card mb-4 bg-surface p-4">
+      <ol className="flex flex-wrap items-center gap-x-2 gap-y-2">
+        {STEPS.map(([k, label], i) => (
+          <li key={k} aria-current={i === at ? "step" : undefined} className="flex items-center gap-2">
+            <span className={`inline-flex min-h-8 items-center gap-1.5 rounded-full px-3.5 text-[13px] font-semibold ${i === at ? "bg-primary text-on-primary" : i < reached || (i === reached && side) ? "bg-ok-soft text-ok-ink" : "bg-sunken text-muted"}`}>{i < reached ? <Check size={13} aria-hidden /> : null}{label}</span>
+            {i < STEPS.length - 1 && <span aria-hidden className={`h-px w-4 ${i < reached ? "bg-ok" : "bg-fg/20"}`} />}
+          </li>))}
+        {side && <li className={`inline-flex min-h-8 items-center rounded-full px-3.5 text-[13px] font-semibold ${o.status === "on_hold" ? "bg-warn-soft text-warn-ink" : "bg-danger-soft text-danger-ink"}`}>{o.status === "on_hold" ? "On hold" : "Cancelled"}</li>}
+      </ol>
+    </nav>
+  );
+}
+
+export function StatusModal({ o, to, unpaid, onClose }: { o: Order; to: OrderStatus; unpaid: number; onClose: () => void }) {
   const { dispatch } = useApp();
   const [reason, setReason] = useState("");
   const [error, setError] = useState("");
@@ -133,7 +155,7 @@ function AssigneeSelect({ code, value, onChange, field }: { code: string; value:
 }
 const parseAssignee = (v: string) => { const [type, id] = v.split(":"); return { type: type as "vendor" | "section", id }; };
 
-function CellModal({ o, lot, code, onClose }: { o: Order; lot: Lot; code: string; onClose: () => void }) {
+export function CellModal({ o, lot, code, onClose }: { o: Order; lot: Lot; code: string; onClose: () => void }) {
   const { dispatch, assigneeName } = useApp();
   const i = lot.stages.findIndex((s) => s.code === code);
   const s = lot.stages[i];

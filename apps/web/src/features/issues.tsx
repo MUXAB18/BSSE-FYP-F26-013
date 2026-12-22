@@ -42,13 +42,13 @@ export function Issues() {
           <Button variant="primary" onClick={() => setAdd(true)}><Plus size={15} aria-hidden />New issue</Button>
         </div>
       </div>
-      <div className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="tile-row mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MiniCard icon={Inbox} label="Open issues" value={String(open.length)} chip={<Chip tone={open.some((i) => i.severity === "high") ? "danger" : "ok"}>{open.filter((i) => i.severity === "high").length} high</Chip>} href="/issues" visual={<span aria-hidden className="flex h-10 items-end gap-[3px]">{open.slice(0, 16).map((i) => <span key={i.id} className="w-[3px] rounded-full bg-fg last:bg-fg [&:not(:last-child)]:bg-fg/30" style={{ height: `${Math.max((i.delayDays / maxDelay) * 100, 14)}%` }} />)}</span>} />
         <MiniCard icon={Clock} label="Working days lost" value={String(open.reduce((t, i) => t + i.delayDays, 0))} chip={<Chip tone="warn">{plural(orderCount, "order")}</Chip>} href="/orders?risk=at_risk" visual={<span aria-hidden className="flex flex-col items-end gap-1">{open.slice(0, 4).map((i) => <span key={i.id} className="h-[3px] rounded-full bg-fg/40" style={{ width: `${Math.max(i.delayDays * 8, 10)}px` }} />)}</span>} />
         <MiniCard icon={Check} label="Resolved" value={String(issues.length - open.length)} chip={<Chip tone="ok">in the history</Chip>} href="/issues" visual={<span aria-hidden className="grid grid-cols-6 gap-[3px]">{issues.slice(0, 18).map((i) => <span key={i.id} className={`h-[7px] w-[7px] rounded-full ${i.status === "resolved" ? "bg-fg" : "bg-fg/25"}`} />)}</span>} />
         <MiniCard icon={ShieldAlert} label="Biggest cause" value={[...byKind].sort((a, b) => b.n - a.n)[0]?.n ? KINDS[[...byKind].sort((a, b) => b.n - a.n)[0].k][0] : "None"} chip={<Chip tone="muted">open now</Chip>} href="/issues" visual={<span aria-hidden />} />
       </div>
-      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 2xl:grid-cols-[minmax(0,1fr)_320px]">
         <section aria-labelledby="queue" className="rounded-card bg-surface p-5">
           <div className="mb-3 flex items-baseline gap-2"><h2 id="queue" className="text-[15px] font-semibold">Issue queue</h2><span className="rounded-full bg-sunken px-2 py-0.5 text-[11px] font-bold">{rows.length}</span></div>
           {!rows.length ? <Empty title={tab === "open" ? "No open issues here" : "No resolved issues here"}>{kind ? "Try another kind of issue." : "Problems reported by your team show up here."}</Empty> : (
@@ -65,7 +65,7 @@ export function Issues() {
                   <td className="rounded-r-[16px] px-2 text-right">{i.status === "open" && <button type="button" onClick={() => dispatch({ type: "resolveIssue", issueId: i.id })} className="inline-flex h-8 items-center gap-1.5 rounded-full bg-solid px-3 text-[12px] font-semibold shadow-sm hover:bg-primary hover:text-on-primary"><Check size={13} aria-hidden />Resolve</button>}</td>
                 </tr>); })}</tbody></table></div>)}
         </section>
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 xl:grid-cols-1">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-4 md:grid-cols-2 2xl:grid-cols-1">
           <section aria-labelledby="bykind" className="rounded-card bg-surface p-5"><div className="flex items-baseline justify-between"><h2 id="bykind" className="text-[15px] font-semibold">By kind</h2><span className="text-[11px] text-muted">Open now</span></div>
             <div className="mt-3 flex h-2 gap-1" aria-hidden>{byKind.filter((x) => x.n).map((x, i) => <span key={x.k} className={`rounded-full ${["bg-fg", "bg-fg/55", "bg-fg/30", "bg-fg/15", "bg-fg/8"][i]}`} style={{ flexGrow: x.n, flexBasis: 0 }} />)}{!open.length && <span className="flex-1 rounded-full bg-sunken" />}</div>
             <ul className="mt-3 space-y-2.5">{byKind.map(({ k, n }) => { const [label, Icon] = KINDS[k]; return <li key={k} className="flex items-center gap-3 text-[13px]"><span className="grid h-8 w-8 place-items-center rounded-full bg-sunken"><Icon size={15} aria-hidden /></span><span className="flex-1 font-semibold">{label}</span><span className="font-bold tabular-nums">{n}</span></li>; })}</ul></section>

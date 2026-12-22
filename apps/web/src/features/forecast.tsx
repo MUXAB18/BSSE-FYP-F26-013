@@ -46,7 +46,7 @@ export function Forecast() {
         <p className="text-[13px] text-muted">Built from payment due dates, promised ship dates and lead steps. Currencies are never added together.</p>
         {currencies.length > 1 && <Tabs inset label="Currency" value={cur} onChange={setCur} items={currencies.map((c) => [c, c])} />}
       </div>
-      <div className="mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="tile-row mb-4 grid grid-cols-[minmax(0,1fr)] gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <MiniCard icon={CalendarClock} label="Cash expected" value={money(sum(cash), cur)} chip={<Chip tone="muted">{plural(owed.length, "payment")}</Chip>} href="/payments" visual={<span aria-hidden className="flex h-10 items-end gap-[3px]">{cash.map((v, i) => <span key={i} className="w-[5px] rounded-full bg-fg" style={{ height: `${Math.max((v / top) * 100, 10)}%`, opacity: i === 0 ? 1 : 0.3 }} />)}</span>} />
         <MiniCard icon={TrendingUp} label="Already overdue" value={money(lateCash, cur)} chip={<Chip tone={lateCash ? "danger" : "ok"}>{lateCash ? "chase now" : "none"}</Chip>} href="/payments" visual={<span aria-hidden />} />
         <MiniCard icon={Truck} label="Shipping value" value={money(sum(ships), cur)} chip={<Chip tone="muted">{plural(shipCount, "order")}</Chip>} href="/orders" visual={<span aria-hidden className="flex h-10 items-end gap-[3px]">{ships.map((v, i) => <span key={i} className="w-[5px] rounded-full bg-fg/40" style={{ height: `${Math.max((v / top) * 100, 10)}%` }} />)}</span>} />

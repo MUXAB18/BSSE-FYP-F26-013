@@ -15,9 +15,12 @@ import { useStored } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import type { Order, OrderStatus } from "@/lib/types";
 import { RunningCard } from "./dashboard";
+import { OrderPipeline } from "./order-pipeline";
 
-type View = "table" | "cards" | "board" | "dates";
-const VIEWS: [View, string][] = [["table", "Table"], ["cards", "Cards"], ["board", "Board by stage"], ["dates", "Delivery dates"]];
+type View = "pipeline" | "table" | "cards" | "board" | "dates";
+const VIEWS: [View, string][] = [["pipeline", "Pipeline"], ["table", "Table"], ["cards", "Cards"], ["board", "By production stage"], ["dates", "Delivery dates"]];
+/** The view shown when the address names none. */
+const HOME: View = "pipeline";
 interface Saved { name: string; query: string; }
 const NONE: Saved[] = [];
 const isSaved = (v: unknown): v is Saved[] => Array.isArray(v) && v.every((x) => typeof x?.name === "string" && typeof x?.query === "string");
@@ -34,7 +37,7 @@ export function OrdersList() {
     if (v) p.set(k, v); else p.delete(k);
     router.replace(`/orders${p.size ? `?${p}` : ""}`, { scroll: false });
   };
-  const view = VIEWS.find(([v]) => v === get("view"))?.[0] ?? "table";
+  const view = VIEWS.find(([v]) => v === get("view"))?.[0] ?? HOME;
   const sort = get("sort");
   // The box keeps its own text, because the URL updates too late for fast typing.
   const [q, setQ] = useState(get("q"));
@@ -63,14 +66,14 @@ export function OrdersList() {
         <Link href="/orders/new" className={btn("primary")}><Plus size={16} aria-hidden />New order</Link>
       </PageHeader>
       <div className="mb-3 flex flex-wrap items-center gap-2">
-        <Tabs label="View" value={view} onChange={(v) => set("view", v === "table" ? "" : v)} items={VIEWS} />
+        <Tabs label="View" value={view} onChange={(v) => set("view", v === HOME ? "" : v)} items={VIEWS} />
         <div className="flex w-full flex-wrap items-center gap-2">
         <label className="relative min-w-[200px] max-w-[320px] flex-1"><Search size={16} aria-hidden className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" /><input type="search" aria-label="Search orders" placeholder="Search orders" value={q} onChange={(e) => { setQ(e.target.value); set("q", e.target.value); }} className="field field-soft w-48! bg-surface! pl-10!" /></label>
         <select aria-label="Customer" className="field field-soft w-auto! bg-surface! font-semibold" value={buyer} onChange={(e) => set("buyer", e.target.value)}><option value="">All customers</option>{buyers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
         <select aria-label="Status" className="field field-soft w-auto! bg-surface! font-semibold" value={status} onChange={(e) => set("status", e.target.value)}><option value="">All statuses</option><option value="active">Active</option>{(Object.keys(ORDER_STATUS) as OrderStatus[]).map((s) => <option key={s} value={s}>{ORDER_STATUS[s][2]}</option>)}</select>
         <select aria-label="Delivery risk" className="field field-soft w-auto! bg-surface! font-semibold" value={risk} onChange={(e) => set("risk", e.target.value)}><option value="">Any risk</option><option value="attention">Late or at risk</option><option value="late">Late</option><option value="at_risk">At risk</option><option value="on_track">On track</option></select>
         <select aria-label="Sort by" className="field field-soft w-auto! bg-surface! font-semibold" value={sort} onChange={(e) => set("sort", e.target.value)}><option value="">Newest first</option><option value="promised">Ship date</option><option value="quantity">Quantity</option><option value="produced">Most produced</option><option value="customer">Customer</option></select>
-        {(buyer || status || risk || q || sort) && <><Button variant="ghost" onClick={() => go(view === "table" ? "" : `view=${view}`)}>Clear filters</Button><Button onClick={() => setNaming(true)}><Bookmark size={16} aria-hidden />Save this view</Button></>}
+        {(buyer || status || risk || q || sort) && <><Button variant="ghost" onClick={() => go(view === HOME ? "" : `view=${view}`)}>Clear filters</Button><Button onClick={() => setNaming(true)}><Bookmark size={16} aria-hidden />Save this view</Button></>}
         </div>
       </div>
       <div role="group" aria-label="Saved views" className="mb-4 flex flex-wrap items-center gap-2 text-[13px]">
@@ -78,7 +81,7 @@ export function OrdersList() {
         {saved.map((v) => <span key={v.name} className={`${viewChip(same(v.query, here))} pr-1!`}><button type="button" aria-pressed={same(v.query, here)} onClick={() => go(v.query)}>{v.name}</button><button type="button" aria-label={`Remove view ${v.name}`} onClick={() => setSaved(saved.filter((x) => x !== v))} className="grid h-7 w-7 place-items-center rounded-full hover:bg-sunken hover:text-fg"><X size={14} /></button></span>)}
       </div>
       {!rows.length ? <Panel flush><Empty title="No orders match these filters">Clear a filter to see more orders.</Empty></Panel>
-        : view === "board" ? <Board rows={rows} /> : view === "cards" ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{rows.map((o) => <RunningCard key={o.id} o={o} />)}</div>
+        : view === "pipeline" ? <OrderPipeline rows={rows} /> : view === "board" ? <Board rows={rows} /> : view === "cards" ? <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{rows.map((o) => <RunningCard key={o.id} o={o} />)}</div>
         : view === "dates" ? <Panel flush title="Delivery dates" sub="When each running order will really be ready"><PromiseTimeline orders={rows} /></Panel> : <Table rows={rows} />}
       {naming && <SaveView taken={[...PRESETS, ...saved].map((v) => v.name)} onClose={() => setNaming(false)} onSave={(name) => setSaved([...saved, { name, query: here }])} />}
     </>

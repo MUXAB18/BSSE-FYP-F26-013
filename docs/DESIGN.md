@@ -233,3 +233,20 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - **Mark as unpaid** takes back the last payment and writes an order event; the order history keeps the record.
 - **Invoice page**: Send invoice / Send reminder, Mark as paid, Record payment, Mark as unpaid, Copy link, PDF (`?print=1` opens the print dialog), a PAID stamp, and a timeline with created, sent, reminders, due and payments.
 - **Pipeline board** (`/leads?view=pipeline`): five stat cards, a filter by where the lead came from, a win-chance bar on each card (a planning guess by step, from `ODDS`), "Add lead" per column and weighted/average-age footers. The Leads switch reads List / Board / Forecast.
+
+#### Order pipeline (`/orders`, default view; fourth pass on the Mo CRM video)
+- **Board**: one column per step an order goes through: Draft, Confirmed, In production, Ready to ship, Shipped (shipped and closed together) and On hold (shown only when an order is held, or while one is dragged). Each column shows its count, value per currency (never added across currencies) and a footer with value and either average age or average share made.
+- **Cards**: buyer, order number and product, value and pieces, a production bar, "Now: <stage>, n lots", ship date with days left or late, and money received. Late and at-risk orders get the risk pill.
+- **Moving an order** (drag, the "Move to" list, or the main button: Confirm, Resume, Mark shipped, Close) follows the same rules as the order page, from `ORDER_TRANSITIONS`. Not allowed: going back, ready to ship while lots are still in production (it happens by itself when the last lot is packed), closing with payments open. A message says why. Putting on hold, cancelling, and shipping before the advance is paid ask for a reason first and write it to the order history.
+- **Stages**: on running orders, "Stages" lists each lot with the stage it is at and a Record button (same dialog as the order page), so progress can be recorded without leaving the board.
+- **Order page**: a step bar (Draft to Closed) shows where the order is; held and cancelled orders say so.
+- The earlier board that groups lots by production stage is still there as "By production stage". Five stat cards: open orders, in production, shipping in 14 days, needs attention, ready but not paid.
+
+### Automation engine screens (December 2026)
+`/automationengine` uses the existing glass look, `PageHeader` and `Panel`, with its own 216 px section sidebar (grouped, collapsing to a menu button on phones). Status uses `StatusBadge` (colour plus text, never colour alone). Tables are real `<table>`s with cursor paging and skeleton, error and empty states. Charts are small CSS bars with a "Show as table" alternative. Destructive actions use a confirmation dialog that shows the server's error inline. Pages for features with no backend say so and have no controls.
+
+
+#### Polish pass over every screen
+- Checked all exporter screens at desktop (1280) and phone (390) width for sideways scrolling, stuck loading, missing headings and tiny tap targets.
+- **Fixed**: Inbox no longer scrolls sideways on a phone; Issues queue table is no longer clipped (the side column moves below it until very wide screens); Insights customer cards keep a natural height; Production no longer leaves a blank gap (the two small panels stack on the left, daily output on the right); the PAID stamp on an invoice no longer covers the line items; text links on the dashboard, CRM and Production now have a 24 px hit area.
+- **Stat tile rows** (`tile-row`) swipe sideways on a phone instead of stacking into a tall column, on Orders, Payments, Leads, Issues and Forecast.
