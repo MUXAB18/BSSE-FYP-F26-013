@@ -1,9 +1,10 @@
 import { z } from "zod";
+import { emailSchema } from "./permissions";
 const uuid = z.string().uuid();
 
 /* ---------- Connections: what can be linked, and what each one needs ---------- */
 
-export const PROVIDERS = ["whatsapp_cloud", "facebook_page", "instagram", "telegram_bot", "email_smtp", "gmail", "google_sheets", "webhook"] as const;
+export const PROVIDERS = ["whatsapp_cloud", "facebook_page", "instagram", "telegram_bot", "email_smtp", "gmail", "outlook", "google_sheets", "webhook"] as const;
 export const providerSchema = z.enum(PROVIDERS);
 export type Provider = z.infer<typeof providerSchema>;
 export const CAPABILITIES = ["send_message", "post_page", "append_row", "call_webhook"] as const;
@@ -30,6 +31,8 @@ export interface ProviderInfo {
 export const PROVIDER_CATALOG: Record<Provider, ProviderInfo> = {
   gmail: { id: "gmail", name: "Gmail", group: "Messaging", auth: "oauth", can: ["send_message"], build: "needs-your-app-registration", cost: "limits", costNote: "Free. Gmail allows about 500 emails a day on a personal account, so Exora stops at 400.", dailyLimit: 400,
     fields: [], prerequisites: ["A Google Cloud project (yours) with the Gmail API on and an OAuth client", "The gmail.send permission is a sensitive scope: until Google verifies the app, only test users you list can connect", "Gmail allows about 500 emails a day per personal account, 2000 on Google Workspace"] },
+  outlook: { id: "outlook", name: "Outlook / Microsoft 365", group: "Messaging", auth: "oauth", can: ["send_message"], build: "needs-your-app-registration", cost: "limits", costNote: "Free. Microsoft limits sending (about 300 a day on outlook.com, far more on Microsoft 365), so Exora stops at 300.", dailyLimit: 300,
+    fields: [], prerequisites: ["A Microsoft Entra app registration (yours) with the delegated permissions Mail.Send and User.Read, and a client secret", "A work or school account may need an administrator to allow the app; a personal outlook.com account does not", "Microsoft does not say whether a message arrived, only that it accepted it"] },
   telegram_bot: { id: "telegram_bot", name: "Telegram bot", group: "Messaging", auth: "credentials", can: ["send_message"], build: "ready", cost: "free", costNote: "Free. Telegram does not charge for bots.",
     fields: [{ key: "botToken", label: "Bot token", secret: true, hint: "From @BotFather after /newbot" }, { key: "chatId", label: "Default chat id", secret: false, hint: "Your group or channel id" }],
     prerequisites: ["Create a bot with @BotFather (free, two minutes)", "Add the bot to the group or channel it should write to"] },
@@ -99,6 +102,11 @@ export const actionSchema = z.discriminatedUnion("type", [
   z.object({ type: z.literal("send_message"), connectionId: uuid, /** Empty means the connection's default chat (Telegram). */ to: z.string().max(200), text,
     /** Email only (Gmail, SMTP). Default: the first line of the text. */ subject: z.string().min(1).max(200).optional(),
     /** Email only. Where customer replies go. */ replyTo: z.string().max(200).optional() }).strict(),
+  /**
+   * Email through the company's email accounts, from a saved template. Unlike send_message it goes through the email queue, so it has
+   * history, retries and a plain-language outcome. `to` is "customer" (the address the event carries) or one fixed address.
+   */
+  z.object({ type: z.literal("send_email"), accountId: uuid, templateId: uuid, to: z.union([z.literal("customer"), emailSchema]) }).strict(),
   z.object({ type: z.literal("post_page"), connectionId: uuid, text, imageUrl: z.string().url().max(500).optional() }).strict(),
   z.object({ type: z.literal("append_row"), connectionId: uuid, spreadsheetId: z.string().min(5).max(120), tab: z.string().min(1).max(100), values: z.array(z.string().max(500)).min(1).max(26) }).strict(),
   z.object({ type: z.literal("call_webhook"), connectionId: uuid, note: z.string().max(200).optional() }).strict(),

@@ -77,16 +77,18 @@ model Organisation {
   country           String             @default("Pakistan")
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 
-  memberships Membership[]
-  customers   Customer[]
-  connections Connection[]
-  automations Automation[]
-  sections    Section[]
-  vendors     Vendor[]
-  orders      Order[]
-  invoices    Invoice[]
-  workflows   Workflow[]
-  flowEvents  AutomationEvent[]
+  memberships    Membership[]
+  customers      Customer[]
+  connections    Connection[]
+  automations    Automation[]
+  sections       Section[]
+  vendors        Vendor[]
+  orders         Order[]
+  invoices       Invoice[]
+  workflows      Workflow[]
+  flowEvents     AutomationEvent[]
+  emailTemplates EmailTemplate[]
+  emailMessages  EmailMessage[]
 
   @@map("organisations")
 }
@@ -145,6 +147,7 @@ model Customer {
   channels ChannelPreference[]
   reports  Report[]
   orders   Order[]
+  emails   EmailMessage[]
 
   @@index([orgId])
   @@map("customers")
@@ -307,6 +310,7 @@ enum ConnectionProvider {
   email_smtp
   google_sheets
   gmail
+  outlook
   webhook
 }
 
@@ -332,11 +336,18 @@ model Connection {
   lastCheckedAt DateTime?          @map("last_checked_at") @db.Timestamptz()
   lastError     String?            @map("last_error")
   createdBy     String?            @map("created_by") @db.Uuid
+  /// Email accounts only. Set: a personal mailbox that only this person can send through. Null: shared by the whole company.
+  ownerUserId   String?            @map("owner_user_id") @db.Uuid
+  /// Email accounts only. At most one default per owner (and one for the shared ones): the account used when none is named.
+  isDefault     Boolean            @default(false) @map("is_default")
+  /// Email accounts only. The name shown as the sender. Null: the company name.
+  senderName    String?            @map("sender_name")
   createdAt     DateTime           @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt     DateTime           @updatedAt @map("updated_at") @db.Timestamptz()
 
-  org   Organisation      @relation(fields: [orgId], references: [id])
-  usage ConnectionUsage[]
+  org    Organisation      @relation(fields: [orgId], references: [id])
+  usage  ConnectionUsage[]
+  emails EmailMessage[]
 
   @@unique([orgId, provider, externalId])
   @@index([orgId])
@@ -356,8 +367,9 @@ model Automation {
   createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt     DateTime @updatedAt @map("updated_at") @db.Timestamptz()
 
-  org  Organisation    @relation(fields: [orgId], references: [id])
-  runs AutomationRun[]
+  org    Organisation    @relation(fields: [orgId], references: [id])
+  runs   AutomationRun[]
+  emails EmailMessage[]
 
   @@index([orgId, enabled])
   @@map("automations")
@@ -1748,4 +1760,118 @@ model AiProviderStatus {
   checkedAt    DateTime @map("checked_at") @db.Timestamptz()
 
   @@map("ai_provider_status")
+}
+
+// ── Email integration (docs/EMAIL_INTEGRATION.md) ──────────────────────────────────────────────────────────────────────────────
+// Mailboxes are `connections` rows (provider gmail, outlook or email_smtp). The three tables below are the templates, the message
+// log that is also the send queue, and the files waiting to go out with a message.
+
+enum EmailStatus {
+  /// Saved, not sent. Nothing sends a draft until a person presses Send; the worker never looks at one.
+  draft
+  /// Waiting for its time (`next_attempt_at`): new, scheduled, or between retries.
+  queued
+  /// A worker holds it and the provider call is in flight (`locked_until` is the lease).
+  sending
+  /// The provider took it. This is the best we know: none of Gmail, Graph or SMTP says "arrived".
+  accepted
+  failed
+  cancelled
+}
+
+/// A reusable message. `{{variable}}` placeholders are checked against a closed list when it is saved.
+model EmailTemplate {
+  id        String   @id @default(uuid()) @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  name      String
+  subject   String
+  bodyHtml  String   @map("body_html")
+  bodyText  String   @map("body_text")
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz()
+
+  org      Organisation   @relation(fields: [orgId], references: [id])
+  messages EmailMessage[]
+
+  @@unique([orgId, name])
+  @@map("email_templates")
+}
+
+/// One email, from the moment it is asked for until the provider takes it or gives up. The row is the history and the queue entry:
+/// a worker finds due rows by `status` and `next_attempt_at`. The subject and bodies are the final, already rendered text.
+model EmailMessage {
+  id                String             @id @default(uuid()) @db.Uuid
+  orgId             String             @map("org_id") @db.Uuid
+  /// The mailbox used. Kept (the connection row is never deleted) so history still says which account sent it.
+  connectionId      String?            @map("connection_id") @db.Uuid
+  provider          ConnectionProvider
+  fromAddress       String             @map("from_address")
+  fromName          String?            @map("from_name")
+  toAddresses       String[]           @map("to_addresses")
+  ccAddresses       String[]           @default([]) @map("cc_addresses")
+  bccAddresses      String[]           @default([]) @map("bcc_addresses")
+  replyTo           String?            @map("reply_to")
+  subject           String
+  bodyHtml          String             @map("body_html")
+  bodyText          String             @map("body_text")
+  /// A draft keeps the values typed for {{variables}} until it is sent; a sent message has them filled in already.
+  variables         Json               @default("{}")
+  status            EmailStatus        @default(queued)
+  attempts          Int                @default(0)
+  maxAttempts       Int                @default(5) @map("max_attempts")
+  nextAttemptAt     DateTime           @default(now()) @map("next_attempt_at") @db.Timestamptz()
+  /// What the sender asked for, if they chose a time. `next_attempt_at` starts equal to it.
+  scheduledAt       DateTime?          @map("scheduled_at") @db.Timestamptz()
+  lockedUntil       DateTime?          @map("locked_until") @db.Timestamptz()
+  lockedBy          String?            @map("locked_by")
+  /// Gmail and SMTP give one; Microsoft Graph does not, and this stays null rather than invented.
+  providerMessageId String?            @map("provider_message_id")
+  error             String?
+  /// auth, permanent, unknown_outcome, limit, retries_exhausted, ...
+  errorCode         String?            @map("error_code")
+  /// Same key for the same company: asking twice queues once.
+  idempotencyKey    String?            @map("idempotency_key")
+  customerId        String?            @map("customer_id") @db.Uuid
+  templateId        String?            @map("template_id") @db.Uuid
+  automationId      String?            @map("automation_id") @db.Uuid
+  /// compose, bulk, automation, workflow or test.
+  source            String             @default("compose")
+  /// The run or execution that asked for it.
+  sourceRef         String?            @map("source_ref")
+  batchId           String?            @map("batch_id") @db.Uuid
+  createdBy         String?            @map("created_by") @db.Uuid
+  acceptedAt        DateTime?          @map("accepted_at") @db.Timestamptz()
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz()
+
+  org         Organisation      @relation(fields: [orgId], references: [id])
+  connection  Connection?       @relation(fields: [connectionId], references: [id], onDelete: SetNull)
+  customer    Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  template    EmailTemplate?    @relation(fields: [templateId], references: [id], onDelete: SetNull)
+  automation  Automation?       @relation(fields: [automationId], references: [id], onDelete: SetNull)
+  attachments EmailAttachment[]
+
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, createdAt(sort: Desc)])
+  @@index([orgId, customerId])
+  @@index([orgId, batchId])
+  @@map("email_messages")
+}
+
+/// A file going out with a message. The bytes are kept only while the message is waiting: once it is final they are removed and the name and size stay.
+model EmailAttachment {
+  id          String @id @default(uuid()) @db.Uuid
+  orgId       String @map("org_id") @db.Uuid
+  messageId   String @map("message_id") @db.Uuid
+  filename    String
+  contentType String @map("content_type")
+  size        Int
+  content     Bytes?
+
+  message EmailMessage @relation(fields: [messageId], references: [id], onDelete: Cascade)
+
+  @@index([messageId])
+  @@index([orgId])
+  @@map("email_attachments")
 }

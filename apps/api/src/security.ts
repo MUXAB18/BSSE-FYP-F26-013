@@ -36,9 +36,9 @@ export class RateLimiter {
 }
 
 /** Signed, short-lived `state` for the OAuth round trip. It carries who started it, so the callback cannot be steered by someone else. */
-export async function signState(secret: string, claims: { orgId: string; userId: string; provider: string }): Promise<string> {
+export async function signState(secret: string, claims: { orgId: string; userId: string; provider: string; /** Email sign-ins: the pending connection this state belongs to, so it works once. */ pid?: string }): Promise<string> {
   return new SignJWT({ ...claims, n: randomToken().slice(0, 12) }).setProtectedHeader({ alg: "HS256" }).setIssuer("exora").setAudience("exora-oauth").setExpirationTime("10m").sign(new TextEncoder().encode(secret));
 }
-export async function verifyState(secret: string, token: string): Promise<{ orgId: string; userId: string; provider: string } | null> {
+export async function verifyState(secret: string, token: string): Promise<{ orgId: string; userId: string; provider: string; pid?: string } | null> {
   try { const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), { issuer: "exora", audience: "exora-oauth", algorithms: ["HS256"] }); return payload as never; } catch { return null; }
 }

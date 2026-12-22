@@ -21,6 +21,12 @@ import { loadRegistries } from "@exora/workflow";
 import { AuthController, AutomationsController, ConnectionsController, HealthController, HooksController, ReportsController, TeamController, TriggersController, WebhooksController } from "./controllers";
 import { AutomationsService } from "./automations.service";
 import { ConnectionsService } from "./connections.service";
+import { EmailAccountsController } from "./email/accounts.controller";
+import { EmailAccountsService } from "./email/accounts.service";
+import { EmailMessagesController, EmailRulesController, EmailTemplatesController } from "./email/messages.controller";
+import { EmailRulesService } from "./email/rules.service";
+import { EmailMessagesService } from "./email/messages.service";
+import { EmailTemplatesService } from "./email/templates.service";
 import { ProblemFilter } from "./problem";
 import { ReportsService } from "./reports.service";
 import { TeamService } from "./team.service";
@@ -33,11 +39,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
+      controllers: [EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        EmailAccountsService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }
@@ -45,6 +51,10 @@ class AppModule {
 
 export async function createApp(prisma: PrismaClient, config: ApiConfig): Promise<NestFastifyApplication> {
   const app = await NestFactory.create<NestFastifyApplication>(AppModule.forRoot(prisma, config, config.flow ?? (await loadRegistries())), new FastifyAdapter({ bodyLimit: 1_000_000 }), { logger: ["error", "warn"], rawBody: true });
+  // A message with files is larger than any other request, so only the routes that take files may be bigger than the 1 MB default.
+  // The limit is 5 files of up to 3 MB in base64, and the service checks the real sizes; this only keeps a huge body from being read at all.
+  const bigBodies = new Set(["POST /v1/email/messages", "POST /v1/email/drafts", "PUT /v1/email/drafts/:id"]);
+  app.getHttpAdapter().getInstance().addHook("onRoute", (r) => { for (const m of [r.method].flat()) if (bigBodies.has(`${m} ${r.url}`)) r.bodyLimit = 7_500_000; });
   await app.init();
   await app.getHttpAdapter().getInstance().ready();
   return app;

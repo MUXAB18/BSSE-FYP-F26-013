@@ -5,6 +5,7 @@ import { connectionDto, PROVIDER_CATALOG, TOPICS, type ConnectionDto, type Provi
 import { randomUUID } from "node:crypto";
 import { audit } from "./audit";
 import type { AuthContext } from "./auth.guard";
+import { EmailAccountsService } from "./email/accounts.service";
 import { sha256, signState, verifyState } from "./security";
 import { CONFIG, PRISMA, type ApiConfig } from "./tokens";
 
@@ -29,7 +30,7 @@ const isGoogle = (p: Provider) => p === "google_sheets" || p === "gmail";
 @Injectable()
 export class ConnectionsService {
   private readonly key: Buffer;
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient, @Inject(CONFIG) private readonly config: ApiConfig) { this.key = parseKey(config.encryptionKey); }
+  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient, @Inject(CONFIG) private readonly config: ApiConfig, @Inject(EmailAccountsService) private readonly email: EmailAccountsService) { this.key = parseKey(config.encryptionKey); }
   private db(orgId: string) { return tenantClient(this.prisma, orgId); }
 
   private toDto(c: { id: string; provider: string; label: string; status: string; meta: unknown; lastCheckedAt: Date | null; lastError: string | null; createdAt: Date }): ConnectionDto {
@@ -110,8 +111,11 @@ export class ConnectionsService {
 
   /** Forgets the credentials at once. The row stays so old automations show a clear "disconnected" error. */
   async disconnect(a: Actor, id: string) {
+    const before = await this.db(a.orgId).connection.findUnique({ where: { id } });
     const r = await this.db(a.orgId).connection.updateMany({ where: { id, status: { not: "disconnected" } }, data: { status: "disconnected", secretEnc: null, lastError: "Disconnected by a team member" } });
     if (!r.count) throw new NotFoundException("Connection not found");
+    // Ask Google to forget a Gmail sign-in. The saved secret goes to the worker still encrypted, so nothing readable sits in the queue.
+    if (before?.provider === "gmail" && before.secretEnc) await this.db(a.orgId).outbox.create({ data: { topic: TOPICS.connectionRevoke, aggregateId: id, payload: { connectionId: id, provider: before.provider, secretEnc: before.secretEnc } } as never });
     await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "connection.disconnected", entity: "connection", entityId: id, ip: a.ip, userAgent: a.userAgent });
   }
 
@@ -134,6 +138,8 @@ export class ConnectionsService {
     const back = (s: string) => `${this.config.webBaseUrl}/connections?${s}`;
     const st = q.state ? await verifyState(this.config.jwtSecret, q.state) : null;
     if (!st) return back("error=" + encodeURIComponent("That sign-in link expired. Try again."));
+    // A mailbox sign-in names its pending connection in the state and is finished by the email service (single use, PKCE, finished by the same person).
+    if (st.pid) return this.email.oauthReturn({ ...st, pid: st.pid }, q, ctx);
     if (q.error || !q.code) return back("error=" + encodeURIComponent("The sign-in was cancelled."));
     const provider = st.provider as Provider, id = randomUUID();
     const db = this.db(st.orgId);

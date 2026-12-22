@@ -266,6 +266,38 @@ Access tokens last 15 minutes (HS256, `iss=exora`, `aud=exora-api`) and are also
 | POST | `/automations/{id}/rotate-hook` | `automations.manage` | New hook URL, old one stops |
 | POST | `/hooks/{token}` | public | JSON object in, `202`. `404` for unknown or switched-off hooks. 60 a minute per hook. |
 
+### Email (`/v1/email`, December 2026)
+
+Every route needs `X-Org-Id` and a company membership. Sending is always a queue job: the request answers `202` and the message row shows what happened. Errors carry a plain `issue { message, action, actionLabel }` for people; the provider's raw text is added as `detail` only for `email.manage`. Details: [EMAIL_INTEGRATION.md](EMAIL_INTEGRATION.md).
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/email/setup` | `email.read` | Which providers can be connected here (`gmail`, `outlook`, `fake`) |
+| GET | `/email/status` | `email.read` | `{ canSend, accounts, problems[] }` for the menu badge and banner |
+| GET | `/email/accounts` | `email.read` | Own mailboxes plus shared ones (the owner sees all). Never any secret. |
+| POST | `/email/accounts/oauth/{gmail\|outlook}/start` | `email.accounts` | `{ scope: personal\|shared }` → `{ authorizeUrl, pendingId, nonce }`. Shared needs `email.manage`. |
+| POST | `/email/accounts/oauth/finish` | `email.accounts` | `{ pendingId, nonce }`, `202`. Only the person who started may finish; used once. |
+| POST | `/email/accounts/smtp` | `email.manage` | Administrator only. Host, port, user, password, from address; tested before saving. `201`. |
+| PATCH | `/email/accounts/{id}` | `email.accounts` | `{ isDefault?, senderName? }` |
+| POST | `/email/accounts/{id}/check` | `email.accounts` | Queues a connection check, `202` |
+| POST | `/email/accounts/{id}/test` | `email.send` | Sends one test email to the caller's address, `202` |
+| DELETE | `/email/accounts/{id}` | `email.accounts` | Erases secrets, revokes Google tokens by job, pauses rules that used it. `204` |
+| GET | `/email/messages` | `email.read` | `?status&q&limit&cursor` → `{ items, nextCursor }`. Own messages; the owner sees all. |
+| GET | `/email/messages/{id}` | `email.read` | Body, attachments (names and sizes), attempts, plain status |
+| POST | `/email/messages` | `email.send` | Send now or `scheduledAt` (≤ 60 days). `Idempotency-Key` header or `idempotencyKey` makes a repeat harmless. `202`. |
+| POST | `/email/messages/bulk` | `email.send` | Up to 200 recipients, one message each, one batch id. `202` |
+| POST | `/email/messages/{id}/cancel` | `email.send` | Only while waiting |
+| POST | `/email/messages/{id}/retry` | `email.send` | `{ confirm }` required when the earlier outcome is unknown |
+| POST, PUT, DELETE | `/email/drafts`, `/email/drafts/{id}` | `email.send` | Private to the writer; never sent until turned into a message |
+| GET | `/email/customers` | `email.send` | `?q=` search or `?id=` one customer: address and name for the composer |
+| GET, POST | `/email/templates` | read / `email.templates` | `{ name, subject, bodyHtml, bodyText }`; unknown `{{variables}}` refused |
+| GET, PUT, DELETE | `/email/templates/{id}` | read / `email.templates` | `409` when a rule uses it |
+| POST | `/email/templates/{id}/duplicate` | `email.templates` | `201` |
+| POST | `/email/templates/preview` | `email.read` | Renders with stand-in values; sends nothing |
+| GET | `/email/rules/events` | `email.read` | Events a rule can use, with `available` and the details each can fill in |
+| GET, POST | `/email/rules` | read / `email.rules` | `{ name, event, templateId, accountId, to: customer\|address, enabled }`. `400` with a plain reason when the template, mailbox or recipient cannot work for that event. |
+| PUT, PATCH, DELETE | `/email/rules/{id}` | `email.rules` | PATCH `{ enabled }` re-checks when turning on |
+
 Security-relevant events (sign-up, sign-in and failures, refresh reuse, revoked sessions, invites, role changes) go to `audit_log`, which a database trigger makes append-only.
 
 Errors are `application/problem+json`. Not built yet: pagination, `Idempotency-Key`, ETags, per-user rate limits beyond login, OpenAPI, httpOnly refresh cookie with CSRF for the web app, phone OTP and PIN for workers, email delivery of invites.

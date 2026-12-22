@@ -9,10 +9,11 @@ import { fmtDate, num } from "@/lib/format";
 import { usePref } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import type { Member } from "@/lib/types";
+import { EmailConnect } from "./email/connect";
 import { memberContactOk } from "./profile";
 
-type Tab = "org" | "team" | "templates" | "look";
-const TABS: [Tab, string][] = [["org", "Organisation"], ["team", "Team"], ["templates", "Product templates"], ["look", "Appearance"]];
+type Tab = "org" | "team" | "templates" | "email" | "look";
+const TABS: [Tab, string][] = [["org", "Organisation"], ["team", "Team"], ["templates", "Product templates"], ["email", "Email"], ["look", "Appearance"]];
 const ACCENTS = [["", "Yellow", "#ffcb21"], ["lime", "Lime", "#cbf472"], ["sky", "Sky", "#aed6fb"], ["coral", "Coral", "#ffb0aa"], ["lilac", "Lilac", "#d3c6ff"]] as const;
 
 function Choice({ name, value, onChange, items }: { name: string; value: string; onChange: (v: string) => void; items: readonly (readonly [value: string, label: string, note: string])[] }) {
@@ -53,6 +54,7 @@ export function Settings() {
       </div>}
       {tab === "team" && <Panel flush title="Team" action={<Button onClick={() => setInvite(true)}><Plus size={16} aria-hidden />Add member</Button>}><div className="overflow-x-auto"><table className="w-full"><thead><tr><th className="th pl-5!">Name</th><th className="th">Role</th><th className="th pr-5!">Status</th></tr></thead><tbody>{members.map((m) => <tr key={m.id}><td className="td pl-5!"><span className="flex items-center gap-3"><Avatar name={m.name} photo={m.photo} size={42} /><span><span className="block font-semibold">{m.name}</span><span className="block text-[13px] text-muted">{m.contact}</span></span></span></td><td className="td capitalize">{m.role}</td><td className="td pr-5!"><Pill tone={m.status === "active" ? "ok" : "info"}>{m.status === "active" ? "Active" : "Invited"}</Pill></td></tr>)}</tbody></table></div></Panel>}
       {tab === "templates" && <div className="grid items-start gap-6 md:grid-cols-2 2xl:grid-cols-3">{templates.map((t) => <Panel key={t.id} title={t.name} sub={`${t.stages.length} stages, then shipment`}><ol className="space-y-1.5">{t.stages.map((s, i) => <li key={s.code} className="flex items-baseline gap-3"><span className="w-4 text-right text-[13px] text-muted tabular-nums">{i + 1}</span><span className="flex-1">{s.name}{s.outsourceable && <span className="text-[13px] text-muted">, can go to a vendor</span>}</span><span className="text-[13px] text-muted tabular-nums">{num(s.ratePerDay)} / day</span></li>)}</ol></Panel>)}</div>}
+      {tab === "email" && <EmailConnect />}
       {tab === "look" && <Appearance />}
       {invite && <Invite onClose={() => setInvite(false)} />}
     </>

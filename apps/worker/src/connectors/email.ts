@@ -34,10 +34,12 @@ export function textToHtml(text: string): string {
 }
 
 /** The message as the bytes Gmail's API (or any mail server) expects: headers, text and HTML versions, attachments. */
-export async function composeEmail(o: EmailOptions & { fromAddress: string; to: string; text: string; key: string }): Promise<Buffer> {
-  const bad = [o.fromAddress, o.to, o.replyTo, ...(o.cc ?? []), ...(o.bcc ?? [])].filter((a): a is string => a !== undefined).find((a) => !EMAIL_RE.test(a));
+export async function composeEmail(o: EmailOptions & { fromAddress: string; to: string | string[]; text: string; key: string; /** Default 20; the email queue passes the shared limit. */ maxRecipients?: number }): Promise<Buffer> {
+  const to = Array.isArray(o.to) ? o.to : [o.to];
+  const bad = [o.fromAddress, ...to, o.replyTo, ...(o.cc ?? []), ...(o.bcc ?? [])].filter((a): a is string => a !== undefined).find((a) => !EMAIL_RE.test(a));
   if (bad) throw new PermanentError(`Not a valid email address: ${bad.slice(0, 80)}`);
-  if (1 + (o.cc?.length ?? 0) + (o.bcc?.length ?? 0) > MAX_RECIPIENTS) throw new PermanentError(`At most ${MAX_RECIPIENTS} recipients per email`);
+  const cap = o.maxRecipients ?? MAX_RECIPIENTS;
+  if (to.length + (o.cc?.length ?? 0) + (o.bcc?.length ?? 0) > cap) throw new PermanentError(`At most ${cap} recipients per email`);
   const size = (o.attachments ?? []).reduce((n, a) => n + a.content.length, 0);
   if (size > MAX_ATTACHMENT_BYTES) throw new PermanentError("Attachments are over 4 MB in all. Send a link instead.");
   const subject = (o.subject ?? o.text.split("\n")[0] ?? "").replace(/[\r\n]+/g, " ").trim().slice(0, 200);
@@ -47,7 +49,7 @@ export async function composeEmail(o: EmailOptions & { fromAddress: string; to: 
   const transport = nodemailer.createTransport({ streamTransport: true, buffer: true, newline: "windows" } as never) as unknown as { sendMail(o: Record<string, unknown>): Promise<{ message: Buffer }> };
   const info = await transport.sendMail({
     from: o.fromName ? { name: o.fromName.replace(/[\r\n"]+/g, " ").slice(0, 100), address: o.fromAddress } : o.fromAddress,
-    to: o.to, ...(o.cc?.length ? { cc: o.cc } : {}), ...(o.bcc?.length ? { bcc: o.bcc } : {}), ...(o.replyTo ? { replyTo: o.replyTo } : {}),
+    to, ...(o.cc?.length ? { cc: o.cc } : {}), ...(o.bcc?.length ? { bcc: o.bcc } : {}), ...(o.replyTo ? { replyTo: o.replyTo } : {}),
     subject, text: o.text, html: o.html ?? textToHtml(o.text), keepBcc: true,
     // The same step always gets the same Message-ID, so if a send is repeated the two copies are recognisably one message.
     messageId: `<${createHash("sha256").update(o.key).digest("hex").slice(0, 32)}@${domain}>`,

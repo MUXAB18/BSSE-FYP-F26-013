@@ -1,7 +1,7 @@
 import { parseKey, type PrismaClient } from "@exora/db";
 import { TOPICS } from "@exora/shared";
 import { runAutomationsForEvent } from "./automation";
-import { checkConnection, exchangeConnection, sendTestEmail } from "./connection-jobs";
+import { checkConnection, exchangeConnection, revokeConnection, sendTestEmail } from "./connection-jobs";
 import type { Connectors } from "./connectors/types";
 import type { Providers } from "./providers/types";
 import type { QueuePort } from "./queue/types";
@@ -21,6 +21,7 @@ export function registerHandlers(prisma: PrismaClient, queue: QueuePort, provide
     if (job.name === TOPICS.connectionCheck) { await checkConnection(prisma, connectors, key, orgId, id); return; }
     if (job.name === TOPICS.connectionTestEmail) { await sendTestEmail(prisma, connectors, key, orgId, id, String(job.data.to ?? ""), Number(job.data.at ?? Date.now())); return; }
     if (job.name === TOPICS.connectionExchange) { await exchangeConnection(prisma, connectors, key, orgId, id); return; }
+    if (job.name === TOPICS.connectionRevoke) { await revokeConnection(connectors, key, { connectionId: id, provider: String(job.data.provider ?? ""), secretEnc: String(job.data.secretEnc ?? "") }); return; }
     const { orgId: _o, aggregateId, eventId, ...payload } = job.data;
     await runAutomationsForEvent({ prisma, connectors, key, trackingBaseUrl: cfg.trackingBaseUrl }, { orgId, topic: job.name, eventId: String(eventId), aggregateId: String(aggregateId), payload }, job.attempt >= job.maxAttempts);
   });

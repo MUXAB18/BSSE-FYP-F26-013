@@ -3,6 +3,7 @@ import { tenantClient, type PrismaClient } from "@exora/db";
 import { renderTemplate, validateAutomation, type Ctx } from "@exora/domain";
 import { automationDto, EVENT_CATALOG, TOPICS, type AutomationBody, type AutomationDto, type Provider, type RunDto } from "@exora/shared";
 import { audit } from "./audit";
+import { EmailRulesService } from "./email/rules.service";
 import type { AuthContext } from "./auth.guard";
 import { randomToken, RateLimiter, sha256 } from "./security";
 import { CONFIG, PRISMA, type ApiConfig } from "./tokens";
@@ -14,7 +15,7 @@ type Row = { id: string; name: string; enabled: boolean; trigger: unknown; actio
 export class AutomationsService {
   private readonly hookLimit = new RateLimiter(60, 60_000);   // per hook URL
   private readonly ipLimit = new RateLimiter(300, 60_000);     // per caller address
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient, @Inject(CONFIG) private readonly config: ApiConfig) {}
+  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient, @Inject(CONFIG) private readonly config: ApiConfig, @Inject(EmailRulesService) private readonly emailRules: EmailRulesService) {}
   private db(orgId: string) { return tenantClient(this.prisma, orgId); }
   private hookUrl(token: string) { return `${this.config.apiBaseUrl ?? "http://localhost:4000"}/v1/hooks/${token}`; }
 
@@ -23,14 +24,19 @@ export class AutomationsService {
   }
   async list(orgId: string) { return (await this.db(orgId).automation.findMany({ orderBy: { createdAt: "asc" } })).map((r) => this.dto(r)); }
 
-  private async check(orgId: string, body: AutomationBody) {
+  private async check(orgId: string, body: AutomationBody, userId: string) {
     const conns = await this.db(orgId).connection.findMany({ where: { status: { not: "disconnected" } } });
     const errors = validateAutomation(body, new Map(conns.map((c) => [c.id, c.provider as Provider])));
     if (errors.length) throw new UnprocessableEntityException({ message: "This automation has problems", errors });
+    // An email step names a template and an email account: they must exist, work with this event, and be usable by whoever owns the automation.
+    for (const [i, act] of body.actions.entries()) if (act.type === "send_email") {
+      try { await this.emailRules.checkAction(orgId, userId, body.trigger.event, act); }
+      catch (e) { throw new UnprocessableEntityException({ message: "This automation has problems", errors: [`Step ${i + 1}: ${(e as Error).message}`] }); }
+    }
   }
 
   async create(a: Actor, body: AutomationBody) {
-    await this.check(a.orgId, body);
+    await this.check(a.orgId, body, a.userId);
     const wantsHook = body.trigger.event === TOPICS.webhookReceived;
     const token = wantsHook ? randomToken() : undefined;
     const row = await this.db(a.orgId).$transaction(async (tx) => {
@@ -41,9 +47,9 @@ export class AutomationsService {
     return this.dto(row, token);
   }
   async update(a: Actor, id: string, body: AutomationBody) {
-    await this.check(a.orgId, body);
     const cur = await this.db(a.orgId).automation.findUnique({ where: { id } });
     if (!cur) throw new NotFoundException("Automation not found");
+    await this.check(a.orgId, body, cur.createdBy ?? a.userId);
     if (body.trigger.event === TOPICS.webhookReceived && !cur.hookTokenHash) throw new BadRequestException("Create a new automation to get a hook URL");
     await this.db(a.orgId).automation.updateMany({ where: { id }, data: { name: body.name, enabled: body.enabled, trigger: body.trigger, actions: body.actions } as never });
     await audit(this.prisma, { orgId: a.orgId, actorUserId: a.userId, action: "automation.updated", entity: "automation", entityId: id, ip: a.ip, userAgent: a.userAgent });
@@ -74,14 +80,15 @@ export class AutomationsService {
   }
 
   /** Shows what each message would say with stand-in values. Nothing is sent and nothing outside is called. */
-  async preview(orgId: string, body: AutomationBody) {
-    await this.check(orgId, body);
+  async preview(orgId: string, body: AutomationBody, userId: string) {
+    await this.check(orgId, body, userId);
     const ev = EVENT_CATALOG.find((e) => e.topic === body.trigger.event)!;
     const ctx: Ctx = {};
     for (const f of ev.fields.filter((f) => !f.endsWith("*"))) { const parts = f.split("."); let cur = ctx; parts.forEach((p, i) => { if (i === parts.length - 1) cur[p] = `[${f}]`; else cur = (cur[p] ??= {}) as Ctx; }); }
     ctx.data = { example: "[data.example]" };
     return body.actions.map((a, i) => {
       try {
+        if (a.type === "send_email") return { step: i + 1, type: a.type, text: "Puts the saved template in the email queue, filled in with what the event carries" };
         if (a.type === "send_message") return { step: i + 1, type: a.type, to: renderTemplate(a.to, ctx), text: renderTemplate(a.text, ctx) };
         if (a.type === "post_page") return { step: i + 1, type: a.type, text: renderTemplate(a.text, ctx) };
         if (a.type === "append_row") return { step: i + 1, type: a.type, row: a.values.map((v) => renderTemplate(v, ctx)) };

@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
+  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Mail, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -13,6 +13,8 @@ import { isOpen, nextTask } from "@/lib/domain/leads";
 import { isActive } from "@/lib/domain/orders";
 import { milestoneStatus } from "@/lib/domain/payments";
 import { fmtDateTime, money } from "@/lib/format";
+import { EmailNotice } from "@/features/email/notice";
+import { useEmailSession } from "@/lib/email/session";
 import { usePref } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
 import { Avatar, btn, TitleSlot } from "./ui";
@@ -29,7 +31,7 @@ const NAV: { title?: string; items: Item[] }[] = [
   { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", Calendar]] },
   { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/inbox", "Inbox", MessagesSquare], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
   { title: "Work", items: [["/orders", "Orders", OrdersIcon], ["/production", "Production", Factory], ["/vendors", "Vendors", Building2], ["/issues", "Issues", TriangleAlert]] },
-  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
+  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/email", "Email", Mail], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -52,7 +54,7 @@ export function Shell({ children }: { children: ReactNode }) {
       <TitleSlot value={slot}>
         <div className="min-w-0 px-4 pb-10 sm:px-6 lg:pr-8 lg:pl-3 print:p-0">
           <TopBar onMenu={() => setOpen(true)} menuOpen={open} onSearch={() => setPalette(true)} setSlot={setSlot} />
-          <main id="main">{children}</main>
+          <main id="main"><EmailNotice />{children}</main>
           <LiveBar />
         </div>
       </TitleSlot>
@@ -71,7 +73,9 @@ function Rail({ onGo }: { onGo: () => void }) {
   const { reports, leads, buyers, members, promises, orders, issues, crmAuto, delivery, links } = useApp();
   const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
   const me = members[0];
+  const { status: emailStatus } = useEmailSession();
   const badge: Record<string, [n: number, what: string]> = {
+    "/email": [emailStatus?.problems.length ?? 0, "email accounts need reconnecting"],
     "/issues": [issues.filter((i) => i.status === "open").length, "open"],
     "/reports": [reports.filter((r) => r.status === "pending_approval").length, "waiting for approval"],
     "/delivery": [delivery.items.filter((d) => d.status === "failed").length, "failed"],

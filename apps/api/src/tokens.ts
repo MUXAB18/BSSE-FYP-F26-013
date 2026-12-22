@@ -32,7 +32,9 @@ export interface ApiConfig {
 export interface OAuthConfig {
   redirectUri: string;
   meta?: { appId: string };
-  google?: { clientId: string };
+  google?: { clientId: string; /** Overrides `redirectUri` for Google. The worker must use the same one. */ redirectUri?: string };
+  /** Microsoft Entra app for Outlook. The secret lives only in the worker. */
+  microsoft?: { clientId: string; /** common, organizations, consumers or a directory id. Default common. */ tenant?: string; redirectUri?: string };
   /** Dev only: the "provider" approves at once, so the whole flow can be run with no developer app. */
   fake?: boolean;
 }

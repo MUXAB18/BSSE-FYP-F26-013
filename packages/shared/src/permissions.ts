@@ -21,13 +21,19 @@ export const PERMISSIONS = [
   "approvals.request", "approvals.manage", "rules.read", "rules.manage",
   // Agent framework (Chunk 12). read: see agents, runs and model health. run: start and test an agent, cancel a run. manage: choose models, switch agents on, pause them, narrow their tools.
   "agents.read", "agents.run", "agents.manage",
+  // Email (docs/EMAIL_INTEGRATION.md). accounts: connect and manage your own mailboxes. send: write and send email, use templates. templates: create and change templates.
+  // read: see the email you sent. manage: company-wide: shared mailboxes, everyone's email, cancel and retry anyone's.
+  "email.accounts", "email.send", "email.templates", "email.rules", "email.read", "email.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
 const owner: Permission[] = [...PERMISSIONS];
 const manager: Permission[] = ["team.manage", "templates.manage", "orders.read", "orders.write", "progress.record", "vendors.read", "payments.read", "payments.receipt", "reports.read", "reports.approve", "customers.manage", "automations.manage",
   "workflows.read", "workflows.write", "workflows.publish", "workflows.run", "approvals.decide", "operations.read", "operations.manage",
-  "approvals.request", "approvals.manage", "rules.read", "rules.manage", "agents.read", "agents.run", "agents.manage"];
+  "approvals.request", "approvals.manage", "rules.read", "rules.manage", "agents.read", "agents.run", "agents.manage",
+  // A manager does the everyday email work (own mailboxes, writing, templates, their own activity). Company-wide control (shared mailboxes,
+  // everyone's email, other people's mailboxes) is the owner's: email.manage.
+  "email.accounts", "email.send", "email.templates", "email.rules", "email.read"];
 
 export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   owner: new Set(owner),
@@ -70,9 +76,9 @@ export const passwordSchema = z.string().min(10, "Use at least 10 characters").m
   .refine((p) => new Set(p).size >= 4, "Use more different characters");
 
 export const signupBody = z.object({ name: z.string().trim().min(1).max(100), email: emailSchema, password: passwordSchema, orgName: z.string().trim().min(2).max(120) }).strict();
+export const onboardBody = z.object({ orgName: z.string().trim().min(2).max(120) }).strict();
 export const loginBody = z.object({ email: emailSchema, password: z.string().min(1).max(128) }).strict();
 export const refreshBody = z.object({ refreshToken: z.string().min(20).max(200) }).strict();
 export const inviteBody = z.object({ email: emailSchema, role: roleSchema }).strict();
 export const acceptInviteBody = z.object({ token: z.string().min(20).max(200), name: z.string().trim().min(1).max(100).optional(), password: passwordSchema.optional() }).strict();
-export const onboardBody = z.object({ orgName: z.string().trim().min(2).max(120) }).strict();
 export const changeRoleBody = z.object({ role: roleSchema }).strict();

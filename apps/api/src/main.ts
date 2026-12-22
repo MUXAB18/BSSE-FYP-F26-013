@@ -31,7 +31,8 @@ const app = await createApp(prisma, {
     redirectUri: process.env.OAUTH_REDIRECT_URI ?? "http://localhost:4000/v1/connections/oauth/callback",
     fake: process.env.OAUTH_MODE === "fake",
     ...(process.env.META_APP_ID ? { meta: { appId: process.env.META_APP_ID } } : {}),
-    ...(process.env.GOOGLE_CLIENT_ID ? { google: { clientId: process.env.GOOGLE_CLIENT_ID } } : {}),
+    ...(process.env.GOOGLE_CLIENT_ID ? { google: { clientId: process.env.GOOGLE_CLIENT_ID, ...(process.env.GOOGLE_REDIRECT_URI ? { redirectUri: process.env.GOOGLE_REDIRECT_URI } : {}) } } : {}),
+    ...(process.env.MICROSOFT_CLIENT_ID ? { microsoft: { clientId: process.env.MICROSOFT_CLIENT_ID, tenant: process.env.MICROSOFT_TENANT || "common", ...(process.env.MICROSOFT_REDIRECT_URI ? { redirectUri: process.env.MICROSOFT_REDIRECT_URI } : {}) } } : {}),
   },
 });
 const port = Number(process.env.API_PORT ?? 4000);

@@ -46,7 +46,7 @@ export type Problem = z.infer<typeof problem>;
 /** Events carried by the outbox. Each is idempotent on its aggregate id. */
 export const TOPICS = {
   reportApproved: "report.approved", deliveryQueued: "delivery.queued", deliveryFailed: "delivery.failed", deliveryDelivered: "delivery.delivered",
-  webhookReceived: "webhook.received", connectionCheck: "connection.check", connectionExchange: "connection.exchange", connectionTestEmail: "connection.test_email",
+  webhookReceived: "webhook.received", connectionCheck: "connection.check", connectionExchange: "connection.exchange", connectionTestEmail: "connection.test_email", connectionRevoke: "connection.revoke",
 } as const;
 export const deliveryQueuedPayload = z.object({ deliveryId: uuid, orgId: uuid, channel: channelSchema });
 export * from "./flow";
@@ -55,3 +55,5 @@ export * from "./approvals";
 export * from "./rules";
 export * from "./agents";
 export * from "./admin";
+export * from "./email";
+export * from "./email-issues";

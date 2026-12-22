@@ -98,7 +98,7 @@ export class AutomationsController {
   constructor(@Inject(AutomationsService) private readonly s: AutomationsService) {}
   @Get() @Requires("automations.manage") list(@Auth() a: Org) { return this.s.list(a.orgId); }
   @Post() @Requires("automations.manage") create(@Auth() a: Org, @Body() b: unknown) { return this.s.create(a, automationBody.parse(b)); }
-  @Post("preview") @Requires("automations.manage") @HttpCode(200) preview(@Auth() a: Org, @Body() b: unknown) { return this.s.preview(a.orgId, automationBody.parse(b)); }
+  @Post("preview") @Requires("automations.manage") @HttpCode(200) preview(@Auth() a: Org, @Body() b: unknown) { return this.s.preview(a.orgId, automationBody.parse(b), a.userId); }
   @Put(":id") @Requires("automations.manage") update(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { return this.s.update(a, uuid.parse(id), automationBody.parse(b)); }
   @Patch(":id") @Requires("automations.manage") @HttpCode(204) async enable(@Auth() a: Org, @Param("id") id: string, @Body() b: unknown) { await this.s.setEnabled(a, uuid.parse(id), enabledBody.parse(b).enabled); }
   @Delete(":id") @Requires("automations.manage") @HttpCode(204) async remove(@Auth() a: Org, @Param("id") id: string) { await this.s.remove(a, uuid.parse(id)); }

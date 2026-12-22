@@ -1,6 +1,6 @@
 import { decryptSecret, encryptSecret, tenantClient, type PrismaClient } from "@exora/db";
-import { matches, MissingValue, renderTemplate, type Ctx } from "@exora/domain";
-import { actionSchema, triggerSchema, TOPICS, type Action, type RunDto } from "@exora/shared";
+import { matches, MissingValue, MissingVariables, renderEmail, renderTemplate, type Ctx } from "@exora/domain";
+import { actionSchema, EMAIL_LIMITS, triggerSchema, TOPICS, type Action, type RunDto } from "@exora/shared";
 import { z } from "zod";
 import { emailOptions, flagNeedsAttention } from "./connection-jobs";
 import { AuthError, PermanentError, type ConnectionCtx, type Connectors, type Secret } from "./connectors/types";
@@ -47,15 +47,53 @@ async function openConnection(deps: EngineDeps, orgId: string, id: string): Prom
   };
 }
 
+const dayText = () => new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "long", year: "numeric", timeZone: "Asia/Karachi" }).format(new Date());
+
+/**
+ * An email step: renders the saved template with what the event carries and puts the message in the email queue, where the email worker
+ * sends it. The step is "done" when the message is queued (the run log says "queued"); whether the provider accepts it shows in Email
+ * activity, because an automation must not claim a delivery nobody has confirmed. The same step key always makes the same message.
+ */
+async function performEmail(deps: EngineDeps, ev: EventIn, a: Extract<Action, { type: "send_email" }>, ctx: Ctx, key: string, createdBy: string | null, automationId: string): Promise<string> {
+  const db = tenantClient(deps.prisma, ev.orgId);
+  const idem = `auto:${key}`;
+  if (await db.emailMessage.findFirst({ where: { idempotencyKey: idem }, select: { id: true } })) return "Email already queued";
+  const [t, acct] = await Promise.all([db.emailTemplate.findUnique({ where: { id: a.templateId } }), db.connection.findUnique({ where: { id: a.accountId } })]);
+  if (!t) throw new PermanentError("The email template was deleted");
+  // Someone's own mailbox is theirs: an automation may use it only if that person made the automation. Company mailboxes are for everyone.
+  if (!acct || acct.status === "disconnected" || !acct.secretEnc || (acct.ownerUserId && acct.ownerUserId !== createdBy)) throw new PermanentError("The email account is not available any more");
+  if (acct.status !== "connected") throw new PermanentError(`${acct.label} needs to be reconnected`);
+  const customer = (ctx.customer ?? {}) as { name?: string; email?: string };
+  const to = (a.to === "customer" ? customer.email : a.to)?.trim().toLowerCase();
+  if (!to) throw new PermanentError("This customer has no email address, so nothing was sent");
+  const meta = acct.meta as { email?: string; from?: string };
+  const company = String((ctx.org as { name?: string } | undefined)?.name ?? "");
+  const maker = createdBy ? await deps.prisma.user.findUnique({ where: { id: createdBy }, select: { name: true } }) : null;   // "From" falls back to who made the rule, then the company
+  const values: Record<string, string> = { company_name: company, sender_name: acct.senderName ?? maker?.name ?? company, today: dayText(),
+    ...(customer.name ? { customer_name: customer.name } : {}), ...(customer.email ? { customer_email: customer.email } : {}), ...(typeof ctx.trackingUrl === "string" ? { tracking_url: ctx.trackingUrl } : {}) };
+  let out;
+  try { out = renderEmail({ subject: t.subject, bodyHtml: t.bodyHtml, bodyText: t.bodyText }, values); }
+  catch (e) { if (e instanceof MissingVariables) throw new PermanentError(`The template needs details this event does not have (${e.names.join(", ")}), so nothing was sent`); throw e; }
+  try {
+    await db.emailMessage.create({ data: { orgId: ev.orgId, connectionId: acct.id, provider: acct.provider, fromAddress: (meta.email ?? meta.from ?? "").toLowerCase(), fromName: acct.senderName, toAddresses: [to], subject: out.subject, bodyHtml: out.html, bodyText: out.text,
+      status: "queued", nextAttemptAt: new Date(), maxAttempts: EMAIL_LIMITS.maxAttempts, idempotencyKey: idem, templateId: t.id, automationId, source: "automation", sourceRef: key, createdBy } as never });
+  } catch (e) { if ((e as { code?: string }).code !== "P2002") throw e; }
+  return `Email queued for ${to}. Its delivery shows in Email activity`;
+}
+
 /** Runs one step. Returns a short note for the run log. A permanent failure throws PermanentError; anything else is retried. */
-async function perform(deps: EngineDeps, ev: EventIn, a: Action, ctx: Ctx, key: string): Promise<string> {
+async function perform(deps: EngineDeps, ev: EventIn, a: Action, ctx: Ctx, key: string, auto: { id: string; createdBy: string | null }): Promise<string> {
+  if (a.type === "send_email") {
+    try { return await performEmail(deps, ev, a, ctx, key, auto.createdBy, auto.id); }
+    catch (e) { if (e instanceof MissingValue) throw new PermanentError(`${e.message}, so nothing was sent`); throw e; }
+  }
   let c: ConnectionCtx;
   try {
     c = await openConnection(deps, ev.orgId, a.connectionId);
     switch (a.type) {
       case "send_message": {
         const to = renderTemplate(a.to, ctx), text = renderTemplate(a.text, ctx);
-        const email = c.provider === "gmail" || c.provider === "email_smtp" ? await emailOptions(deps.prisma, ev.orgId, { subject: a.subject ? renderTemplate(a.subject, ctx) : undefined, replyTo: a.replyTo ? renderTemplate(a.replyTo, ctx) : undefined }) : undefined;
+        const email = c.provider === "gmail" || c.provider === "email_smtp" || c.provider === "outlook" ? await emailOptions(deps.prisma, ev.orgId, { subject: a.subject ? renderTemplate(a.subject, ctx) : undefined, replyTo: a.replyTo ? renderTemplate(a.replyTo, ctx) : undefined }) : undefined;
         const r = await deps.connectors.send(c, { to, text, key, ...(email ? { email } : {}) });
         return `Sent to ${to || "the default chat"} (${r.id})`;
       }
@@ -65,7 +103,7 @@ async function perform(deps: EngineDeps, ev: EventIn, a: Action, ctx: Ctx, key: 
     }
   } catch (e) {
     if (e instanceof MissingValue) throw new PermanentError(`${e.message}, so nothing was sent`);
-    if (e instanceof AuthError) await flagNeedsAttention(deps.prisma, ev.orgId, a.connectionId, e.message);
+    if (e instanceof AuthError && "connectionId" in a) await flagNeedsAttention(deps.prisma, ev.orgId, a.connectionId, e.message);
     throw e;
   }
 }
@@ -103,7 +141,7 @@ export async function runAutomationsForEvent(deps: EngineDeps, ev: EventIn, fina
       if (steps.some((s) => s.index === i && s.status === "done")) continue;
       const a = acts.data[i]!;
       try {
-        const detail = await perform(deps, ev, a, ctx, `${run.id}:${i}`);
+        const detail = await perform(deps, ev, a, ctx, `${run.id}:${i}`, auto);
         steps.push({ index: i, type: a.type, status: "done", detail }); await save();
       } catch (e) {
         const message = e instanceof Error ? e.message : String(e);
