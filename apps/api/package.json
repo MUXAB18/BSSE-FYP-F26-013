@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "tsx watch src/main.ts",
     "start": "tsx src/main.ts",
+    "seed:automation": "tsx src/seed-automation-admin.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

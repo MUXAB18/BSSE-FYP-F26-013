@@ -1,13 +1,13 @@
 /**
- * The browser's connection to the Exora API (docs/AUTOMATION_API.md). Calls go to /api/automation/v1/..., a route on this app that adds the
- * automation console's own httpOnly session cookie's token and forwards them to the API. Scripts on the page never see a token. The company
+ * The browser's connection to the Exora API (docs/AUTOMATION_API.md). Calls go to /api/exora/..., a route on this app that asks Clerk for the
+ * signed-in person's session token (on the server) and forwards the call to the API. Scripts on the page never see an API token. The company
  * is named in X-Org-Id; the server checks membership on every call, so the header is a request, never proof.
  */
 export class ApiError extends Error {
   constructor(readonly status: number, message: string, readonly problems: string[] = []) { super(message); this.name = "ApiError"; }
 }
 
-export const BASE = "/api/automation/v1";
+export const BASE = "/api/exora";
 const ORG_KEY = "exora-automation-org";
 
 let activeOrg: string | null = null;

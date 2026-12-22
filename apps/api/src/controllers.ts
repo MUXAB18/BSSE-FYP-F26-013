@@ -32,7 +32,7 @@ export class AuthController {
   @Post("refresh") @Public() @HttpCode(200) async refresh(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return { tokens: await this.s.refresh(refreshBody.parse(b).refreshToken, meta(req)) }; }
   @Post("onboard") @UserOnly() @HttpCode(201) onboard(@Auth() a: AuthContext, @Body() b: unknown) { return this.s.onboard(a, onboardBody.parse(b).orgName); }
   @Post("logout") @UserOnly() @HttpCode(204) async logout(@Auth() a: AuthContext) { await this.s.logout(a); }
-  @Get("me") @UserOnly() me(@Auth() a: AuthContext) { return this.s.me(a.userId); }
+  @Get("me") @UserOnly() me(@Auth() a: AuthContext) { return this.s.me(a.userId, a.admin === true); }
   @Get("sessions") @UserOnly() sessions(@Auth() a: AuthContext) { return this.s.sessions(a.userId, a.sessionId); }
   @Delete("sessions/:id") @UserOnly() @HttpCode(204) async revoke(@Auth() a: AuthContext, @Param("id") id: string) { await this.s.revoke(a.userId, uuid.parse(id), "revoked by the user", a); }
   @Post("invites/accept") @Public() @HttpCode(200) accept(@Body() b: unknown, @MaybeAuth() a: AuthContext | undefined, @Req() req: Parameters<typeof meta>[0]) { return this.s.acceptInvite(acceptInviteBody.parse(b), a, meta(req)); }

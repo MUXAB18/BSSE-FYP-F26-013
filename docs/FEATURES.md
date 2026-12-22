@@ -268,7 +268,7 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-INT-05 | Receive customer messages (WhatsApp, Messenger, Instagram) into the CRM | C | todo | Needs a public webhook registered with Meta. Not started. |
 | F-INT-06 | Connections and Automations screens wired to the API | M | todo | The screens use the demo store today. |
 | F-INT-07 | Free-only mode: cost labels, daily caps kept under each provider's own limit, paid providers (WhatsApp) off by default | M | done | `FREE_ONLY` on by default. A send past the daily cap fails at once, is not retried, and a retried step counts once. |
-| F-AUT-11 | Automation console at `/automation` with its own email and password sign-in, apart from the Exora app | M | done | Signed out, the page shows its own sign-in. Its cookies do not open the Exora app and the Exora app's login does not open it. Sign-out ends the API session. Parallel calls renew an expired token once. `/automationengine` redirects. Not built: password reset, verification, two-factor. |
+| F-AUT-11 | Automation console at `/automation`, signed in with Clerk; only administrators create or change automations | M | done | Signed out, the page shows its own sign-in (Clerk, no sign-up). Administrators are the emails in `AUTOMATION_ADMINS`; the API refuses create, edit, publish and rule changes from anyone else (403) and the screens show "View only". Running, approving and the queue stay with the roles. A password account with an administrator's email is not an administrator. `/automationengine` redirects. Replaced the separate email and password sign-in (ADR-033, ADR-035). Not built: editing the administrator list on screen, per-company administrators. |
 
 ### Proposed additions (December 2026)
 

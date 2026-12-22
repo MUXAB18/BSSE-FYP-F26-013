@@ -1,7 +1,7 @@
 import { type CanActivate, type ExecutionContext, ForbiddenException, Inject, Injectable, SetMetadata, UnauthorizedException, createParamDecorator } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { PrismaClient } from "@exora/db";
-import { can, uuid, type Permission, type Role } from "@exora/shared";
+import { can, isAdminOnly, uuid, type Permission, type Role } from "@exora/shared";
 import { verifyAccess } from "./security";
 import { CONFIG, PRISMA, type ApiConfig } from "./tokens";
 
@@ -14,7 +14,8 @@ export const UserOnly = () => SetMetadata(USER_ONLY, true);
 export const Requires = (p: Permission) => SetMetadata(PERMISSION, p);
 export const ROUTE_META = { PUBLIC, USER_ONLY, PERMISSION };
 
-export interface AuthContext { userId: string; sessionId: string; provider?: "clerk" | "legacy"; orgId: string | null; role: Role | null; ip: string | null; userAgent: string | null; }
+/** `admin`: signed in with Clerk and listed in AUTOMATION_ADMINS. */
+export interface AuthContext { userId: string; sessionId: string; provider?: "clerk" | "legacy"; admin?: boolean; orgId: string | null; role: Role | null; ip: string | null; userAgent: string | null; }
 type Req = { headers: Record<string, string | undefined>; ip?: string; exoraAuth?: AuthContext };
 
 /**
@@ -47,16 +48,17 @@ export class AuthGuard implements CanActivate {
     // Same answer for "not a member" and "no such organisation": nothing leaks about which exist.
     if (!m || m.status !== "active") throw new ForbiddenException("You do not have access to this organisation");
     if (!can(m.role, permission!)) throw new ForbiddenException("Your role cannot do this");
+    if (this.config.automationAdmins && isAdminOnly(permission!) && !auth.admin) throw new ForbiddenException("Only an administrator can create or change automations");
     req.exoraAuth = { ...auth, orgId: org.data, role: m.role, ...base };
     return true;
   }
 
-  private async authenticate(req: Req): Promise<{ userId: string; sessionId: string; provider: "clerk" | "legacy" } | null> {
+  private async authenticate(req: Req): Promise<{ userId: string; sessionId: string; provider: "clerk" | "legacy"; admin: boolean } | null> {
     const h = req.headers.authorization;
     if (!h?.startsWith("Bearer ")) return null;
     if (this.config.clerk) {
       const c = await this.config.clerk.verify(h.slice(7));
-      if (c) { const userId = await this.userForClerk(c.clerkUserId); return userId ? { userId, sessionId: c.sessionId, provider: "clerk" } : null; }
+      if (c) { const u = await this.userForClerk(c.clerkUserId); return u ? { userId: u.id, sessionId: c.sessionId, provider: "clerk", admin: this.isAdmin(u.email) } : null; }
     }
     if (this.config.legacyAuth === false) return null;
     const claims = await verifyAccess(this.config.jwtSecret, h.slice(7));
@@ -64,13 +66,19 @@ export class AuthGuard implements CanActivate {
     const s = await this.prisma.session.findUnique({ where: { id: claims.sessionId } });
     // A revoked session stops working at once, not when its 15 minute token runs out.
     if (!s || s.revokedAt || s.userId !== claims.userId) return null;
-    return { ...claims, provider: "legacy" };
+    return { ...claims, provider: "legacy", admin: false };
+  }
+
+  /** An administrator is a Clerk user whose email (verified by Clerk when the account was linked) is on the list. */
+  private isAdmin(email: string | null): boolean {
+    const e = email?.toLowerCase();
+    return !!e && !!this.config.automationAdmins?.some((a) => a.toLowerCase() === e);
   }
 
   /** The local user for a Clerk user. The first time someone appears they are linked to an existing account with the same verified email, or created with no organisation (they set one up on first sign-in). */
-  private async userForClerk(clerkUserId: string): Promise<string | null> {
-    const known = await this.prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } });
-    if (known) return known.id;
+  private async userForClerk(clerkUserId: string): Promise<{ id: string; email: string | null } | null> {
+    const known = await this.prisma.user.findUnique({ where: { clerkUserId }, select: { id: true, email: true } });
+    if (known) return known;
     if (!this.config.clerk) return null;
     try {
       const p = await this.config.clerk.profile(clerkUserId);
@@ -78,12 +86,14 @@ export class AuthGuard implements CanActivate {
       if (byEmail) {
         // Another Clerk user already owns this account: refuse rather than share it.
         if (byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) return null;
-        return (await this.prisma.user.update({ where: { id: byEmail.id }, data: { clerkUserId } })).id;
+        const linked = await this.prisma.user.update({ where: { id: byEmail.id }, data: { clerkUserId } });
+        return { id: linked.id, email: linked.email };
       }
-      return (await this.prisma.user.create({ data: { name: p.name, email: p.email, clerkUserId } })).id;
+      const made = await this.prisma.user.create({ data: { name: p.name, email: p.email, clerkUserId } });
+      return { id: made.id, email: made.email };
     } catch (e) {
       // Two first requests at once: the other one created the row.
-      if ((e as { code?: string }).code === "P2002") return (await this.prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } }))?.id ?? null;
+      if ((e as { code?: string }).code === "P2002") return (await this.prisma.user.findUnique({ where: { clerkUserId }, select: { id: true, email: true } })) ?? null;
       return null;
     }
   }

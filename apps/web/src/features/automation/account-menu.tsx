@@ -9,7 +9,7 @@ import { useSession } from "@/lib/automation/session";
 
 /** The signed-in person in the automation console's top bar: who they are and where, a dark mode switch, and sign out. */
 export function AccountMenu() {
-  const { state, role, orgName, signOut } = useSession();
+  const { state, role, orgName, canEdit, signOut } = useSession();
   const { open, setOpen, box } = usePopover();
   const [theme, setTheme] = usePref("theme");
   const [busy, setBusy] = useState(false);
@@ -26,7 +26,7 @@ export function AccountMenu() {
         <div className="glass-strong absolute top-full right-0 z-30 mt-2 w-[min(300px,calc(100vw-32px))] rounded-[24px] p-2">
           <div className="flex items-center gap-3 rounded-[18px] bg-sunken p-3">
             <Avatar name={name} size={48} />
-            <div className="min-w-0"><p className="truncate font-semibold">{name}</p><p className="truncate text-[13px] text-muted capitalize">{role?.replace(/_/g, " ")} · {orgName}</p><p className="truncate text-[12px] text-muted">{email}</p></div>
+            <div className="min-w-0"><p className="truncate font-semibold">{name}</p><p className="truncate text-[13px] text-muted capitalize">{role?.replace(/_/g, " ")} · {orgName}</p><p className="truncate text-[12px] font-semibold">{canEdit ? "Administrator" : "View only"}</p><p className="truncate text-[12px] text-muted">{email}</p></div>
           </div>
           <ul className="mt-2">
             <li><button type="button" role="switch" aria-checked={dark} onClick={() => setTheme(dark ? "" : "dark")} className={row}>

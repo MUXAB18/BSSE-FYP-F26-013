@@ -18,6 +18,7 @@
     "db:deploy": "npm run db:deploy --workspace=@exora/db",
     "db:generate": "npm run db:generate --workspace=@exora/db",
     "db:seed": "npm run db:seed --workspace=@exora/db",
+    "db:seed:automation": "npm run seed:automation --workspace=@exora/api",
     "test:server": "npm test --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/workflow --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
     "typecheck:server": "npm run typecheck --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/workflow --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
     "postinstall": "npm run db:generate --workspace=@exora/db",

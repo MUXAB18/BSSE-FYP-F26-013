@@ -36,4 +36,16 @@ Clerk proves who a person is. Exora still decides what they may do: organisation
 
 ## The automation console is a separate sign-in
 
+> Superseded by the next section (ADR-035): the console now signs in with Clerk. What follows is kept as the record of the first design.
+
 `/automation` does not use Clerk. It signs in with an email and password through the API's password routes (see ADR-033), with its own cookies `exora_auto_access`, `exora_auto_refresh` and `exora_auto_keep`. So `AUTH_LEGACY` is no longer only a development leftover: in production set `AUTH_LEGACY=1` if the console is used, and `AUTOMATION_SIGNUP=1` only if accounts may be created from its sign-in screen. Clerk users and automation accounts are different `users` rows (different emails); the API accepts both kinds of token. Deleting the password routes would remove the console's sign-in.
+
+## The automation console signs in with Clerk, and only administrators edit
+
+`/automation` uses the same Clerk as the rest of the app (`<SignIn routing="hash">` inside its own card, no sign-up link) and calls the API through `/api/exora`. Anyone who can sign in and belongs to a company can look at automations; only an administrator can create or change them (ADR-035).
+
+- **Administrators:** `AUTOMATION_ADMINS` in the API's `.env`, comma separated emails. Development defaults to `admin@exora.com`. Production has no default: set it, or nobody can edit (blank means nobody there; blank in development uses the default). Only code that builds the API without the option, such as the tests, gets no extra rule.
+- **Create the administrator in Clerk yourself** (the repo never holds the password): Clerk dashboard, your application, Users, Create user, with the email on the list and a password you choose. Creating it in the dashboard avoids the email verification code, which matters when the address is not a real inbox. Then run `npm run db:deploy` and `npm run db:seed:automation` once so that email owns the demo company, and start the API with `CLERK_SECRET_KEY` set (the API needs it to check the token; without it the console says the server did not accept the sign-in).
+- **First sign-in:** the API links the Clerk user to the seeded row by verified email. A person with no company sees "set up your company" if they are an administrator, otherwise a note to ask for an invite.
+- **Why only Clerk sessions count:** a password account's email is not verified, so the legacy routes can never make someone an administrator.
+- **Production:** turn off public sign-up in Clerk (Restrictions) or invite only; the edit limit holds either way, but you do not want strangers in the app. Claim the Clerk application first if it is still a keyless development one (`npx clerk@latest auth login`).

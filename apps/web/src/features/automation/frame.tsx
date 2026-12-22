@@ -10,15 +10,16 @@ import { SessionProvider, useSession } from "@/lib/automation/session";
 import { ToastProvider } from "@/lib/automation/toast";
 import { AccountMenu } from "./account-menu";
 import { AUTOMATION_NAV, isActive } from "./nav";
+import { Blocked } from "./blocked";
 import { AutomationSignIn } from "./sign-in";
 
 /**
- * The console's outer frame, at /automation. It is its own app: its own session and sign-in (not the Exora app's), its own top bar and the sidebar.
- * Everything below `Console` can assume a signed-in company.
+ * The console's outer frame, at /automation. It is its own app: its own sign-in screen (Clerk, no sign-up), its own top bar and the sidebar.
+ * Everything below `Console` can assume a signed-in company. Only an administrator can change anything; others see the same screens read-only.
  */
-export function AutomationFrame({ children, knownSignedOut }: { children: ReactNode; knownSignedOut?: boolean }) {
+export function AutomationFrame({ children }: { children: ReactNode }) {
   return (
-    <SessionProvider knownSignedOut={knownSignedOut}>
+    <SessionProvider>
       <ToastProvider>
         <Gate>{children}</Gate>
       </ToastProvider>
@@ -56,6 +57,7 @@ function Gate({ children }: { children: ReactNode }) {
     );
   }
   if (s.state.phase === "signed-out") return <AutomationSignIn />;
+  if (s.state.phase === "blocked") return <Centered><Blocked reason={s.state.reason} me={s.state.reason === "no-company" ? s.state.me : undefined} /></Centered>;
   return <Console>{children}</Console>;
 }
 
@@ -81,7 +83,7 @@ function Console({ children }: { children: ReactNode }) {
 
 function Layout({ children }: { children: ReactNode }) {
   const path = usePathname();
-  const { can, state, role, orgName, switchCompany } = useSession();
+  const { can, state, role, orgName, canEdit, switchCompany } = useSession();
   const [open, setOpen] = useState(false);
   const groups = AUTOMATION_NAV.map((g) => ({ ...g, items: g.items.filter((i) => !i.needs || can(i.needs)) })).filter((g) => g.items.length);
   const current = groups.flatMap((g) => g.items).find((i) => isActive(path, i.href));
@@ -115,6 +117,8 @@ function Layout({ children }: { children: ReactNode }) {
         <div className="mb-3 rounded-[20px] bg-surface p-3">
           <p className="truncate text-[14px] font-semibold">{orgName}</p>
           <p className="text-[12px] text-muted capitalize">{role?.replace(/_/g, " ")}</p>
+          <p className={`mt-2 inline-block rounded-full px-2.5 py-1 text-[11px] font-semibold ${canEdit ? "bg-ok-soft text-ok-ink" : "bg-sunken text-muted"}`}>{canEdit ? "Administrator" : "View only"}</p>
+          {!canEdit && <p className="mt-1.5 text-[12px] leading-snug text-muted">Only an administrator can create or change automations.</p>}
           {companies.length > 1 && (
             <label className="mt-2 block"><span className="sr-only">Switch company</span>
               <select aria-label="Switch company" value={state.phase === "ready" ? state.orgId : ""} onChange={(e) => switchCompany(e.target.value)} className="field field-soft min-h-9! text-[13px]">

@@ -5,6 +5,12 @@ export const FLOW = Symbol("FLOW");
 export interface ApiConfig {
   /** Clerk is the sign-in provider when this is set. Memberships and roles stay in our database. */
   clerk?: import("./clerk").ClerkVerifier;
+  /**
+   * Email addresses of the administrators: the only people who may create or change automations (see ADMIN_ONLY_PERMISSIONS in @exora/shared).
+   * Absent: no extra rule, the roles decide. Present, even if empty: nobody else may, whatever their role, so an empty list means nobody can.
+   * Only a Clerk sign-in counts (its email is verified); a password account never does.
+   */
+  automationAdmins?: string[];
   /** Password sign-in, sign-up and refresh with our own tokens. On by default outside production; the Clerk cutover turns it off. */
   legacyAuth?: boolean;
   /** Signs access tokens. At least 32 random characters; keep it out of git. */

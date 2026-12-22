@@ -1,24 +1,31 @@
 "use client";
 
+import { useAuth, useClerk } from "@clerk/nextjs";
+import { isAdminOnly } from "@exora/shared";
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
 import { api, ApiError, orgStore } from "./api";
 import { roleCan, type Permission } from "./permissions";
 import type { Me } from "./types";
 
-type State =
+/** `blocked`: signed in with Clerk, but there is nothing to show. `no-company`: not a member of any company yet. `unverified`: the API did not accept the sign-in. */
+type Fetched =
   | { phase: "loading" }
-  | { phase: "signed-out" }
   | { phase: "unreachable"; message: string }
+  | { phase: "blocked"; reason: "no-company"; me: Me }
+  | { phase: "blocked"; reason: "unverified" }
   | { phase: "ready"; me: Me; orgId: string };
+type State = Fetched | { phase: "signed-out" };
 
 interface Session {
   state: State;
   /** Role in the active company, and whether it holds a permission. The API checks again on every call. */
   role: string | null;
   orgName: string | null;
+  /** May create and change automations: an administrator (the API's list), or the server has no such list. Edit permissions need both this and the role. */
+  canEdit: boolean;
   can: (p: Permission) => boolean;
   switchCompany: (orgId: string) => void;
-  /** Ends this console's session on the server, then shows the sign-in screen. */
+  /** Ends the Clerk session, then shows the sign-in screen. */
   signOut: () => Promise<void>;
   retry: () => void;
 }
@@ -30,53 +37,58 @@ export const useSession = () => {
 };
 
 /**
- * Who is signed in and which company they are acting in. The console has its own sign-in (its own cookies, /api/automation/session); this
- * only asks the API who the cookie belongs to. `knownSignedOut` is the server's hint that there is no cookie at all, so the sign-in screen
- * shows at once instead of after a blank loading state.
+ * Who is signed in and which company they are acting in. Clerk signs people in (the same Clerk as the Exora app); this only asks the API who the
+ * Clerk session belongs to and what they may do here. Nothing is shown for a signed-out visitor except the sign-in.
  */
-export function SessionProvider({ children, knownSignedOut = false }: { children: ReactNode; knownSignedOut?: boolean }) {
-  const [state, setState] = useState<State>(knownSignedOut ? { phase: "signed-out" } : { phase: "loading" });
+export function SessionProvider({ children }: { children: ReactNode }) {
+  const { isLoaded, isSignedIn, userId } = useAuth();
+  const clerk = useClerk();
+  // The answer is kept with the Clerk user it was for, so a different person signing in never sees the last person's company.
+  const [fetched, setFetched] = useState<{ user: string; r: Fetched } | null>(null);
   const [attempt, setAttempt] = useState(0);
 
-  const settle = useCallback((me: Me, wanted: string | null) => {
+  const settle = useCallback((user: string, me: Me, wanted: string | null) => {
     const chosen = me.memberships.find((m) => m.orgId === wanted) ?? me.memberships[0];
-    if (!chosen) { orgStore.set(null); setState({ phase: "signed-out" }); return; }
+    if (!chosen) { orgStore.set(null); setFetched({ user, r: { phase: "blocked", reason: "no-company", me } }); return; }
     orgStore.set(chosen.orgId);
-    setState({ phase: "ready", me, orgId: chosen.orgId });
+    setFetched({ user, r: { phase: "ready", me, orgId: chosen.orgId } });
   }, []);
 
   useEffect(() => {
-    if (knownSignedOut && attempt === 0) return;
+    if (!isLoaded || !isSignedIn || !userId) return;
     let live = true;
-    api.get<Me>("/auth/me").then((me) => { if (live) settle(me, orgStore.remembered()); }).catch((e) => {
+    api.get<Me>("/auth/me").then((me) => { if (live) settle(userId, me, orgStore.remembered()); }).catch((e) => {
       if (!live) return;
-      if (e instanceof ApiError && e.status === 401) setState({ phase: "signed-out" });
-      else setState({ phase: "unreachable", message: e instanceof ApiError ? e.message : "The Exora server did not answer." });
+      const r: Fetched = e instanceof ApiError && e.status === 401 ? { phase: "blocked", reason: "unverified" } : { phase: "unreachable", message: e instanceof ApiError ? e.message : "The Exora server did not answer." };
+      setFetched({ user: userId, r });
     });
     return () => { live = false; };
-  }, [attempt, settle, knownSignedOut]);
+  }, [isLoaded, isSignedIn, userId, attempt, settle]);
 
+  // The API turned a call down as not signed in, though Clerk says someone is: treat it as an unverified sign-in rather than showing stale data.
   useEffect(() => {
-    const out = () => setState((s) => (s.phase === "ready" ? { phase: "signed-out" } : s));
+    const out = () => setFetched((f) => (f && f.r.phase === "ready" ? { user: f.user, r: { phase: "blocked", reason: "unverified" } } : f));
     window.addEventListener("exora:signed-out", out);
     return () => window.removeEventListener("exora:signed-out", out);
   }, []);
 
+  const state = useMemo<State>(
+    () => (!isLoaded ? { phase: "loading" } : !isSignedIn ? { phase: "signed-out" } : fetched && fetched.user === userId ? fetched.r : { phase: "loading" }),
+    [isLoaded, isSignedIn, userId, fetched],
+  );
+
   const value = useMemo<Session>(() => {
     const m = state.phase === "ready" ? state.me.memberships.find((x) => x.orgId === state.orgId) : undefined;
     const role = m?.role ?? null;
+    const canEdit = state.phase === "ready" && state.me.canEditAutomations;
     return {
-      state, role, orgName: m?.orgName ?? null,
-      can: (p) => roleCan(role, p),
-      switchCompany(orgId) { if (state.phase === "ready") settle(state.me, orgId); },
-      retry() { setState({ phase: "loading" }); setAttempt((n) => n + 1); },
-      async signOut() {
-        await fetch("/api/automation/session", { method: "DELETE", headers: { "x-exora-client": "web" } }).catch(() => undefined);
-        orgStore.set(null);
-        setState({ phase: "signed-out" });
-      },
+      state, role, orgName: m?.orgName ?? null, canEdit,
+      can: (p) => roleCan(role, p) && (!isAdminOnly(p) || canEdit),
+      switchCompany(orgId) { if (state.phase === "ready" && userId) settle(userId, state.me, orgId); },
+      async signOut() { orgStore.set(null); setFetched(null); await clerk.signOut({ redirectUrl: "/automation" }); },
+      retry() { setFetched(null); setAttempt((n) => n + 1); },
     };
-  }, [state, settle]);
+  }, [state, settle, clerk, userId]);
 
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }

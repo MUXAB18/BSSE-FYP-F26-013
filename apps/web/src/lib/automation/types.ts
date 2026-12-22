@@ -60,7 +60,8 @@ export interface Analytics {
   schedules: { status: string; total: number; avgLateMs: number | null }[]; webhooks: Record<string, number>;
 }
 export interface Connection { id: string; provider: string; label: string | null; status: string; meta?: unknown; lastCheckedAt: string | null; lastError: string | null; createdAt: string }
-export interface Me { user: { id: string; name: string; email: string }; memberships: { orgId: string; orgName: string; role: string }[] }
+/** `admin`: on the administrator list. `canEditAutomations`: may create and change automations (an administrator, or the server has no such list). Both only decide what to show; the API checks every call. */
+export interface Me { user: { id: string; name: string; email: string }; memberships: { orgId: string; orgName: string; role: string }[]; admin: boolean; canEditAutomations: boolean }
 
 /** A node type as the editor needs it (GET /v1/node-types). Mirrors CatalogEntry in @exora/workflow. */
 export type SchemaDto = { kind: "string" | "number" | "boolean" | "datetime" | "any" } | { kind: "array"; items: SchemaDto } | { kind: "object"; fields: Record<string, { schema: SchemaDto; required: boolean; description?: string }> };

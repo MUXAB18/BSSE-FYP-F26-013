@@ -13,9 +13,13 @@ const prisma = createClient();
 const clerkKey = process.env.CLERK_SECRET_KEY;
 const legacyAuth = process.env.NODE_ENV === "production" ? process.env.AUTH_LEGACY === "1" : process.env.AUTH_LEGACY !== "0";
 if (!clerkKey && !legacyAuth) throw new Error("No way to sign in: set CLERK_SECRET_KEY, or AUTH_LEGACY=1");
+// The only people who may create or change automations. A blank value (as in .env.example) means "not set": development then uses the demo administrator,
+// production has none, so nobody can until AUTOMATION_ADMINS names them.
+const automationAdmins = (process.env.AUTOMATION_ADMINS?.trim() || (process.env.NODE_ENV === "production" ? "" : "admin@exora.com")).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 const app = await createApp(prisma, {
   jwtSecret,
   legacyAuth,
+  automationAdmins,
   ...(clerkKey ? { clerk: createClerkVerifier({ secretKey: clerkKey, ...(process.env.CLERK_JWT_KEY ? { jwtKey: process.env.CLERK_JWT_KEY } : {}), authorizedParties: (process.env.CLERK_AUTHORIZED_PARTIES ?? "").split(",").map((s) => s.trim()).filter(Boolean) }) } : {}),
   trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track",
   webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3001",
