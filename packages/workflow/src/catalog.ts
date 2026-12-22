@@ -19,6 +19,9 @@ export interface CatalogEntry {
   sideEffect: SideEffect; permission: string | null; timeoutMs: number; retry: RetryPolicy;
   /** True when the engine runs it, or a handler is registered at the right version. Only these can be published. */
   runnable: boolean;
+  /** Present on nodes that read or change business data through an existing service. */
+  connector: NodeDefinition["connector"] | null;
+  requiresApproval: boolean;
   summary: { input: string; output: string };
 }
 
@@ -40,6 +43,7 @@ export function nodeCatalog(defs: DefinitionRegistry, impls: ImplementationRegis
       inputSchema: d.input, outputSchema, outputDependsOnConfig, exprFields: d.exprFields ?? [],
       sideEffect: d.sideEffect, permission: d.permission ?? null, timeoutMs: d.timeoutMs, retry: d.retry,
       runnable: d.execution === "engine" || (!!impl && impl.version === d.version),
+      connector: d.connector ?? null, requiresApproval: !!d.requiresApproval,
       summary: { input: describe(d.input), output: describe(outputSchema) },
     };
   });

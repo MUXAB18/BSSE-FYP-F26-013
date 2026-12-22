@@ -55,7 +55,7 @@ export class InvoicesService {
 
   async list(orgId: string, q: z.infer<typeof invoiceListQuery>) {
     const rows = await this.db(orgId).invoice.findMany({
-      where: q.customerId ? { order: { customerId: q.customerId } } : {},
+      where: { ...(q.customerId ? { order: { customerId: q.customerId } } : {}), ...(q.orderId ? { orderId: q.orderId } : {}) },
       include: this.include, orderBy: [{ dueDate: { sort: "asc", nulls: "last" } }, { createdAt: "asc" }], take: 500,
     } as never) as unknown as NonNullable<Awaited<ReturnType<InvoicesService["load"]>>>[];
     const items = rows.map((r) => this.dto(r)).filter((d) => !q.status || d.status === q.status).slice(0, q.limit);
@@ -68,30 +68,42 @@ export class InvoicesService {
     return this.dto(i);
   }
 
-  async create(a: Actor, b: z.infer<typeof createInvoiceBody>) {
+  /** The invoice an earlier call with the same idempotency key made, if any. Callers hold the row lock the work needs, so two calls with one key cannot both pass. */
+  private async priorByKey(tx: Tx, orgId: string, action: string, key: string) {
+    return tx.auditLog.findFirst({ where: { orgId, action, entity: "invoice", meta: { path: ["idempotencyKey"], equals: key } }, select: { entityId: true } });
+  }
+
+  /** `opts.idempotencyKey` is optional: automation passes its per-step key so a retried step returns the first invoice instead of a second one. */
+  async create(a: Actor, b: z.infer<typeof createInvoiceBody>, opts: { idempotencyKey?: string } = {}) {
     return this.tx(a.orgId, async (tx) => {
       // Lock the order so two invoices created together get different numbers.
       const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM orders WHERE id = ${b.orderId}::uuid AND org_id = ${a.orgId}::uuid FOR UPDATE`;
       if (!locked.length) throw new NotFoundException("Order not found");
+      if (opts.idempotencyKey) { const prior = await this.priorByKey(tx, a.orgId, "invoice.created", opts.idempotencyKey); if (prior) return this.dto((await this.load(tx, a.orgId, prior.entityId))!); }
       const order = await tx.order.findFirstOrThrow({ where: { id: b.orderId, orgId: a.orgId } });
       const existing = await tx.invoice.findMany({ where: { orderId: order.id, orgId: a.orgId }, select: { seq: true, amountMinor: true } });
       const planned = existing.reduce((t, x) => t + x.amountMinor, 0n) + BigInt(b.amountMinor);
       if (order.totalAmountMinor > 0n && planned > order.totalAmountMinor) throw new UnprocessableEntityException("The invoices of this order would add up to more than the order value");
       const seq = existing.reduce((m, x) => Math.max(m, x.seq), 0) + 1;
       const row = await tx.invoice.create({ data: { orgId: a.orgId, orderId: order.id, seq, label: b.label, amountMinor: BigInt(b.amountMinor), currency: order.currency, dueDate: b.dueDate ? new Date(`${b.dueDate}T00:00:00Z`) : null, beforeShipment: b.beforeShipment } });
-      await audit(tx, { orgId: a.orgId, actorUserId: a.userId, action: "invoice.created", entity: "invoice", entityId: row.id, meta: { orderId: order.id, seq } });
+      await audit(tx, { orgId: a.orgId, actorUserId: a.userId, action: "invoice.created", entity: "invoice", entityId: row.id, meta: { orderId: order.id, seq, ...(opts.idempotencyKey ? { idempotencyKey: opts.idempotencyKey } : {}) } });
       return this.dto((await this.load(tx, a.orgId, row.id))!);
     });
   }
 
   /** Notes that the invoice, or a reminder for it, was prepared. A paid invoice needs neither. */
-  async send(a: Actor, id: string, reminder: boolean) {
+  async send(a: Actor, id: string, reminder: boolean, opts: { idempotencyKey?: string } = {}) {
     return this.tx(a.orgId, async (tx) => {
+      if (opts.idempotencyKey) {
+        const locked = await tx.$queryRaw<{ id: string }[]>`SELECT id FROM invoices WHERE id = ${id}::uuid AND org_id = ${a.orgId}::uuid FOR UPDATE`;
+        if (!locked.length) throw new NotFoundException("Invoice not found");
+        if (await this.priorByKey(tx, a.orgId, reminder ? "invoice.reminder" : "invoice.sent", opts.idempotencyKey)) return this.dto((await this.load(tx, a.orgId, id))!);
+      }
       const i = await this.load(tx, a.orgId, id);
       if (!i) throw new NotFoundException("Invoice not found");
       if (owedMinor(this.facts(i)) === 0) throw new ConflictException("This invoice is already paid");
       await tx.invoiceSend.create({ data: { orgId: a.orgId, invoiceId: id, reminder, sentBy: a.userId } });
-      await audit(tx, { orgId: a.orgId, actorUserId: a.userId, action: reminder ? "invoice.reminder" : "invoice.sent", entity: "invoice", entityId: id });
+      await audit(tx, { orgId: a.orgId, actorUserId: a.userId, action: reminder ? "invoice.reminder" : "invoice.sent", entity: "invoice", entityId: id, ...(opts.idempotencyKey ? { meta: { idempotencyKey: opts.idempotencyKey } } : {}) });
       return this.dto((await this.load(tx, a.orgId, id))!);
     });
   }

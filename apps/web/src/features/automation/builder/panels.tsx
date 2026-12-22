@@ -176,6 +176,13 @@ export function NodeInspector(p: InspectorProps) {
               <dt className="text-muted">Effect</dt><dd>{titleCase(def.sideEffect)}</dd>
               <dt className="text-muted">Permission</dt><dd>{perm ?? "None needed"}</dd>
             </dl>
+            {def.connector && (
+              <div className="rounded-field bg-sunken px-3 py-2 text-[12px]">
+                <p><b>{def.connector.effect === "write" ? "Changes business data" : "Reads business data"}</b> through {def.connector.backedBy}.</p>
+                <p className="mt-0.5 text-muted">{def.connector.idempotency}{def.connector.maxItems ? ` Returns at most ${def.connector.maxItems} items.` : ""}</p>
+                {def.requiresApproval && <p className="mt-1 font-semibold text-warn-ink">Needs an approved Human approval earlier on every path. The server refuses to publish otherwise.</p>}
+              </div>
+            )}
             <p className="text-[12px] text-muted">Timeout and retry belong to the node type, not to a single workflow, so they are shown here but not editable.</p>
           </section>
         )}

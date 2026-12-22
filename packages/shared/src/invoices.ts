@@ -67,6 +67,7 @@ export const idempotencyKeySchema = z.string().trim().min(8).max(100);
 export const invoiceListQuery = z.object({
   status: invoiceStatusSchema.optional(),
   customerId: z.string().uuid().optional(),
+  orderId: z.string().uuid().optional(),
   limit: z.coerce.number().int().min(1).max(200).default(100),
 }).strict();
 

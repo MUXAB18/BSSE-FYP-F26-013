@@ -67,6 +67,6 @@ export type SchemaDto = { kind: "string" | "number" | "boolean" | "datetime" | "
 export interface CatalogNode {
   type: string; version: number; name: string; description: string; category: "trigger" | "processing" | "conditional" | "action" | "approval" | "terminal";
   inputs: string[]; outputs: string[]; configSchema: Record<string, unknown>; configDefaults: Record<string, unknown> | null; inputSchema: SchemaDto; outputSchema: SchemaDto; outputDependsOnConfig: boolean;
-  exprFields: string[]; sideEffect: "none" | "read" | "write" | "external"; permission: string | null; timeoutMs: number; retry: { maxAttempts: number; backoff: string; initialMs: number; maxMs: number }; runnable: boolean; summary: { input: string; output: string };
+  exprFields: string[]; sideEffect: "none" | "read" | "write" | "external"; permission: string | null; connector?: { id: string; operation: string; effect: "read" | "write"; approval: "none" | "required"; idempotency: string; maxItems?: number; backedBy: string } | null; requiresApproval?: boolean; timeoutMs: number; retry: { maxAttempts: number; backoff: string; initialMs: number; maxMs: number }; runnable: boolean; summary: { input: string; output: string };
 }
 export interface ValidationResult { ok: boolean; errors: number; warnings: number; issues: Issue[] }

@@ -29,7 +29,11 @@ export class AuthService {
     return { accessToken: await signAccess(this.config.jwtSecret, { userId, sessionId }), refreshToken, expiresIn: ACCESS_TTL_SECONDS };
   }
 
+  /** Password sign-in and our own tokens exist only while legacyAuth is on. With Clerk they are gone and the routes answer 404. */
+  private legacyOnly() { if (this.config.legacyAuth === false) throw new NotFoundException("Sign in with Clerk"); }
+
   async signup(b: { name: string; email: string; password: string; orgName: string }, ctx: Pick<AuthContext, "ip" | "userAgent">) {
+    this.legacyOnly();
     const passwordHash = await hashPassword(b.password);
     try {
       return await this.prisma.$transaction(async (tx) => {
@@ -47,6 +51,7 @@ export class AuthService {
   }
 
   async login(b: { email: string; password: string }, ctx: Pick<AuthContext, "ip" | "userAgent">) {
+    this.legacyOnly();
     const acct = `acct:${b.email}`, ip = `ip:${ctx.ip}`;
     if (this.failuresByAccount.blocked(acct) || this.failuresByIp.blocked(ip)) throw new HttpException("Too many attempts. Try again in a few minutes.", 429);
     const user = await this.prisma.user.findUnique({ where: { email: b.email } });
@@ -66,6 +71,7 @@ export class AuthService {
    * copied, so the whole session is revoked and both the thief and the owner must sign in again.
    */
   async refresh(token: string, ctx: Pick<AuthContext, "ip" | "userAgent">): Promise<Tokens> {
+    this.legacyOnly();
     const row = await this.prisma.refreshToken.findUnique({ where: { tokenHash: sha256(token) }, include: { session: true } });
     if (!row || row.session.revokedAt || row.expiresAt < new Date()) throw new UnauthorizedException("Sign in again");
     const taken = await this.prisma.refreshToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
@@ -77,7 +83,8 @@ export class AuthService {
     return this.prisma.$transaction(async (tx) => { await tx.session.update({ where: { id: row.sessionId }, data: { lastUsedAt: new Date() } }); return this.tokensFor(tx, row.session.userId, row.sessionId); });
   }
 
-  async logout(a: AuthContext) { await this.revoke(a.userId, a.sessionId, "signed out", a); }
+  /** A Clerk session is ended by Clerk in the browser; there is nothing to revoke here. */
+  async logout(a: AuthContext) { if (a.provider === "clerk") return; await this.revoke(a.userId, a.sessionId, "signed out", a); }
   async revoke(userId: string, sessionId: string, why: string, ctx: Pick<AuthContext, "ip" | "userAgent">) {
     const r = await this.prisma.session.updateMany({ where: { id: sessionId, userId, revokedAt: null }, data: { revokedAt: new Date(), revokedWhy: why } });
     if (r.count) await audit(this.prisma, { actorUserId: userId, action: "auth.session_revoked", entity: "session", entityId: sessionId, meta: { why }, ...ctx });
@@ -93,6 +100,16 @@ export class AuthService {
     const rows = await this.prisma.membership.findMany({ where: { userId, status: "active" }, include: { org: true } });
     return rows.map((m) => ({ orgId: m.orgId, orgName: m.org.name, role: m.role }));
   }
+  /** First sign-in with Clerk: the person has no company yet. This creates theirs and makes them its owner. Only for someone with no active membership. */
+  async onboard(a: AuthContext, orgName: string) {
+    return this.prisma.$transaction(async (tx) => {
+      if (await tx.membership.findFirst({ where: { userId: a.userId, status: "active" } })) throw new ConflictException("You already belong to a company");
+      const org = await tx.organisation.create({ data: { name: orgName, slug: slug(orgName) } });
+      await tx.membership.create({ data: { orgId: org.id, userId: a.userId, role: "owner" } });
+      await audit(tx, { orgId: org.id, actorUserId: a.userId, action: "auth.onboard", entity: "organisation", entityId: org.id, ip: a.ip, userAgent: a.userAgent });
+      return { organisation: { id: org.id, name: org.name }, role: "owner" as const };
+    });
+  }
   async me(userId: string) {
     const u = await this.prisma.user.findUniqueOrThrow({ where: { id: userId } });
     return { user: { id: u.id, name: u.name, email: u.email, locale: u.locale }, memberships: await this.memberships(userId) };
@@ -105,6 +122,7 @@ export class AuthService {
     if (!inv || inv.acceptedAt || inv.revokedAt || inv.expiresAt < new Date()) throw invalid;
     const existing = await this.prisma.user.findUnique({ where: { email: inv.email } });
     if (existing && caller?.userId !== existing.id) throw new UnauthorizedException(`Sign in as ${inv.email} to accept this invite`);
+    if (!existing && this.config.legacyAuth === false) throw new UnauthorizedException(`Sign in with ${inv.email} first, then accept this invite`);
     if (!existing && (!b.name || !b.password)) throw new BadRequestException("Send a name and a password to create your account");
     const passwordHash = existing ? null : await hashPassword(b.password!);
     return this.prisma.$transaction(async (tx) => {

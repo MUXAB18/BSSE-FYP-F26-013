@@ -129,6 +129,19 @@ export function validateGraph(input: unknown, defs: DefinitionRegistry, ctx: Val
     if (!o.some((e) => e.fromHandle === "again")) add("warning", "loop_unused", `${l.name} never goes round again`, { nodeId: l.id });
   }
 
+  // ---- steps that change business data on a person's behalf need an approval first ----
+  if (acyclic) {
+    const gated = g.nodes.filter((n) => defOf(n)?.requiresApproval);
+    if (gated.length) {
+      const open = new Map<string, string[]>();
+      for (const e of forward) { if (byId.get(e.from)?.type === NODE.approval && e.fromHandle === "approved") continue; (open.get(e.from) ?? open.set(e.from, []).get(e.from)!).push(e.to); }
+      const unguarded = new Set<string>(), walk = triggers.filter((n) => n.enabled).map((n) => n.id);
+      for (const id of walk) unguarded.add(id);
+      while (walk.length) for (const to of open.get(walk.pop()!) ?? []) if (!unguarded.has(to)) { unguarded.add(to); walk.push(to); }
+      for (const n of gated) if (unguarded.has(n.id)) add("error", "approval_required", `${n.name} changes business data, so every path to it must go through the "approved" output of a Human approval`, { nodeId: n.id });
+    }
+  }
+
   // ---- reachability, terminals ----
   const reach = new Set<string>(), stack = triggers.filter((n) => n.enabled).map((n) => n.id);
   for (const id of stack) reach.add(id);

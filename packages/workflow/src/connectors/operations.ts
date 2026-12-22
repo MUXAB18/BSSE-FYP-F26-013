@@ -1,0 +1,185 @@
+import { z } from "zod";
+import type { RetryPolicy } from "../registry";
+import { t } from "../schema";
+import type { Connector, ConnectorOperation, OrderRef, Row } from "./types";
+
+const uuid = z.string().uuid();
+const READ_RETRY: RetryPolicy = { maxAttempts: 3, backoff: "exponential", initialMs: 200, maxMs: 2_000 };
+const WRITE_RETRY: RetryPolicy = { maxAttempts: 3, backoff: "exponential", initialMs: 500, maxMs: 5_000 };
+const noConfig = z.object({}).strict();
+const listConfig = z.object({ limit: z.number().int().min(1).max(200).default(50) }).strict();
+const READ = { timeoutMs: 10_000, retry: READ_RETRY };
+const none = { kind: "none", why: "A read: repeating it changes nothing." } as const;
+
+const orderRef = z.object({ orderId: uuid.optional(), code: z.string().trim().min(1).max(40).optional() })
+  .refine((v) => (v.orderId ? 1 : 0) + (v.code ? 1 : 0) === 1, { message: "Give either orderId or code, not both and not neither" });
+const ref = (v: { orderId?: string; code?: string }): OrderRef => ({ id: v.orderId, code: v.code });
+const REF_IN = t.object({ orderId: t.opt(t.string(), "Order id (or give code)"), code: t.opt(t.string(), "Order code such as EX-2027-0042 (or give orderId)") });
+
+// ---- shared output shapes (plain stored facts; money is minor units of the order currency) ----
+const ORDER = t.object({
+  id: t.req(t.string()), code: t.req(t.string()), status: t.req(t.string()), customerId: t.req(t.string()), customerName: t.req(t.string()),
+  buyerPoNo: t.opt(t.string()), incoterm: t.opt(t.string()), requestedShipDate: t.opt(t.string()), promisedShipDate: t.opt(t.string()),
+  currency: t.req(t.string()), totalAmountMinor: t.req(t.number()), notes: t.opt(t.string()), createdAt: t.req(t.datetime()),
+  lines: t.req(t.array(t.object({ id: t.req(t.string()), sku: t.opt(t.string()), description: t.req(t.string()), quantity: t.req(t.number()), unitPriceMinor: t.req(t.number()), templateCode: t.opt(t.string()) }))),
+});
+const STAGE_ROW = t.object({
+  orderCode: t.req(t.string()), lotId: t.req(t.string()), lotNo: t.req(t.number()), lineDescription: t.req(t.string()),
+  seq: t.req(t.number()), stageCode: t.req(t.string()), stageName: t.req(t.string()), stageType: t.req(t.string()), status: t.req(t.string()),
+  qtyIn: t.req(t.number()), qtyDone: t.req(t.number()), qtyRejected: t.req(t.number()), qtyRework: t.req(t.number()),
+  startedAt: t.opt(t.datetime()), completedAt: t.opt(t.datetime()), assigneeType: t.opt(t.string()), assigneeName: t.opt(t.string()),
+});
+const INVOICE = t.object({
+  id: t.req(t.string()), number: t.req(t.string()), orderId: t.req(t.string()), orderCode: t.req(t.string()), customerId: t.req(t.string()), customerName: t.req(t.string()),
+  label: t.req(t.string()), currency: t.req(t.string()), amountMinor: t.req(t.number()), paidMinor: t.req(t.number()), owedMinor: t.req(t.number()),
+  issuedOn: t.req(t.string()), dueDate: t.opt(t.string()), beforeShipment: t.req(t.boolean()), sentAt: t.opt(t.datetime()), reminders: t.req(t.array(t.datetime())),
+  status: t.req(t.string(), "draft, sent, due_today, overdue, partially_paid or paid (worked out by the invoice service)"), daysLate: t.req(t.number()),
+  receipts: t.req(t.array(t.object({ id: t.req(t.string()), amountMinor: t.req(t.number()), receivedAt: t.req(t.string()), method: t.req(t.string()), reference: t.req(t.string()), voided: t.req(t.boolean()) }))),
+});
+
+type Op<I, O, C> = ConnectorOperation<I, O, C>;
+const op = <I, O, C>(o: Op<I, O, C>) => o as unknown as ConnectorOperation<never, never, never>;
+const items = <T>(rows: T[]) => ({ items: rows, count: rows.length });
+
+// =============================================================================================================== orders
+const orders: Connector = {
+  id: "orders", description: "Orders and the buyers who place them. Reads what the order records hold; it does not create or change orders (there is no order service yet).",
+  operations: [
+    op<z.infer<typeof orderRef>, { order: Row }, Record<string, never>>({
+      id: "order.get", name: "Get order", description: "Finds one order (with its lines) by id or by order code.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: READ,
+      input: REF_IN, output: t.object({ order: t.req(ORDER) }), inputCheck: orderRef, config: noConfig, backedBy: "orders and order_lines tables (stored columns only)",
+      async run({ orgId, input, ports }) { return { order: await found(await ports.orders.get(orgId, ref(input)), "Order") }; },
+    }),
+    op<{ status?: string; customerId?: string }, { items: Row[]; count: number }, { limit: number }>({
+      id: "order.list", name: "List orders", description: "Lists orders, newest first, optionally for one status or one buyer.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: { ...READ, maxItems: 200 },
+      input: t.object({ status: t.opt(t.string(), "draft, confirmed, in_production, ready_to_ship, shipped, closed, on_hold or cancelled"), customerId: t.opt(t.string()) }),
+      output: t.object({ items: t.req(t.array(ORDER)), count: t.req(t.number()) }),
+      inputCheck: z.object({ status: z.enum(["draft", "confirmed", "in_production", "ready_to_ship", "shipped", "closed", "on_hold", "cancelled"]).optional(), customerId: uuid.optional() }),
+      config: listConfig, backedBy: "orders table", async run({ orgId, input, config, ports }) { return items(await ports.orders.list(orgId, { ...input, limit: config.limit })); },
+    }),
+    op<{ customerId: string }, { customer: Row }, Record<string, never>>({
+      id: "buyer.get", name: "Get buyer", description: "A buyer's contact details and how their reports are approved.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: READ,
+      input: t.object({ customerId: t.req(t.string()) }), inputCheck: z.object({ customerId: uuid }), config: noConfig, backedBy: "customers table",
+      output: t.object({ customer: t.req(t.object({ id: t.req(t.string()), name: t.req(t.string()), email: t.opt(t.string()), phone: t.opt(t.string()), reportMode: t.req(t.string(), "approve_first or auto"), createdAt: t.req(t.datetime()) })) }),
+      async run({ orgId, input, ports }) { const c = await found(await ports.customers.get(orgId, input.customerId), "Buyer"); const { channels: _c, ...rest } = c; void _c; return { customer: rest }; },
+    }),
+    op<{ customerId: string }, { customerId: string; reportMode: string; channels: Row[]; enabled: string[] }, Record<string, never>>({
+      id: "buyer.communication_preferences", name: "Get buyer communication preferences", description: "Which channels (email, WhatsApp, SMS) the buyer has switched on for reports.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: READ,
+      input: t.object({ customerId: t.req(t.string()) }), inputCheck: z.object({ customerId: uuid }), config: noConfig, backedBy: "channel_preferences and customers tables",
+      output: t.object({ customerId: t.req(t.string()), reportMode: t.req(t.string()), channels: t.req(t.array(t.object({ channel: t.req(t.string()), enabled: t.req(t.boolean()) }))), enabled: t.req(t.array(t.string())) }),
+      async run({ orgId, input, ports }) {
+        const c = await found(await ports.customers.get(orgId, input.customerId), "Buyer"); const channels = (c.channels as { channel: string; enabled: boolean }[]) ?? [];
+        return { customerId: input.customerId, reportMode: String(c.reportMode), channels, enabled: channels.filter((x) => x.enabled).map((x) => x.channel) };
+      },
+    }),
+  ],
+};
+
+// ============================================================================================================ production
+const production: Connector = {
+  id: "production", description: "Production progress as recorded on lots and stages (stored quantities and statuses; nothing is worked out here).",
+  operations: [
+    op<z.infer<typeof orderRef>, { order: Row; lots: number; stagesTotal: number; stagesDone: number; stages: Row[] }, Record<string, never>>({
+      id: "production.progress", name: "Get production progress", description: "Every stage of every lot of an order with its recorded quantities and status.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: { ...READ, maxItems: 2_000 },
+      input: REF_IN, inputCheck: orderRef, config: noConfig, backedBy: "lots, lot_stages and order_stages tables",
+      output: t.object({ order: t.req(t.object({ id: t.req(t.string()), code: t.req(t.string()), status: t.req(t.string()) })), lots: t.req(t.number()), stagesTotal: t.req(t.number()), stagesDone: t.req(t.number()), stages: t.req(t.array(STAGE_ROW)) }),
+      async run({ orgId, input, ports }) { return (await found(await ports.production.progress(orgId, ref(input)), "Order")) as never; },
+    }),
+    op<{ orderId?: string; vendorId?: string }, { items: Row[]; count: number }, { limit: number }>({
+      id: "production.outstanding_work", name: "Get outstanding work", description: "Stages not finished yet (pending or in progress), for one order or one vendor or everything.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: { ...READ, maxItems: 200 },
+      input: t.object({ orderId: t.opt(t.string()), vendorId: t.opt(t.string()) }), inputCheck: z.object({ orderId: uuid.optional(), vendorId: uuid.optional() }), config: listConfig, backedBy: "lot_stages table",
+      output: t.object({ items: t.req(t.array(STAGE_ROW)), count: t.req(t.number()) }),
+      async run({ orgId, input, config, ports }) { return items(await ports.production.outstanding(orgId, { ...input, limit: config.limit })); },
+    }),
+    op<{ qrToken: string }, { lot: Row }, Record<string, never>>({
+      id: "qr.resolve_lot", name: "Resolve QR code", description: "Finds the lot a printed QR token belongs to.", effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: READ,
+      input: t.object({ qrToken: t.req(t.string(), "The token printed on the job card") }), inputCheck: z.object({ qrToken: z.string().trim().min(6).max(200) }), config: noConfig, backedBy: "lots table (qr_token)",
+      output: t.object({ lot: t.req(t.object({ lotId: t.req(t.string()), lotNo: t.req(t.number()), quantity: t.req(t.number()), status: t.req(t.string()), orderId: t.req(t.string()), orderCode: t.req(t.string()), lineDescription: t.req(t.string()) })) }),
+      async run({ orgId, input, ports }) { return { lot: await found(await ports.production.lotByQr(orgId, input.qrToken), "Lot for that QR code") }; },
+    }),
+  ],
+};
+
+// ================================================================================================================ vendors
+const vendors: Connector = {
+  id: "vendors", description: "Outside workshops. Real names and phone numbers are never returned (AGENTS.md rule 2): only the display name.",
+  operations: [
+    op<{ vendorId: string }, { vendor: Row }, Record<string, never>>({
+      id: "vendor.get", name: "Get vendor", description: "A vendor's display name, area, capabilities and status.", effect: "read", approval: "none", permission: "vendors.read", idempotency: none, limits: READ,
+      input: t.object({ vendorId: t.req(t.string()) }), inputCheck: z.object({ vendorId: uuid }), config: noConfig, backedBy: "vendors table (display fields only)",
+      output: t.object({ vendor: t.req(t.object({ id: t.req(t.string()), displayName: t.req(t.string()), area: t.opt(t.string()), capabilities: t.req(t.array(t.string())), status: t.req(t.string()), createdAt: t.req(t.datetime()) })) }),
+      async run({ orgId, input, ports }) { return { vendor: await found(await ports.vendors.get(orgId, input.vendorId), "Vendor") }; },
+    }),
+    op<{ vendorId: string }, { items: Row[]; count: number }, { limit: number }>({
+      id: "vendor.assigned_jobs", name: "Get vendor's open jobs", description: "Stages assigned to this vendor that are not finished (their outstanding deliveries).", effect: "read", approval: "none", permission: "vendors.read", idempotency: none, limits: { ...READ, maxItems: 200 },
+      input: t.object({ vendorId: t.req(t.string()) }), inputCheck: z.object({ vendorId: uuid }), config: listConfig, backedBy: "lot_stages table (vendor_id)",
+      output: t.object({ items: t.req(t.array(STAGE_ROW)), count: t.req(t.number()) }),
+      async run({ orgId, input, config, ports }) {
+        await found(await ports.vendors.get(orgId, input.vendorId), "Vendor");
+        return items(await ports.production.outstanding(orgId, { vendorId: input.vendorId, limit: config.limit }));
+      },
+    }),
+  ],
+};
+
+// ================================================================================================================ finance
+const invoiceListIn = z.object({ orderId: uuid.optional(), customerId: uuid.optional(), status: z.enum(["draft", "sent", "due_today", "overdue", "partially_paid", "paid"]).optional() });
+const finance: Connector = {
+  id: "finance", description: "Milestone invoices and payments. Every figure and status comes from the invoice service; this connector adds no money rules.",
+  operations: [
+    op<z.infer<typeof invoiceListIn>, { items: Row[]; count: number }, { limit: number }>({
+      id: "invoice.list", name: "List invoices", description: "Milestone invoices, for one order, one buyer, or one status (e.g. overdue).", effect: "read", approval: "none", permission: "payments.read", idempotency: none, limits: { ...READ, maxItems: 200 },
+      input: t.object({ orderId: t.opt(t.string()), customerId: t.opt(t.string()), status: t.opt(t.string()) }), inputCheck: invoiceListIn, config: listConfig, backedBy: "InvoicesService.list",
+      output: t.object({ items: t.req(t.array(INVOICE)), count: t.req(t.number()) }),
+      async run({ orgId, input, config, ports }) { return items(await ports.invoices.list(orgId, { ...input, limit: config.limit })); },
+    }),
+    op<{ invoiceId: string }, { invoice: Row }, Record<string, never>>({
+      id: "invoice.get", name: "Get invoice and payment status", description: "One invoice with what was paid, what is still owed and its status.", effect: "read", approval: "none", permission: "payments.read", idempotency: none, limits: READ,
+      input: t.object({ invoiceId: t.req(t.string()) }), inputCheck: z.object({ invoiceId: uuid }), config: noConfig, backedBy: "InvoicesService.get",
+      output: t.object({ invoice: t.req(INVOICE) }),
+      async run({ orgId, input, ports }) { return { invoice: await found(await ports.invoices.get(orgId, input.invoiceId), "Invoice") }; },
+    }),
+    op<{ orderId: string; label: string; amountMinor: number; dueDate: string | null; beforeShipment: boolean }, { dryRun: boolean; invoice?: Row }, Record<string, never>>({
+      id: "invoice.create_draft", name: "Create invoice draft", description: "Asks the invoice service to create a milestone invoice. It stays a draft until someone sends it. The service refuses amounts that would pass the order value.", effect: "write", approval: "none", permission: "orders.write",
+      idempotency: { kind: "engine_key", service: "InvoicesService.create (checks the audit trail for the key)" }, limits: { timeoutMs: 15_000, retry: WRITE_RETRY },
+      input: t.object({ orderId: t.req(t.string()), label: t.req(t.string()), amountMinor: t.req(t.number(), "Minor units of the order's currency"), dueDate: t.opt(t.string(), "YYYY-MM-DD"), beforeShipment: t.opt(t.boolean()) }),
+      inputCheck: z.object({ orderId: uuid, label: z.string().trim().min(1).max(80), amountMinor: z.number().int().positive().max(9_000_000_000_000), dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable().default(null), beforeShipment: z.boolean().default(false) }) as never,
+      config: noConfig, backedBy: "InvoicesService.create", output: t.object({ dryRun: t.req(t.boolean(), "True in a rehearsal: nothing was created"), invoice: t.opt(INVOICE) }),
+      rehearse: () => ({ dryRun: true }),
+      async run({ ctx, orgId, input, ports }) { return { dryRun: false, invoice: await ports.invoices.createDraft({ orgId, userId: ctx.permissions.userId! }, input, ctx.idempotencyKey) }; },
+    }),
+    op<{ invoiceId: string }, { dryRun: boolean; invoice?: Row }, Record<string, never>>({
+      id: "invoice.record_reminder", name: "Record payment reminder", description: "Notes in the invoice service that a payment reminder was prepared for the buyer. It sends nothing itself. Only allowed after a person has approved.", effect: "write", approval: "required", permission: "payments.receipt",
+      idempotency: { kind: "engine_key", service: "InvoicesService.send (checks the audit trail for the key)" }, limits: { timeoutMs: 15_000, retry: WRITE_RETRY },
+      input: t.object({ invoiceId: t.req(t.string()) }), inputCheck: z.object({ invoiceId: uuid }), config: noConfig, backedBy: "InvoicesService.send (reminder = true)",
+      output: t.object({ dryRun: t.req(t.boolean()), invoice: t.opt(INVOICE) }), rehearse: () => ({ dryRun: true }),
+      async run({ ctx, orgId, input, ports }) { return { dryRun: false, invoice: await ports.invoices.recordReminder({ orgId, userId: ctx.permissions.userId! }, input.invoiceId, ctx.idempotencyKey) }; },
+    }),
+  ],
+};
+
+// ======================================================================================================== buyer approvals
+const reporting: Connector = {
+  id: "reporting", description: "Buyer reports waiting for approval, and the delivery status of messages. Approving or rejecting stays a human action.",
+  operations: [
+    op<{ customerId?: string; status?: string }, { items: Row[]; count: number }, { limit: number }>({
+      id: "report.list", name: "List buyer reports", description: "Reports for a buyer with their approval status (pending_approval, approved, rejected). Default: waiting for approval. Report text and tracking links are not returned.", effect: "read", approval: "none", permission: "reports.read", idempotency: none, limits: { ...READ, maxItems: 100 },
+      input: t.object({ customerId: t.opt(t.string()), status: t.opt(t.string()) }), inputCheck: z.object({ customerId: uuid.optional(), status: z.enum(["pending_approval", "approved", "rejected"]).optional() }), config: listConfig, backedBy: "ReportsService.list",
+      output: t.object({ items: t.req(t.array(t.object({ id: t.req(t.string()), customerId: t.req(t.string()), kind: t.req(t.string()), status: t.req(t.string()), rejectReason: t.opt(t.string()), createdAt: t.req(t.datetime()), approvedAt: t.opt(t.datetime()) }))), count: t.req(t.number()) }),
+      async run({ orgId, input, config, ports }) { return items(await ports.reports.list(orgId, { customerId: input.customerId, status: input.status ?? "pending_approval", limit: config.limit })); },
+    }),
+    op<{ status?: string }, { items: Row[]; count: number }, { limit: number }>({
+      id: "notification.deliveries", name: "List message deliveries", description: "Delivery status of report messages (queued, sent, failed…). Addresses and message text are not returned.", effect: "read", approval: "none", permission: "reports.read", idempotency: none, limits: { ...READ, maxItems: 200 },
+      input: t.object({ status: t.opt(t.string()) }), inputCheck: z.object({ status: z.enum(["queued", "sent", "delivered", "failed"]).optional() }), config: listConfig, backedBy: "ReportsService.deliveries",
+      output: t.object({ items: t.req(t.array(t.object({ id: t.req(t.string()), reportId: t.req(t.string()), customerId: t.req(t.string()), channel: t.req(t.string()), status: t.req(t.string()), attempts: t.req(t.number()), error: t.opt(t.string()), sentAt: t.opt(t.datetime()) }))), count: t.req(t.number()) }),
+      async run({ orgId, input, config, ports }) { return items(await ports.deliveries.list(orgId, { ...input, limit: config.limit })); },
+    }),
+  ],
+};
+
+export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting];
+export const connectorOperations = () => CONNECTORS.flatMap((c) => c.operations.map((o) => ({ connector: c.id, op: o as unknown as ConnectorOperation })));
+export const operationType = (id: string) => `sialtrace.${id}`;
+
+import { PortError } from "./types";
+function found<T>(row: T | null, what: string): T { if (!row) throw new PortError("not_found", `${what} not found`); return row; }

@@ -1,7 +1,6 @@
-import { pathToFileURL } from "node:url";
-import { resolve } from "node:path";
 import { createClient } from "@exora/db";
-import { createDefaultRegistry, ImplementationRegistry, registerQualityNodes, type DefinitionRegistry } from "@exora/workflow";
+import { loadRegistries, nodeModulesFromEnv } from "@exora/workflow";
+import { createBusinessPorts } from "../../api/src/business/ports";
 import { DbPermissions, ExecutionEngine, WorkerRuntime } from "@exora/workflow/runtime";
 import { TriggerRuntime } from "@exora/workflow/triggers";
 
@@ -25,16 +24,9 @@ const log = (level: string, message: string, data?: Record<string, unknown>) => 
 if (!process.env.DATABASE_URL) throw new Error("DATABASE_URL is not set (see .env.example)");
 const prisma = createClient();
 
-// Node types this worker can run. The built-in control nodes and the example node are always there; others are added by modules.
-const defs: DefinitionRegistry = createDefaultRegistry();
-const impls = new ImplementationRegistry();
-registerQualityNodes(defs, impls);
-for (const file of (process.env.FLOW_NODE_MODULES ?? "").split(",").map((s) => s.trim()).filter(Boolean)) {
-  const mod = (await import(pathToFileURL(resolve(file)).href)) as { default?: (d: DefinitionRegistry, i: ImplementationRegistry) => void };
-  if (typeof mod.default !== "function") throw new Error(`${file} must export default (defs, impls) => void`);
-  mod.default(defs, impls);
-  log("info", "node module loaded", { file });
-}
+// Node types this worker can run: the built-ins, the quality and data nodes, the connector nodes (wired to the real
+// business services through createBusinessPorts) and any FLOW_NODE_MODULES.
+const { defs, impls } = await loadRegistries(nodeModulesFromEnv(), (m, d) => log("info", m, d), createBusinessPorts(prisma));
 
 const engine = new ExecutionEngine(prisma, defs, impls, {
   permissions: new DbPermissions(prisma), random: Math.random, leaseMs: num("FLOW_LEASE_MS", 30_000), maxParallel: num("FLOW_MAX_PARALLEL_PER_EXECUTION", 4),

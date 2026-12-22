@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, HttpCode, Inject, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import type { FastifyReply, FastifyRequest } from "fastify";
-import { acceptInviteBody, approveReportBody, automationBody, manualRunBody, pageQuery, rotateSecretBody, triggerListQuery, testEmailBody, changeRoleBody, connectBody, deliveryDto, EVENT_CATALOG, inviteBody, loginBody, PROVIDER_CATALOG, providerSchema, refreshBody, rejectReportBody, reportDto, setChannelsBody, signupBody, uuid, type DeliveryDto, type ReportDto } from "@exora/shared";
+import { onboardBody, acceptInviteBody, approveReportBody, automationBody, manualRunBody, pageQuery, rotateSecretBody, triggerListQuery, testEmailBody, changeRoleBody, connectBody, deliveryDto, EVENT_CATALOG, inviteBody, loginBody, PROVIDER_CATALOG, providerSchema, refreshBody, rejectReportBody, reportDto, setChannelsBody, signupBody, uuid, type DeliveryDto, type ReportDto } from "@exora/shared";
 import { z } from "zod";
 import { Auth, MaybeAuth, Public, Requires, UserOnly, type AuthContext } from "./auth.guard";
 import { AuthService } from "./auth.service";
@@ -30,6 +30,7 @@ export class AuthController {
   @Post("signup") @Public() signup(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return this.s.signup(signupBody.parse(b), meta(req)); }
   @Post("login") @Public() @HttpCode(200) login(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return this.s.login(loginBody.parse(b), meta(req)); }
   @Post("refresh") @Public() @HttpCode(200) async refresh(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return { tokens: await this.s.refresh(refreshBody.parse(b).refreshToken, meta(req)) }; }
+  @Post("onboard") @UserOnly() @HttpCode(201) onboard(@Auth() a: AuthContext, @Body() b: unknown) { return this.s.onboard(a, onboardBody.parse(b).orgName); }
   @Post("logout") @UserOnly() @HttpCode(204) async logout(@Auth() a: AuthContext) { await this.s.logout(a); }
   @Get("me") @UserOnly() me(@Auth() a: AuthContext) { return this.s.me(a.userId); }
   @Get("sessions") @UserOnly() sessions(@Auth() a: AuthContext) { return this.s.sessions(a.userId, a.sessionId); }

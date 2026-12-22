@@ -14,7 +14,7 @@ export const UserOnly = () => SetMetadata(USER_ONLY, true);
 export const Requires = (p: Permission) => SetMetadata(PERMISSION, p);
 export const ROUTE_META = { PUBLIC, USER_ONLY, PERMISSION };
 
-export interface AuthContext { userId: string; sessionId: string; orgId: string | null; role: Role | null; ip: string | null; userAgent: string | null; }
+export interface AuthContext { userId: string; sessionId: string; provider?: "clerk" | "legacy"; orgId: string | null; role: Role | null; ip: string | null; userAgent: string | null; }
 type Req = { headers: Record<string, string | undefined>; ip?: string; exoraAuth?: AuthContext };
 
 /**
@@ -51,15 +51,41 @@ export class AuthGuard implements CanActivate {
     return true;
   }
 
-  private async authenticate(req: Req): Promise<{ userId: string; sessionId: string } | null> {
+  private async authenticate(req: Req): Promise<{ userId: string; sessionId: string; provider: "clerk" | "legacy" } | null> {
     const h = req.headers.authorization;
     if (!h?.startsWith("Bearer ")) return null;
+    if (this.config.clerk) {
+      const c = await this.config.clerk.verify(h.slice(7));
+      if (c) { const userId = await this.userForClerk(c.clerkUserId); return userId ? { userId, sessionId: c.sessionId, provider: "clerk" } : null; }
+    }
+    if (this.config.legacyAuth === false) return null;
     const claims = await verifyAccess(this.config.jwtSecret, h.slice(7));
     if (!claims) return null;
     const s = await this.prisma.session.findUnique({ where: { id: claims.sessionId } });
     // A revoked session stops working at once, not when its 15 minute token runs out.
     if (!s || s.revokedAt || s.userId !== claims.userId) return null;
-    return claims;
+    return { ...claims, provider: "legacy" };
+  }
+
+  /** The local user for a Clerk user. The first time someone appears they are linked to an existing account with the same verified email, or created with no organisation (they set one up on first sign-in). */
+  private async userForClerk(clerkUserId: string): Promise<string | null> {
+    const known = await this.prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } });
+    if (known) return known.id;
+    if (!this.config.clerk) return null;
+    try {
+      const p = await this.config.clerk.profile(clerkUserId);
+      const byEmail = p.email ? await this.prisma.user.findUnique({ where: { email: p.email } }) : null;
+      if (byEmail) {
+        // Another Clerk user already owns this account: refuse rather than share it.
+        if (byEmail.clerkUserId && byEmail.clerkUserId !== clerkUserId) return null;
+        return (await this.prisma.user.update({ where: { id: byEmail.id }, data: { clerkUserId } })).id;
+      }
+      return (await this.prisma.user.create({ data: { name: p.name, email: p.email, clerkUserId } })).id;
+    } catch (e) {
+      // Two first requests at once: the other one created the row.
+      if ((e as { code?: string }).code === "P2002") return (await this.prisma.user.findUnique({ where: { clerkUserId }, select: { id: true } }))?.id ?? null;
+      return null;
+    }
   }
 }
 

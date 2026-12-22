@@ -1,14 +1,22 @@
 import { createClient } from "@exora/db";
 import { loadRegistries, nodeModulesFromEnv } from "@exora/workflow";
 import { createApp } from "./app";
+import { createClerkVerifier } from "./clerk";
 
 try { process.loadEnvFile(new URL("../../../.env", import.meta.url).pathname); } catch { /* real env in CI and prod */ }
 const jwtSecret = process.env.JWT_SECRET;
 if (!jwtSecret) throw new Error("JWT_SECRET is not set. Generate one with: openssl rand -base64 48");
 
 const prisma = createClient();
+// Clerk signs people in when CLERK_SECRET_KEY is set. Our own password sign-in stays on in development (AUTH_LEGACY=0 turns it off)
+// and is off in production unless AUTH_LEGACY=1, so a production API accepts Clerk sessions only.
+const clerkKey = process.env.CLERK_SECRET_KEY;
+const legacyAuth = process.env.NODE_ENV === "production" ? process.env.AUTH_LEGACY === "1" : process.env.AUTH_LEGACY !== "0";
+if (!clerkKey && !legacyAuth) throw new Error("No way to sign in: set CLERK_SECRET_KEY, or AUTH_LEGACY=1");
 const app = await createApp(prisma, {
   jwtSecret,
+  legacyAuth,
+  ...(clerkKey ? { clerk: createClerkVerifier({ secretKey: clerkKey, ...(process.env.CLERK_JWT_KEY ? { jwtKey: process.env.CLERK_JWT_KEY } : {}), authorizedParties: (process.env.CLERK_AUTHORIZED_PARTIES ?? "").split(",").map((s) => s.trim()).filter(Boolean) }) } : {}),
   trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track",
   webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3001",
   freeOnly: process.env.FREE_ONLY !== "false",

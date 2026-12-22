@@ -139,3 +139,7 @@ The dashboard needed a few things the first API did not give. They are additions
 - New data nodes (pure, no side effects, 5 s timeout, at most 5000 items): `data.map_fields`, `data.filter`, `data.aggregate`, `data.validate` (ports `valid` / `invalid`).
 - The editor validates by calling `POST /v1/workflows/validate` with the canvas graph (debounced and on demand). It saves with `PUT /workflows/:id/draft`, publishes with `POST /workflows/:id/publish` (the server re-validates), and starts test runs with `POST /workflows/:id/executions` (`shadow: true` by default). Editing a published version calls `POST /workflows/:id/draft` or `.../versions/:no/restore`, so a published version is never changed.
 - Run overlay: `GET /executions/:id` (statuses and durations) drawn on the graph of the run's own version; `GET /executions/:id/nodes/:key` for input, output, error and logs. A step with no run row in a finished execution is shown as skipped (derived; the engine has no SKIPPED status).
+
+## 8. Business connectors (Chunk 10)
+
+Fifteen `sialtrace.*` node types now appear in `GET /v1/node-types` (with `connector` metadata: effect, approval, idempotency, `backedBy`, and `requiresApproval`). Validation adds the rule `approval_required`. See `docs/CONNECTORS.md` for every operation, what is read-only, what changes data and what needs a human approval. `POST /v1/invoices` and `POST /v1/invoices/:id/send` are unchanged for REST callers; the service gained an optional idempotency key used only by the connectors, and `GET /v1/invoices` accepts `orderId`.

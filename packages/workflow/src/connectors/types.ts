@@ -1,0 +1,80 @@
+import type { z } from "zod";
+import type { NodeContext } from "../handler";
+import type { Schema } from "../schema";
+import type { RetryPolicy } from "../registry";
+
+/** A JSON-safe record: dates are ISO strings, money is a number of minor units. */
+export type Row = Record<string, unknown>;
+
+/** What a business service says went wrong. The connector turns it into a retryable or permanent node error. */
+export type PortErrorKind = "not_found" | "conflict" | "invalid" | "unavailable";
+export class PortError extends Error {
+  constructor(readonly kind: PortErrorKind, message: string) { super(message); this.name = "PortError"; }
+}
+
+/** The person a workflow run acts as. Writes need one: the audit trail names them. */
+export interface Actor { orgId: string; userId: string }
+
+export interface OrderRef { id?: string; code?: string }
+
+/**
+ * The business services a connector may call. The workflow package never touches business tables itself (ADR-030):
+ * the host process builds these from the existing services (apps/api/src/business/ports.ts) and passes them in.
+ * Every method is scoped to one organisation by its first argument; nothing here can name another company's data.
+ */
+export interface BusinessPorts {
+  orders: { get(orgId: string, ref: OrderRef): Promise<Row | null>; list(orgId: string, q: { status?: string; customerId?: string; limit: number }): Promise<Row[]> };
+  customers: { get(orgId: string, id: string): Promise<Row | null> };
+  production: {
+    progress(orgId: string, ref: OrderRef): Promise<Row | null>;
+    outstanding(orgId: string, q: { orderId?: string; vendorId?: string; limit: number }): Promise<Row[]>;
+    lotByQr(orgId: string, token: string): Promise<Row | null>;
+  };
+  vendors: { get(orgId: string, id: string): Promise<Row | null> };
+  invoices: {
+    list(orgId: string, q: { orderId?: string; customerId?: string; status?: string; limit: number }): Promise<Row[]>;
+    get(orgId: string, id: string): Promise<Row | null>;
+    /** The existing invoice service's create. The key makes a retry return the first invoice. */
+    createDraft(actor: Actor, i: { orderId: string; label: string; amountMinor: number; dueDate: string | null; beforeShipment: boolean }, key: string): Promise<Row>;
+    /** The existing invoice service's "send" with reminder = true: it notes that a reminder was prepared. */
+    recordReminder(actor: Actor, id: string, key: string): Promise<Row>;
+  };
+  reports: { list(orgId: string, q: { customerId?: string; status?: string; limit: number }): Promise<Row[]> };
+  deliveries: { list(orgId: string, q: { status?: string; limit: number }): Promise<Row[]> };
+}
+
+export type Effect = "read" | "write";
+/** `required`: the graph is refused at validation unless every path to the node goes through an approved Human approval. */
+export type ApprovalRule = "none" | "required";
+/** How a repeat of the same request is kept from doing the work twice. */
+export type IdempotencyRule =
+  | { kind: "none"; why: string }                                  // reads: repeating changes nothing
+  | { kind: "engine_key"; service: string };                       // writes: the engine's per-node key is passed to the owning service
+
+export interface OperationLimits { timeoutMs: number; maxItems?: number; retry: RetryPolicy }
+
+export interface ConnectorOperation<I = Row, O = Row, C = Row> {
+  /** `<area>.<verb>`, unique inside the connector. The node type is `sialtrace.<id>`. */
+  id: string;
+  name: string;
+  description: string;
+  effect: Effect;
+  approval: ApprovalRule;
+  /** A permission from packages/shared/permissions.ts that the run-as person must hold. */
+  permission: string;
+  idempotency: IdempotencyRule;
+  limits: OperationLimits;
+  /** Shown in the editor and checked when the workflow is validated. */
+  input: Schema;
+  output: Schema;
+  /** Checks the input at run time (formats such as uuid, which the editor schema cannot express). */
+  inputCheck: z.ZodType<I>;
+  config: z.ZodType<C>;
+  /** Which service owns this and which method is called. Documentation, and a test checks it is not empty. */
+  backedBy: string;
+  run(call: { ctx: NodeContext; orgId: string; input: I; config: C; ports: BusinessPorts }): Promise<O>;
+  /** Writes only: what a rehearsal returns instead of changing anything. */
+  rehearse?(input: I): O;
+}
+
+export interface Connector { id: string; description: string; operations: ConnectorOperation<never, never, never>[] }

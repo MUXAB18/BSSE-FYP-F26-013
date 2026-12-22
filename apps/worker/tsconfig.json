@@ -1,1 +1,1 @@
-{ "extends": "../../tsconfig.base.json", "compilerOptions": { "types": ["node"] }, "include": ["src"] }
+{ "extends": "../../tsconfig.base.json", "compilerOptions": { "types": ["node"] }, "include": ["src", "../api/src/business", "../api/src/invoices.service.ts", "../api/src/reports.service.ts", "../api/src/audit.ts", "../api/src/tokens.ts", "../api/src/auth.guard.ts"] }

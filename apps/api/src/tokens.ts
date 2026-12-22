@@ -3,6 +3,10 @@ export const CONFIG = Symbol("CONFIG");
 /** The node types this installation can validate and run: { defs, impls } from @exora/workflow (loadRegistries). */
 export const FLOW = Symbol("FLOW");
 export interface ApiConfig {
+  /** Clerk is the sign-in provider when this is set. Memberships and roles stay in our database. */
+  clerk?: import("./clerk").ClerkVerifier;
+  /** Password sign-in, sign-up and refresh with our own tokens. On by default outside production; the Clerk cutover turns it off. */
+  legacyAuth?: boolean;
   /** Signs access tokens. At least 32 random characters; keep it out of git. */
   jwtSecret: string;
   trackingBaseUrl: string;

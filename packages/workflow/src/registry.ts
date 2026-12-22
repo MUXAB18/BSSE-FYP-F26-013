@@ -57,6 +57,10 @@ export interface NodeDefinition<C = Record<string, unknown>> {
   permission?: string;
   timeoutMs: number;
   retry: RetryPolicy;
+  /** The graph is refused unless every path to this node goes through the "approved" output of a Human approval. */
+  requiresApproval?: boolean;
+  /** Set on connector nodes: what the node does to business data, so the editor and the docs can say so. */
+  connector?: { id: string; operation: string; effect: "read" | "write"; approval: "none" | "required"; idempotency: string; maxItems?: number; backedBy: string };
   /** What an ambiguous failure does: resend, or hold for a person (D7). */
   onAmbiguous?: "retry" | "hold";
   /** "engine": the interpreter handles it (control nodes). "handler": an implementation must be registered. */
