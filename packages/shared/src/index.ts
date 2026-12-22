@@ -53,4 +53,5 @@ export * from "./flow";
 export * from "./flow-api";
 export * from "./approvals";
 export * from "./rules";
+export * from "./agents";
 export * from "./admin";

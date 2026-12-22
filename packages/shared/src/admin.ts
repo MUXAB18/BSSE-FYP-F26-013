@@ -10,6 +10,7 @@ export const ADMIN_ONLY_PERMISSIONS: ReadonlySet<string> = new Set([
   "approvals.request", "approvals.decide", "approvals.manage",
   "operations.read", "operations.manage",
   "rules.read", "rules.manage",
+  "agents.read", "agents.run", "agents.manage",
   "automations.manage", "integrations.manage",
 ]);
 export const isAdminOnly = (permission: string): boolean => ADMIN_ONLY_PERMISSIONS.has(permission);

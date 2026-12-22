@@ -75,6 +75,7 @@ export class ApprovalsService {
       case "lot_stage": return !!(await tx.lotStage.findFirst({ where, select: { id: true } }));
       case "progress_event": return !!(await tx.progressEvent.findFirst({ where, select: { id: true } }));
       case "workflow": return !!(await tx.workflow.findFirst({ where, select: { id: true } }));
+      case "agent_run": return !!(await tx.agentRun.findFirst({ where, select: { id: true } }));
     }
   }
 
@@ -190,7 +191,7 @@ export class ApprovalsService {
 
   // ---- asking ---------------------------------------------------------------------------------------------------------------
 
-  async create(who: Who, b: z.infer<typeof createApprovalBody>, origin: { source: "user" | "rule" | "workflow"; sourceRef?: string } = { source: "user" }): Promise<ApprovalRequestDto> {
+  async create(who: Who, b: z.infer<typeof createApprovalBody>, origin: { source: "user" | "rule" | "workflow" | "agent"; sourceRef?: string } = { source: "user" }): Promise<ApprovalRequestDto> {
     if (!who.userId && origin.source === "user") throw new ForbiddenException("Someone must be signed in to ask for an approval");
     const at = this.now();
     try {

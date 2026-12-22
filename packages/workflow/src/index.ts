@@ -25,3 +25,4 @@ export { registerConnectors, translate as translatePortError } from "./connector
 export { CONNECTORS, connectorOperations, operationType } from "./connectors/operations";
 export { PortError } from "./connectors/types";
 export type { Actor, BusinessPorts, Connector, ConnectorOperation, Row as ConnectorRow } from "./connectors/types";
+export * from "./agents";

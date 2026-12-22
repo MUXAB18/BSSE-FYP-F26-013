@@ -1629,3 +1629,123 @@ model RuleFiring {
   @@index([orgId, entityKey])
   @@map("rule_firings")
 }
+
+// ── Agent framework (Chunk 12, docs/AGENTS.md) ─────────────────────────────────────────────────────────────────────────────────
+
+enum AgentStatus {
+  inactive
+  active
+  paused
+}
+
+enum AgentRunStatus {
+  queued
+  running
+  succeeded
+  failed
+  cancelled
+  timed_out
+}
+
+/// A company's choices for one built-in agent (the definitions live in code). No row means the agent is inactive with the definition's defaults.
+/// Every setting can only narrow what the definition allows: lower limits, fewer tools, approval switched on.
+model AgentConfig {
+  orgId             String      @map("org_id") @db.Uuid
+  agentKey          String      @map("agent_key")
+  status            AgentStatus @default(inactive)
+  /// A provider id the operator switched on ("local", "openai_compat", "anthropic"). Null: the server's default.
+  provider          String?
+  model             String?
+  temperature       Float?
+  maxOutputTokens   Int?        @map("max_output_tokens")
+  timeoutMs         Int?        @map("timeout_ms")
+  /// Partial limits, each lower than or equal to the definition's.
+  limits            Json        @default("{}")
+  disabledTools     String[]    @default([]) @map("disabled_tools")
+  requireApproval   Boolean     @default(false) @map("require_approval")
+  extraInstructions String?     @map("extra_instructions")
+  /// Raised on every change; a run records the version it used.
+  version           Int         @default(1)
+  updatedBy         String?     @map("updated_by") @db.Uuid
+  createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+  updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz()
+
+  @@id([orgId, agentKey])
+  @@map("agent_configs")
+}
+
+/// One execution of an agent. Created queued by the API; a worker runs it (no model call ever happens inside a web request).
+model AgentRun {
+  id                String         @id @default(uuid()) @db.Uuid
+  orgId             String         @map("org_id") @db.Uuid
+  agentKey          String         @map("agent_key")
+  configVersion     Int            @map("config_version")
+  /// "live" (a result may be handed to a person) or "test" (the same run, never handed over and never an event).
+  mode              String         @default("live")
+  status            AgentRunStatus @default(queued)
+  /// The person the run acts as. Its permissions, narrowed to the agent's scope, are everything the run may read.
+  actorUserId       String         @map("actor_user_id") @db.Uuid
+  /// "api" or "workflow".
+  source            String         @default("api")
+  idempotencyKey    String?        @map("idempotency_key")
+  input             Json
+  result            Json?
+  errorKind         String?        @map("error_kind")
+  errorMessage      String?        @map("error_message")
+  /// What the run used, as resolved when it started: provider, model, limits, tools offered and withheld.
+  effective         Json           @default("{}")
+  usage             Json           @default("{}")
+  approvalId        String?        @map("approval_id") @db.Uuid
+  workerId          String?        @map("worker_id")
+  leaseUntil        DateTime?      @map("lease_until") @db.Timestamptz()
+  cancelRequestedAt DateTime?      @map("cancel_requested_at") @db.Timestamptz()
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz()
+  startedAt         DateTime?      @map("started_at") @db.Timestamptz()
+  finishedAt        DateTime?      @map("finished_at") @db.Timestamptz()
+
+  steps AgentRunStep[]
+
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, agentKey, createdAt])
+  @@index([orgId, createdAt])
+  @@index([status, createdAt])
+  @@map("agent_runs")
+}
+
+/// The execution record of a run: each model call, tool call and check, with short summaries. Append-only (a trigger refuses UPDATE and DELETE).
+model AgentRunStep {
+  id         BigInt   @id @default(autoincrement())
+  orgId      String   @map("org_id") @db.Uuid
+  runId      String   @map("run_id") @db.Uuid
+  seq        Int
+  /// model, tool, validation or system.
+  kind       String
+  name       String
+  /// ok, error or denied.
+  status     String
+  durationMs Int      @map("duration_ms")
+  detail     Json     @default("{}")
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  run AgentRun @relation(fields: [runId], references: [id], onDelete: Restrict)
+
+  @@unique([runId, seq])
+  @@index([orgId, runId])
+  @@map("agent_run_steps")
+}
+
+/// What the worker last saw when it asked each model provider whether it is up. Not company data: the same for everyone, written only by the worker,
+/// so a web request never has to call a model server to answer "is the local model running?".
+model AiProviderStatus {
+  providerId   String   @id @map("provider_id")
+  kind         String
+  label        String
+  ok           Boolean
+  latencyMs    Int?     @map("latency_ms")
+  models       Json     @default("[]")
+  errorKind    String?  @map("error_kind")
+  errorMessage String?  @map("error_message")
+  checkedAt    DateTime @map("checked_at") @db.Timestamptz()
+
+  @@map("ai_provider_status")
+}

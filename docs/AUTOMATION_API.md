@@ -156,3 +156,16 @@ Routes (permissions in brackets); full detail in `docs/APPROVALS.md` and `docs/R
 - New events for triggers: `approval.requested`, `approval.decided`, `delivery.risk_detected`. New connector nodes: `sialtrace.approval.request`, `sialtrace.approval.status`.
 - Error bodies for rules may carry `issues` (`[{path, message}]`, 422) or `conflicts` (`[{ruleId, name, reason}]`, 409) next to the usual `errors` strings.
 - Worker settings: `APPROVAL_EXPIRY_MS` (default 30000), `RULES_SWEEP_MS` (default 60000); 0 switches a job off.
+
+## 10. Agents (Chunk 12)
+
+Full detail in `docs/AGENTS.md`. Routes under `/v1/agents` (permissions in brackets):
+
+- `GET /v1/agents`, `GET /v1/agents/:id`, `GET /v1/agents/providers`, `GET /v1/agents/health`, `GET /v1/agents/runs`, `GET /v1/agents/runs/:runId` [agents.read]
+- `POST /v1/agents/:id/runs`, `POST /v1/agents/runs/:runId/cancel` [agents.run]
+- `PUT /v1/agents/:id/config`, `POST /v1/agents/:id/{activate,pause,deactivate,test}` [agents.manage]
+- New permissions `agents.read`, `agents.run`, `agents.manage`: owner and manager hold all three, supervisor holds read and run. All three are administrator-only when `AUTOMATION_ADMINS` is set.
+- A run is queued (`201`, status `queued`), executed by the worker, and read back with `GET /v1/agents/runs/:runId` (result, error `{kind, message}`, usage, the settings it used, its steps, and `approval` when it was sent for review).
+- Errors: `400` with `issues: [{path, message}]` when the input does not fit the agent; `422` with `errors`/`issues` when a config value is not allowed; `409` when the agent is paused or switched off; `403` when your role cannot read what the agent reads; `429` when too many runs are waiting.
+- New event for triggers: `agent.run_completed` (`runId, agentId, status, errorKind?, approvalId?`). New approval entity type `agent_run` and approval source `agent`.
+- Worker settings: `AI_AGENTS` (`off` skips the agent loop), `AI_CONCURRENCY` (2), `AI_POLL_MS` (1000), `AI_LEASE_MS` (60000), `AI_SWEEP_MS` (15000), `AI_HEALTH_MS` (30000). Model settings: `AI_LOCAL`, `AI_LOCAL_URL`, `AI_LOCAL_MODEL`, `AI_OPENAI_*`, `AI_ANTHROPIC_*`, `AI_DEFAULT_PROVIDER`, `AI_ENABLED` (see `.env.example`).

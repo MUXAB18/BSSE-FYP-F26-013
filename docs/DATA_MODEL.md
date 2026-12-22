@@ -245,3 +245,14 @@ Extends `automation_triggers` (node key, encrypted webhook secrets, rate limit),
 **invoice_sends**: `id, org_id, invoice_id, reminder, sent_by, sent_at`. One row each time an invoice or reminder was prepared for the buyer (Exora sends no mail itself).
 
 All three have row-level security (`org_id = app_org_id()`) and a composite foreign key `(org_id, invoice_id)`, so a row can never name another company's invoice. In the web demo store the same facts are the optional `Milestone.sentAt` and `Milestone.reminders`; the web screens do not read the API yet.
+
+### Agents (built: migration `20261223100000_agents`, Chunk 12)
+**agent_configs**: primary key `(org_id, agent_key)`. `status` (`inactive | active | paused`, no row means inactive), `provider`, `model`, `temperature`, `max_output_tokens`, `timeout_ms`, `limits` (JSON, only lower than the agent's own), `disabled_tools`, `require_approval`, `extra_instructions` (at most 2000 characters), `version` (raised on every change; a run records the version it used), `updated_by`.
+
+**agent_runs**: `id, org_id, agent_key, config_version, mode (live | test), status (queued | running | succeeded | failed | cancelled | timed_out), actor_user_id, source (api | workflow), idempotency_key, input, result, error_kind, error_message, effective, usage, approval_id, worker_id, lease_until, cancel_requested_at, created_at, started_at, finished_at`. Unique `(org_id, idempotency_key)`. CHECKs: finished runs have `finished_at` and queued or running ones do not; only a succeeded run has a `result`.
+
+**agent_run_steps**: `id, org_id, run_id, seq, kind (model | tool | validation | system), name, status (ok | error | denied), duration_ms, detail, created_at`. Unique `(run_id, seq)`. **Append-only**: a trigger refuses UPDATE and DELETE (the same function as approval history).
+
+**ai_provider_status**: one row per model provider the server has switched on: `provider_id, kind, label, ok, latency_ms, models, error_kind, error_message, checked_at`. Written by the worker, read by the API. Holds no company data and has no row-level security.
+
+The three company tables have row-level security (`org_id = app_org_id()`). `agent_runs` also has a read-only policy for `app.system = 'agent-runs'` and status queued or running, so the worker can find waiting runs across companies and then claim each inside its own company. The same migration lets `approval_requests.source` be `agent`.

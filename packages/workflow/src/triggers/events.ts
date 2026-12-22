@@ -47,6 +47,8 @@ export const BUSINESS_EVENTS: readonly BusinessEvent[] = [
     payload: t.object({ approvalId: t.req(s), kind: t.req(s), entityType: t.req(s), entityId: t.req(s), outcome: t.req(s), source: t.req(s), sourceRef: t.opt(s) }) },
   { topic: "delivery.risk_detected", entity: "order", title: "A business rule found a delivery at risk", source: { kind: "api", where: "RulesService (the raise_event action of an active rule; same transaction as its firing record)" },
     payload: t.object({ ruleId: t.req(s), ruleName: t.req(s), ruleSet: t.req(s), entityType: t.req(s), entityId: t.req(s), orderId: t.req(s), orderCode: t.req(s), severity: t.req(s), message: t.req(s) }) },
+  { topic: "agent.run_completed", entity: "agent_run", title: "An agent finished a run", source: { kind: "worker", where: "the agent run executor (same transaction as the stored result)" },
+    payload: t.object({ runId: t.req(s), agentId: t.req(s), status: t.req(s), errorKind: t.opt(s), approvalId: t.opt(s) }) },
 ];
 
 const byTopic = new Map(BUSINESS_EVENTS.map((e) => [e.topic, e]));

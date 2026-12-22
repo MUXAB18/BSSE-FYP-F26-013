@@ -6,6 +6,8 @@ import type { PrismaClient } from "@exora/db";
 import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
 import { ApprovalRequestsController } from "./approvals.controller";
+import { AgentsController } from "./agents.controller";
+import { AgentsService } from "./agents.service";
 import { ApprovalsService } from "./approvals.service";
 import { InvoicesController } from "./invoices.controller";
 import { RulesController } from "./rules.controller";
@@ -31,11 +33,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
+      controllers: [AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        AuthService, InvoicesService, ApprovalsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }

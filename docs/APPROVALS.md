@@ -74,3 +74,7 @@ Written to the outbox in the same transaction as the change; workflows can start
 - **Delegation and out-of-office schedules**; use reassign.
 - **Acting on a decision automatically.** By design the center never changes the record; the requester does it through the owning service.
 - **An existing approval for reports** (`ReportsService.approve`) and the workflow `approval.human` node are untouched and still work; the center is for decisions about a record that several people, or a rule, need to coordinate.
+
+## 8. Agent results (Chunk 12)
+
+An AI agent's finished result can be sent here for a person to see (`docs/AGENTS.md` §6). Such a request has `entityType: "agent_run"`, `entityId` = the run, `source: "agent"`, `sourceRef` = the run id, no requester, idempotency key `agent:<run id>`, and a payload with the agent id, run id and the result (or `resultTruncated` when it does not fit in 8,000 characters; open the run to read it). `agent_run` is accepted by `order_creation`, `order_change`, `evidence_verification`, `ai_buyer_message`, `generated_report` and `high_risk_action`. The reviewer is the kind's default role. Approving or rejecting records the decision on the run (`approval.status`) and nothing else: no order is created, no message is sent.

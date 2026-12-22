@@ -17,14 +17,15 @@ export type ApprovalRequestStatus = (typeof APPROVAL_REQUEST_STATUSES)[number];
 export const APPROVAL_ACTIONS = ["created", "approved", "rejected", "changes_requested", "resubmitted", "reassigned", "escalated", "expired", "cancelled", "commented"] as const;
 
 /** The records an approval can be about. The service checks the record exists in the caller's company. */
-export const APPROVAL_ENTITY_TYPES = ["order", "customer", "report", "invoice", "lot_stage", "progress_event", "workflow"] as const;
+export const APPROVAL_ENTITY_TYPES = ["order", "customer", "report", "invoice", "lot_stage", "progress_event", "workflow", "agent_run"] as const;
 export type ApprovalEntityType = (typeof APPROVAL_ENTITY_TYPES)[number];
 
 export const KIND_ENTITIES: Record<ApprovalKind, readonly ApprovalEntityType[]> = {
-  order_creation: ["order"], order_change: ["order"], delivery_date_change: ["order"],
-  buyer_approval: ["customer", "order", "report"], evidence_verification: ["progress_event", "lot_stage"],
-  ai_buyer_message: ["report", "customer"], generated_report: ["report"], invoice_generation: ["order", "invoice"],
-  high_risk_action: ["workflow", "order", "invoice", "customer"],
+  // "agent_run": an agent's finished result, handed to a person (docs/AGENTS.md). Approving it releases the result; it never changes a record.
+  order_creation: ["order", "agent_run"], order_change: ["order", "agent_run"], delivery_date_change: ["order"],
+  buyer_approval: ["customer", "order", "report"], evidence_verification: ["progress_event", "lot_stage", "agent_run"],
+  ai_buyer_message: ["report", "customer", "agent_run"], generated_report: ["report", "agent_run"], invoice_generation: ["order", "invoice"],
+  high_risk_action: ["workflow", "order", "invoice", "customer", "agent_run"],
 };
 /** Besides approvals.decide, a reviewer needs the permission for the kind of thing being approved, so a role never approves what it could not do. */
 export const KIND_PERMISSION: Record<ApprovalKind, Permission> = {
@@ -86,7 +87,7 @@ export interface ApprovalEventDto { id: string; action: (typeof APPROVAL_ACTIONS
 export interface ApprovalRequestDto {
   id: string; kind: ApprovalKind; kindLabel: string; entityType: ApprovalEntityType; entityId: string; action: string; title: string; summary: string | null;
   payload: Record<string, unknown>; evidence: z.infer<typeof evidenceItem>[];
-  requesterUserId: string | null; source: "user" | "rule" | "workflow"; sourceRef: string | null;
+  requesterUserId: string | null; source: "user" | "rule" | "workflow" | "agent"; sourceRef: string | null;
   assigneeUserId: string | null; assigneeRole: LadderRole | null; status: ApprovalRequestStatus; escalationLevel: number; onExpiry: "expire" | "escalate";
   expiresAt: string; decidedAt: string | null; decidedBy: string | null; decisionComment: string | null; createdAt: string;
   /** What the caller may do with it right now. The server enforces the same rules again on every call. */

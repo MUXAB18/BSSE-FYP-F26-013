@@ -1,5 +1,7 @@
 import { createClient } from "@exora/db";
-import { loadRegistries, nodeModulesFromEnv } from "@exora/workflow";
+import { createProviders, loadRegistries, nodeModulesFromEnv } from "@exora/workflow";
+import { AgentExecutor, AgentWorker } from "../../api/src/agent-executor";
+import { AgentsService } from "../../api/src/agents.service";
 import { ApprovalsService } from "../../api/src/approvals.service";
 import { createBusinessPorts } from "../../api/src/business/ports";
 import { InvoicesService } from "../../api/src/invoices.service";
@@ -19,6 +21,10 @@ import { TriggerRuntime } from "@exora/workflow/triggers";
  * FLOW_NODE_MODULES (comma separated files that export default (defs, impls) => void, to add node types),
  * FLOW_TRIGGERS (on; "off" runs only the job worker), FLOW_TRIGGER_POLL_MS (500). The trigger service copies business events into
  * the event store, starts the workflows that subscribe to them, and fires due schedules (docs/TRIGGERS.md). Any number may run at once.
+ *
+ * The same process runs queued agent runs (Chunk 12, docs/AGENTS.md): AI_AGENTS ("on"; "off" skips them), AI_CONCURRENCY (2), AI_POLL_MS (1000),
+ * AI_LEASE_MS (60000), AI_SWEEP_MS (15000), AI_HEALTH_MS (30000). Models come from the AI_* settings in .env.example. With none set, agents report "no model
+ * is connected" and everything else works.
  */
 try { process.loadEnvFile(new URL("../../../.env", import.meta.url).pathname); } catch { /* real env in CI and prod */ }
 const num = (name: string, fallback: number) => { const v = process.env[name]; if (v === undefined || v === "") return fallback; const n = Number(v); if (!Number.isFinite(n) || n <= 0) throw new Error(`${name} must be a positive number`); return n; };
@@ -55,12 +61,24 @@ const every = (name: string, ms: number, job: () => Promise<unknown>) => {
 every("approval expiry", num("APPROVAL_EXPIRY_MS", 30_000), () => approvalsSvc.expireDue({ limit: 200 }));
 every("rules sweep", num("RULES_SWEEP_MS", 60_000), () => rulesSvc.sweepAll());
 
+// Agent runs. The models come only from the server's environment (a company cannot point this at a URL), and with none configured the worker still starts.
+let agentWorker: AgentWorker | null = null;
+if ((process.env.AI_AGENTS ?? "on") !== "off") {
+  const agentsSvc = new AgentsService(prisma);
+  if (agentsSvc.settings.configError) log("warn", "AI settings are not valid, so no model is connected", { error: agentsSvc.settings.configError });
+  const providers = agentsSvc.settings.configError ? createProviders({}) : createProviders(process.env);
+  const executor = new AgentExecutor(prisma, agentsSvc, approvalsSvc, createBusinessPorts(prisma), providers, { workerId: process.env.AI_WORKER_ID ?? `agents-${process.pid}`, leaseMs: num("AI_LEASE_MS", 60_000), log });
+  agentWorker = new AgentWorker(executor, { concurrency: num("AI_CONCURRENCY", 2), pollMs: num("AI_POLL_MS", 1_000), sweepMs: num("AI_SWEEP_MS", 15_000), healthMs: num("AI_HEALTH_MS", 30_000), log });
+  agentWorker.start();
+  log("info", "agent worker ready", { providers: providers.list().map((p) => p.id), concurrency: num("AI_CONCURRENCY", 2) });
+}
+
 let stopping = false;
 const shutdown = async (signal: string) => {
   if (stopping) { log("warn", "second signal: exiting now; running jobs will be recovered by their lease expiring"); process.exit(1); }
   stopping = true;
   log("info", `${signal} received: finishing running jobs (up to ${num("FLOW_SHUTDOWN_MS", 25_000)} ms)`);
-  try { periodic.forEach(clearInterval); await triggers?.stop(); const r = await runtime.stop({ timeoutMs: num("FLOW_SHUTDOWN_MS", 25_000) }); await prisma.$disconnect(); process.exit(r.abandoned ? 1 : 0); }
+  try { periodic.forEach(clearInterval); await agentWorker?.stop(num("AI_SHUTDOWN_MS", 15_000)); await triggers?.stop(); const r = await runtime.stop({ timeoutMs: num("FLOW_SHUTDOWN_MS", 25_000) }); await prisma.$disconnect(); process.exit(r.abandoned ? 1 : 0); }
   catch (e) { log("error", "shutdown failed", { error: String(e) }); process.exit(1); }
 };
 process.on("SIGINT", () => void shutdown("SIGINT"));
