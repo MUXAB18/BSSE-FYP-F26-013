@@ -17,16 +17,16 @@ export async function seedStarterFlows(prisma: PrismaClient, flow: Awaited<Retur
   const svc = new WorkflowsService(prisma, config, flow);
   const actor = { userId: o.userId, sessionId: "seed", orgId: o.orgId, role: "owner", ip: null, userAgent: null } as unknown as Actor;
   const have = new Set((await tenantClient(prisma, o.orgId).workflow.findMany({ select: { name: true } })).map((w) => w.name));
-  const created: string[] = [], skipped: string[] = [];
+  const created: string[] = [], skipped: string[] = [], activated: string[] = [];
   for (const t of BUILTIN_TEMPLATES) {
     if (have.has(t.name)) { skipped.push(t.name); continue; }
     const r = await svc.instantiate(actor, t.id, { name: t.name });
     const errors = r.issues.filter((i) => i.level === "error");
     if (errors.length) throw new Error(`The template "${t.name}" no longer validates: ${errors.map((i) => i.message).join("; ")}`);
-    if (o.activate && !reachesOutside(t.graph.nodes, flow)) await svc.publish(actor, r.workflow.id);
+    if (o.activate && !reachesOutside(t.graph.nodes, flow)) { await svc.publish(actor, r.workflow.id); activated.push(t.name); }
     created.push(t.name);
   }
-  return { created, skipped };
+  return { created, skipped, activated };
 }
 
 /**

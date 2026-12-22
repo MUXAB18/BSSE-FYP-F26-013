@@ -20,10 +20,10 @@ try {
   const user = await prisma.user.findUnique({ where: { email } });
   const member = org && user ? await prisma.membership.findUnique({ where: { orgId_userId: { orgId: org.id, userId: user.id } } }) : null;
   if (!org || !user || member?.status !== "active") throw new Error(`${email} is not an active member of "${slug}". Run: npm run db:seed:automation`);
-  const { created, skipped } = await seedStarterFlows(prisma, await loadRegistries(), { orgId: org.id, userId: user.id, activate: process.argv.includes("--activate") });
-  for (const n of created) console.log(`created   ${n}`);
-  for (const n of skipped) console.log(`kept      ${n}`);
-  console.log(`${org.name} (${org.slug}): ${created.length} workflow${created.length === 1 ? "" : "s"} added ${process.argv.includes("--activate") ? "and switched on" : "as drafts"}, ${skipped.length} already there. Open /automation/workflows to see them.`);
+  const { created, skipped, activated } = await seedStarterFlows(prisma, await loadRegistries(), { orgId: org.id, userId: user.id, activate: process.argv.includes("--activate") });
+  for (const n of created) console.log(`${activated.includes(n) ? "switched on" : "draft      "}  ${n}`);
+  for (const n of skipped) console.log(`kept         ${n}`);
+  console.log(`${org.name} (${org.slug}): ${created.length} added (${activated.length} switched on, ${created.length - activated.length} left as drafts), ${skipped.length} already there. Open /automation/workflows to see them.`);
 } finally {
   await prisma.$disconnect();
 }
