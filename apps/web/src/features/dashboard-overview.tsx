@@ -106,7 +106,7 @@ export function MiniCard({ icon, label, value, chip, visual, href }: { icon: Luc
   return (
     <Link href={href} className="rounded-card flex min-h-[132px] flex-col bg-surface p-4 transition-shadow hover:shadow-float">
       <Head icon={icon} label={label} />
-      <span className="mt-auto flex items-end justify-between gap-2 pt-3"><span className="min-w-0"><span className="figure block text-[28px] font-semibold tabular-nums">{value}</span><span className="mt-1.5 block">{chip}</span></span>{visual}</span>
+      <span className="mt-auto flex items-end justify-between gap-2 pt-3"><span className="min-w-0">{value.includes(" · ") ? <span className="figure block text-[20px] leading-[26px] font-semibold tabular-nums">{value.split(" · ").map((v) => <span key={v} className="block">{v}</span>)}</span> : <span className="figure block text-[28px] font-semibold tabular-nums">{value}</span>}<span className="mt-1.5 block">{chip}</span></span>{visual}</span>
     </Link>
   );
 }

@@ -250,3 +250,7 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 - Checked all exporter screens at desktop (1280) and phone (390) width for sideways scrolling, stuck loading, missing headings and tiny tap targets.
 - **Fixed**: Inbox no longer scrolls sideways on a phone; Issues queue table is no longer clipped (the side column moves below it until very wide screens); Insights customer cards keep a natural height; Production no longer leaves a blank gap (the two small panels stack on the left, daily output on the right); the PAID stamp on an invoice no longer covers the line items; text links on the dashboard, CRM and Production now have a 24 px hit area.
 - **Stat tile rows** (`tile-row`) swipe sideways on a phone instead of stacking into a tall column, on Orders, Payments, Leads, Issues and Forecast.
+
+#### Leads
+- The list rail has a search box and shows value and stage on each row; the detail panel has a "Full page" link and a four-tile summary (deal value, chance to win, next step, handler).
+- Board stat tiles with several currencies stack one per line so tiles stay level; long company names wrap to two lines instead of truncating. `?view=forecast` redirects to the Forecast page.
