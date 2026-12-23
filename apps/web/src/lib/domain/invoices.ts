@@ -1,4 +1,3 @@
-import { invoiceStatus } from "@exora/shared";
 import { diffDays } from "../format";
 import type { Milestone, Order } from "../types";
 import { outstanding } from "./payments";

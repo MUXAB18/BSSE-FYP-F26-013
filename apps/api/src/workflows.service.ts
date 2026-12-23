@@ -43,6 +43,23 @@ export class WorkflowsService {
   }
   private readonly withVersions = { versions: { select: { id: true, versionNo: true, status: true }, orderBy: { versionNo: "desc" as const } } };
 
+  /**
+   * The newest run of each listed workflow: one statement, one indexed probe per workflow (org_id, workflow_id, created_at), so the cost does not grow with
+   * a workflow's history. It is one transaction on purpose: executions are behind row-level security, so a query per workflow would open a transaction
+   * per workflow and run the connection pool dry on a full page.
+   */
+  private async lastRuns(orgId: string, ids: string[]): Promise<{ workflowId: string; status: string; createdAt: Date; id: string }[]> {
+    const [, rows] = await this.prisma.$transaction([
+      this.prisma.$executeRaw`SELECT set_config('app.org_id', ${orgId}, true)`,
+      this.prisma.$queryRaw<{ workflowId: string; status: string; createdAt: Date; id: string }[]>`
+        SELECT w.id AS "workflowId", l.status::text AS status, l.created_at AS "createdAt", l.id
+        FROM unnest(${ids}::uuid[]) AS w(id)
+        CROSS JOIN LATERAL (SELECT e.id, e.status, e.created_at FROM workflow_executions e
+          WHERE e.org_id = ${orgId}::uuid AND e.workflow_id = w.id ORDER BY e.created_at DESC, e.id DESC LIMIT 1) l`,
+    ]);
+    return rows;
+  }
+
   async list(orgId: string, q: { status?: string; q?: string; includeArchived: boolean; sort: "created" | "updated" | "name"; trigger?: string; limit: number; cursor?: string }) {
     const db = this.db(orgId), cur = decodeCursor(q.cursor);
     // Newest first for the two date sorts, A to Z for names. Each is a keyset on (sort column, id), so paging never repeats or skips a row.
@@ -59,9 +76,7 @@ export class WorkflowsService {
     const ids = page.items.map((w) => w.id), versionIds = page.items.flatMap((w) => (w.activeVersionId ? [w.activeVersionId] : []));
     const [counts, last, triggers, owners] = ids.length ? await Promise.all([
       db.workflowExecution.groupBy({ by: ["workflowId", "status"], where: { workflowId: { in: ids }, shadow: false }, _count: { _all: true } }),
-      // The newest execution of each workflow on this page: one indexed lookup each (org_id, workflow_id, created_at). The earlier DISTINCT read every execution
-      // of these workflows and sorted them, so the page got slower with each workflow's history (measured in docs/PRODUCTION_READINESS.md).
-      Promise.all(ids.map((workflowId) => db.workflowExecution.findFirst({ where: { workflowId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { workflowId: true, status: true, createdAt: true, id: true } }))).then((rows) => rows.filter((r): r is NonNullable<typeof r> => r !== null)),
+      this.lastRuns(orgId, ids),
       versionIds.length ? db.automationTrigger.findMany({ where: { versionId: { in: versionIds } }, select: { versionId: true, kind: true } }) : Promise.resolve([] as { versionId: string; kind: string }[]),
       db.membership.findMany({ where: { userId: { in: [...new Set(page.items.map((w) => w.ownerId))] } }, select: { user: { select: { id: true, name: true } } } }),
     ]) : [[], [], [], []];

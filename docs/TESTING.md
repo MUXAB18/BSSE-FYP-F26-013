@@ -64,6 +64,7 @@
 
 * `apps/api/test/e2e-scenarios.test.ts`: five business scenarios through the real API app, `ExecutionEngine`, trigger dispatch, approvals and Postgres. A scripted model stands in for the language model and the fake provider for delivery. Where a scenario stops short of the brief (no order service, no stage event), the test asserts the boundary instead of faking the step.
 * `apps/api/test/e2e-failures.test.ts`: database outage, duplicate events and starts, invalid workflows, unreachable and refused models, expired approvals, failed deliveries, tenant violations. The deeper per-component failure tests (worker kill -9, scheduler restart, timeouts) stay where they were; the matrix with file names is in [PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) section 8.
+* `apps/api/test/workflow-list.test.ts`: a full page of the workflow list under concurrent callers, newest-run correctness and tenant separation.
 * `apps/api/scripts/perf.ts`: measures throughput, queue latency, API latency, history pagination and query plans on a throw-away local database. Numbers are only ever quoted with the machine and the method ([PRODUCTION_READINESS.md](PRODUCTION_READINESS.md) section 7).
 * `apps/api/scripts/node-catalog.ts` regenerates [NODE_CATALOG.md](NODE_CATALOG.md) from the live registry.
 * Run API suites one at a time, `--no-file-parallelism`, on a local `*_test` database; never on Neon.

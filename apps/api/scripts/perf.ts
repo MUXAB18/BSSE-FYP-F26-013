@@ -26,6 +26,9 @@ const ed = (from: string, to: string) => ({ from, fromHandle: "default", to, toH
 const graph = { nodes: [nd("start", "trigger.manual"), nd("a", "data.set_fields", { values: { x: 1 } }), nd("b", "data.set_fields", { values: { y: "two" } }), nd("done", "control.end")], edges: [ed("start", "a"), ed("a", "b"), ed("b", "done")] };
 
 async function main() {
+  // This script writes tens of thousands of rows: only ever into a database on this machine.
+  const host = new URL(process.env.TEST_DATABASE_URL ?? "postgresql://unset.invalid/x").hostname;
+  if (!["127.0.0.1", "localhost", "[::1]"].includes(host)) throw new Error("perf.ts needs TEST_DATABASE_URL pointing at a local throw-away database");
   const rig = await startRig(); const prisma = rig.prisma, A = api(rig);
   try {
     const tag = Date.now().toString(36);
@@ -85,7 +88,6 @@ async function main() {
 
     const timed = async (label: string, reps: number, fn: () => Promise<number>) => { const xs: number[] = []; let code = 0; for (let i = 0; i < reps; i++) { const s = performance.now(); code = await fn(); xs.push(performance.now() - s); } return { label, status: code, ...stat(xs) }; };
     const get = (url: string) => async () => (await A.call("GET", url, H)).statusCode;
-    const pages: unknown[] = [];
     // walk the history by cursor: first page, a middle page, a deep page (offset-style cost would show up here)
     let cursor: string | null = null, page = 0; const walk: number[] = [];
     while (page < 40) {
@@ -94,7 +96,6 @@ async function main() {
       cursor = b.nextCursor ?? null; page++; if (!cursor) break;
     }
     out.pagination = { rowsInHistory: total, pageSize: 50, pagesWalked: page, firstPageMs: ms(walk[0]!), lastPageMs: ms(walk[walk.length - 1]!), allPages: stat(walk), supportsDeepCursor: Boolean(cursor) };
-    void pages;
 
     // ---- 3. API latency on that dataset (in-process; sequential; includes auth, tenant scoping, DB, JSON) ----
     const routes: [string, string][] = [

@@ -1,0 +1,275 @@
+{
+  "when": "2026-12-23T09:22:45.138Z",
+  "node": "v22.19.0",
+  "history": 50000,
+  "runs": 600,
+  "concurrency": 4,
+  "reps": 200,
+  "steadyState": {
+    "arrivalIntervalMs": 50,
+    "allFinished": true,
+    "wallSeconds": 20.77,
+    "executions": 200,
+    "completed": 200,
+    "notCompleted": 0,
+    "jobs": 400,
+    "jobQueueWaitMs": {
+      "n": 400,
+      "p50": 19,
+      "p95": 99,
+      "p99": 381,
+      "max": 1020
+    },
+    "executionStartToEndMs": {
+      "n": 200,
+      "p50": 138,
+      "p95": 579,
+      "p99": 1751,
+      "max": 1789
+    },
+    "workerSlotBusyPct": 25.95
+  },
+  "backlogDrain": {
+    "enqueueSeconds": 22.03,
+    "enqueuePerSecond": 27.23,
+    "allFinished": true,
+    "drainSeconds": 29.46,
+    "executionsPerSecond": 20.36,
+    "nodesPerExecution": 4,
+    "executions": 600,
+    "completed": 600,
+    "notCompleted": 0,
+    "jobs": 1200,
+    "jobQueueWaitMs": {
+      "n": 1200,
+      "p50": 16926,
+      "p95": 22026,
+      "p99": 22197,
+      "max": 22284
+    },
+    "executionStartToEndMs": {
+      "n": 600,
+      "p50": 34319,
+      "p95": 38706,
+      "p99": 38954,
+      "max": 39148
+    },
+    "workerSlotBusyPct": 69.58,
+    "note": "worker slot busy % = summed job run time / (wall time x slots); with 2 to 20 ms of node work per job the rest is claim/commit round trips to Postgres and the poll interval"
+  },
+  "history_seed": {
+    "rows": 50800,
+    "seedSeconds": 5.61
+  },
+  "pagination": {
+    "rowsInHistory": 50800,
+    "pageSize": 50,
+    "pagesWalked": 40,
+    "firstPageMs": 24.72,
+    "lastPageMs": 15.86,
+    "allPages": {
+      "n": 40,
+      "p50": 13.6,
+      "p95": 28.17,
+      "p99": 45.03,
+      "max": 45.03
+    },
+    "supportsDeepCursor": true
+  },
+  "apiLatencyMs": [
+    {
+      "label": "GET /v1/health",
+      "status": 200,
+      "n": 200,
+      "p50": 1.54,
+      "p95": 2.49,
+      "p99": 3.9,
+      "max": 6.26
+    },
+    {
+      "label": "GET /v1/health/ready",
+      "status": 200,
+      "n": 200,
+      "p50": 1.77,
+      "p95": 2.94,
+      "p99": 4.42,
+      "max": 4.53
+    },
+    {
+      "label": "GET /v1/workflows",
+      "status": 200,
+      "n": 200,
+      "p50": 31.56,
+      "p95": 68.89,
+      "p99": 109.61,
+      "max": 252.31
+    },
+    {
+      "label": "GET /v1/executions?limit=50",
+      "status": 200,
+      "n": 200,
+      "p50": 11.99,
+      "p95": 38.24,
+      "p99": 56,
+      "max": 98.3
+    },
+    {
+      "label": "GET /v1/workflows/:id/executions",
+      "status": 200,
+      "n": 200,
+      "p50": 11.63,
+      "p95": 24.52,
+      "p99": 42.1,
+      "max": 142.73
+    },
+    {
+      "label": "GET /v1/queue",
+      "status": 200,
+      "n": 200,
+      "p50": 20.33,
+      "p95": 45.08,
+      "p99": 83.43,
+      "max": 167.86
+    },
+    {
+      "label": "GET /v1/automation-analytics",
+      "status": 200,
+      "n": 200,
+      "p50": 158.25,
+      "p95": 216.76,
+      "p99": 337.95,
+      "max": 465.14
+    },
+    {
+      "label": "GET /v1/analytics/dashboards/automation",
+      "status": 200,
+      "n": 200,
+      "p50": 6.81,
+      "p95": 9.25,
+      "p99": 10.63,
+      "max": 721.98
+    },
+    {
+      "label": "GET /v1/ops/health",
+      "status": 200,
+      "n": 200,
+      "p50": 63.27,
+      "p95": 126.57,
+      "p99": 171.55,
+      "max": 204.14
+    },
+    {
+      "label": "GET /v1/node-types",
+      "status": 200,
+      "n": 200,
+      "p50": 4.8,
+      "p95": 6.61,
+      "p99": 10.07,
+      "max": 20.17
+    },
+    {
+      "label": "GET /v1/audit-logs",
+      "status": 200,
+      "n": 200,
+      "p50": 1.67,
+      "p95": 2.2,
+      "p99": 3.43,
+      "max": 5.29
+    },
+    {
+      "label": "POST /v1/workflows/:id/executions (start)",
+      "status": 202,
+      "n": 100,
+      "p50": 15.21,
+      "p95": 16.99,
+      "p99": 21.18,
+      "max": 40.49
+    }
+  ],
+  "analyticsRefresh": {
+    "status": 200,
+    "ms": 715.97
+  },
+  "dashboardAfterRollup": {
+    "label": "GET /v1/analytics/dashboards/automation (after rollup)",
+    "status": 200,
+    "n": 50,
+    "p50": 6.92,
+    "p95": 24.95,
+    "p99": 39.14,
+    "max": 39.14
+  },
+  "plans": [
+    {
+      "label": "execution list, newest 50 for a company",
+      "executionTime": "Execution Time: 0.134 ms",
+      "top": [
+        "Limit  (cost=0.53..8.08 rows=50 width=24) (actual time=0.048..0.091 rows=50 loops=1)",
+        "Buffers: shared hit=15",
+        "->  Incremental Sort  (cost=0.53..7718.85 rows=51149 width=24) (actual time=0.048..0.083 rows=50 loops=1)"
+      ],
+      "usesIndex": true,
+      "seqScan": false
+    },
+    {
+      "label": "executions of one workflow, newest 50",
+      "executionTime": "Execution Time: 0.096 ms",
+      "top": [
+        "Limit  (cost=0.41..5.84 rows=50 width=24) (actual time=0.018..0.050 rows=50 loops=1)",
+        "Buffers: shared hit=15",
+        "->  Index Scan Backward using workflow_executions_org_id_created_at_idx on workflow_executions  (cost=0.41..5545.02 rows=51149 width=24) (ac"
+      ],
+      "usesIndex": true,
+      "seqScan": false
+    },
+    {
+      "label": "failed executions in the last day",
+      "executionTime": "Execution Time: 0.761 ms",
+      "top": [
+        "Aggregate  (cost=191.67..191.68 rows=1 width=8) (actual time=0.742..0.743 rows=1 loops=1)",
+        "Buffers: shared hit=41",
+        "->  Index Only Scan using workflow_executions_org_id_status_created_at_idx on workflow_executions  (cost=0.42..185.54 rows=2450 width=0) (ac"
+      ],
+      "usesIndex": true,
+      "seqScan": false
+    },
+    {
+      "label": "queue: next claimable job",
+      "executionTime": "Execution Time: 0.197 ms",
+      "top": [
+        "Limit  (cost=6.06..6.07 rows=1 width=34) (actual time=0.169..0.170 rows=1 loops=1)",
+        "Buffers: shared hit=48",
+        "->  LockRows  (cost=6.06..6.07 rows=1 width=34) (actual time=0.168..0.169 rows=1 loops=1)"
+      ],
+      "usesIndex": true,
+      "seqScan": false
+    }
+  ],
+  "tableSizes": [
+    {
+      "relname": "workflow_executions",
+      "size": "35 MB",
+      "n_live_tup": 50900
+    },
+    {
+      "relname": "automation_jobs",
+      "size": "2072 kB",
+      "n_live_tup": 1700
+    },
+    {
+      "relname": "node_executions",
+      "size": "1568 kB",
+      "n_live_tup": 3600
+    },
+    {
+      "relname": "audit_log",
+      "size": "128 kB",
+      "n_live_tup": 101
+    },
+    {
+      "relname": "analytics_daily",
+      "size": "48 kB",
+      "n_live_tup": 6
+    }
+  ]
+}

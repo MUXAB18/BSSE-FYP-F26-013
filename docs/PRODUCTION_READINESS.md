@@ -74,7 +74,7 @@ Not listed above because they are outside this engine: the worker mobile app (F-
 
 ## 4. Database changes
 
-22 migrations, in `packages/db/prisma/migrations/` (apply with `npm run db:deploy`). Every one is additive. Full table-by-table description: [DATA_MODEL.md](DATA_MODEL.md).
+22 migrations, in `packages/db/prisma/migrations/` (apply with `npm run db:deploy`). Most only add; four also change or drop existing objects ([DEPLOYMENT.md](DEPLOYMENT.md) section 3). Full table-by-table description: [DATA_MODEL.md](DATA_MODEL.md).
 
 | Migration | Tables and changes (from the migration files) |
 |---|---|
@@ -156,12 +156,15 @@ Real stack: the API application, real `ExecutionEngine`, real worker code, real 
 
 * A genuine defect: a workflow saved with a connection pointing at a step that does not exist raised a raw database error (HTTP 500). Fixed: `WorkflowVersioning.saveDraft` now refuses duplicate step ids and connections to missing steps with a plain message (4xx). Tests: the "invalid workflow" case in `e2e-failures.test.ts`.
 * A genuine leak: when a model host refused a key, the run's stored error message could repeat what the host echoed. Fixed: provider error text and tool-failure causes pass through `redact` before they are stored (`packages/workflow/src/agents/runner.ts`). Test: "a refused key is reported as a credential problem without printing the key".
-* A genuine slowness: `GET /v1/workflows` read and sorted every execution of the workflows on the page to find each one's last run. Fixed to one indexed lookup per workflow. Measured before and after in section 7.
+* A genuine slowness: `GET /v1/workflows` read and sorted every execution of the workflows on the page to find each one's last run. Fixed to one statement with one indexed probe per workflow. Measured before and after in section 7.
+* **A fault in that first fix, found by the verification pass:** it ran one query per workflow, and each opened its own transaction (row-level security), so with 40 ms of database latency and 20 concurrent full pages the list failed with `P2028` (HTTP 500). Replaced by a single query in one transaction; `apps/api/test/workflow-list.test.ts` covers the full page, concurrency and tenant separation. The local suite cannot reproduce the latency, so it was checked by hand through a delaying proxy.
 * A false pass in my own test (it skipped when no report existed). Found by reading the result, fixed, and the assertion is now unconditional.
 
 ## 7. Performance
 
 All measured by `apps/api/scripts/perf.ts` (kept in the repo; rerun with `TEST_DATABASE_URL=postgresql://exora@127.0.0.1:5433/exora_perf npx tsx scripts/perf.ts`). Raw output: [perf-2026-12-23.json](perf-2026-12-23.json).
+
+**Repeatability:** a second full run the same day ([perf-2026-12-23-verification.json](perf-2026-12-23-verification.json)) was much slower on writes: backlog drain 20 runs a second (first run 46), 27 starts a second (first 72), steady-state run time p95 579 ms (first 408). The engine code did not change between them; the machine was also in use (load average 17 to 31 just after). Quote the range, not the best figure.
 
 **Read these as a floor, on one machine.** The API runs in-process (Fastify `inject`): no network, no TLS, no load balancer. The database is local Postgres 16 on the same host, so a managed Neon database in another region will add 1 to 150 ms per query round trip, and `GET /v1/ops/health` (about 10 queries) will move the most. The rate limiter was off. The worker and the API share CPU with the load generator. Numbers are one run each; the first run on a busy machine was up to 2 to 3 times slower than the quiet run, so treat differences smaller than that as noise. Node work in the test workflow is trivial (two "set values" nodes), so these measure the engine and the database, not business logic.
 
@@ -201,7 +204,7 @@ The analytics rollup for 30 days over those 50,800 executions took **1.6 s** (it
 
 ### 7.4 Two slow paths found, one fixed
 
-1. **`GET /v1/workflows`** was 166 to 170 ms (p50) for one workflow with 50,000 executions and is **26 to 27 ms after the fix** (two runs each, same data, original code restored from git for the comparison). It no longer reads every execution to find the last one. The remaining cost is the lifetime run counts (`groupBy` over that workflow's executions): it is still proportional to a workflow's history, about 40 ms of database time at 50,000 executions. Fix when needed: an index on `(org_id, workflow_id, status)` or a per-workflow counter. Not done: it needs a migration and was not required to reach the targets above.
+1. **`GET /v1/workflows`** was 166 to 170 ms (p50) for one workflow with 50,000 executions and was 26 to 27 ms with the first fix. That fix was wrong under concurrency (section 6.3). With the corrected query, a second comparison on a busier machine measured **186 ms p50 with the original code and 32 ms with the corrected one**. It no longer reads every execution to find the last one. The remaining cost is the lifetime run counts (`groupBy` over that workflow's executions): it is still proportional to a workflow's history, about 40 ms of database time at 50,000 executions. Fix when needed: an index on `(org_id, workflow_id, status)` or a per-workflow counter. Not done: it needs a migration and was not required to reach the targets above.
 2. **`GET /v1/automation-analytics`** (the older live aggregate) is proportional to executions in the period: 164 ms p50 at 50,800 executions and 30 days. The seven dashboards of Chunk 16 read the rollup table instead and stay under 10 ms; the live endpoint should not be put on a page that is refreshed often. **Not fixed.**
 
 ### 7.5 Not measured
@@ -249,19 +252,19 @@ Stated plainly. "Incomplete" means the brief asks for it and it is not there.
 9. **No signed-in browser walkthrough** of the automation console, builder, Play mode, dashboards or analytics screens. The API behind them is tested; the screens are inspected only. (Clerk sign-in cannot be completed in the built-in browser.)
 10. **No deployment** to Vercel, a container host or Neon-from-a-host was performed. No Dockerfile, CI workflow or infrastructure code exists in the repository ([DEPLOYMENT.md](DEPLOYMENT.md) says what the processes need).
 11. **No backup/restore drill** was run; the procedure is written, not rehearsed.
-11a. **Scenarios B and C were not driven from their business events.** They start the agent through the agent API. The library workflows that wire the same agents to events (stage confirmed, evidence received) are only run "on paper" by `library.run.test.ts`, not end to end with a worker.
+12. **Scenarios B and C were not driven from their business events.** They start the agent through the agent API. The library workflows that wire the same agents to events (stage confirmed, evidence received) are only run "on paper" by `library.run.test.ts`, not end to end with a worker.
 
 **Engineering limits:**
 
-12. `GET /v1/workflows` still counts lifetime runs per workflow live (about 40 ms of database time at 50,000 executions per workflow) and `GET /v1/automation-analytics` aggregates live (164 ms at 50,800 executions); both grow with history (section 7.4).
-13. There is **no pruning or archival of executions, jobs, events or audit rows**. A busy company will grow the tables without bound; plan partitioning or a retention job before large volumes.
-14. The API's rate limiter counts in each instance's memory; with several instances the effective limit is about the number of instances times the setting. No shared (Redis) limiter exists.
-15. A dead job cannot be put back in the queue over HTTP (`requeueDeadJob` exists only as a library function); the supported route is to replay the execution.
-16. Delivery is **at least once**. Every external action Exora owns carries an idempotency key, but a third party that does not honour one could act twice after a crash between send and record.
-17. A worker pauses only for memory (`FLOW_MAX_RSS_MB`), not CPU or database load. Autoscaling is manual.
-18. Migrations are forward-only; there are no down migrations. A free Neon database sleeps when idle and the first request after a pause is slow.
-19. The multi-process claim limit was not found: tests ran up to two worker processes and one 4-slot runtime.
-20. No external security review or penetration test was done; [SECURITY_REPORT.md](SECURITY_REPORT.md) lists what was checked by our own tests and what remains.
+13. `GET /v1/workflows` still counts lifetime runs per workflow live (about 40 ms of database time at 50,000 executions per workflow) and `GET /v1/automation-analytics` aggregates live (164 ms at 50,800 executions); both grow with history (section 7.4).
+14. There is **no pruning or archival of executions, jobs, events or audit rows**. A busy company will grow the tables without bound; plan partitioning or a retention job before large volumes.
+15. The API's rate limiter counts in each instance's memory; with several instances the effective limit is about the number of instances times the setting. No shared (Redis) limiter exists.
+16. A dead job cannot be put back in the queue over HTTP (`requeueDeadJob` exists only as a library function); the supported route is to replay the execution.
+17. Delivery is **at least once**. Every external action Exora owns carries an idempotency key, but a third party that does not honour one could act twice after a crash between send and record.
+18. A worker pauses only for memory (`FLOW_MAX_RSS_MB`), not CPU or database load. Autoscaling is manual.
+19. Migrations are forward-only; there are no down migrations. A free Neon database sleeps when idle and the first request after a pause is slow.
+20. The multi-process claim limit was not found: tests ran up to two worker processes and one 4-slot runtime.
+21. No external security review or penetration test was done; [SECURITY_REPORT.md](SECURITY_REPORT.md) lists what was checked by our own tests and what remains.
 
 ## 10. Acceptance checklist
 

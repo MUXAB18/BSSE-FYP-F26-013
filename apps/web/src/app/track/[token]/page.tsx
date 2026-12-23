@@ -5,6 +5,8 @@ import { buyerView, trackingToken } from "@/lib/domain/delivery";
 import { fmtDate, fmtDateTime, num } from "@/lib/format";
 
 export const metadata: Metadata = { title: "Order tracking", robots: { index: false } };
+/** Reads the token from the address, so it renders per request (same as the other request-bound pages). */
+export const instant = false;
 
 /** What a customer opens from a report link. Built only from the buyer projection. */
 export default async function Page({ params }: PageProps<"/track/[token]">) {

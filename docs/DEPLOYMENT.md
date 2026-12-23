@@ -45,7 +45,7 @@ Names only; never commit values. `.env.example` is the master list.
 
 * Migrations are the files in `packages/db/prisma/migrations/` (22 so far, the last is `20261223190000_security_governance`). The order is the folder name.
 * Apply with `npm run db:deploy` (that is `prisma migrate deploy`: applies pending migrations, never creates one, never resets). Run it from a machine or CI job that has `DIRECT_URL`.
-* **Order of a release:** (1) take a backup point (section 7), (2) `db:deploy`, (3) roll the API, (4) roll the workers, (5) web. Every migration so far only adds tables, columns, constraints or indexes, so an old API and worker keep working against the new schema during the roll.
+* **Order of a release:** (1) take a backup point (section 7), (2) `db:deploy`, (3) roll the API, (4) roll the workers, (5) web. Most migrations only add, and the latest one (`20261223190000_security_governance`) does. Four earlier ones also change or drop existing objects (`…101706_auth` replaces the role enum, `…180000_workflow_node_fields` drops a unique index, `…090000_triggers_scheduler` relaxes `cron` and drops a check, `…100000_agents` drops an approval-request check). **Read each pending migration before rolling**: do not assume an old API or worker keeps working against the new schema.
 * Check first: `npx prisma migrate status` (in `packages/db`, with `DIRECT_URL`) lists what is pending. Look at the `Datasource` line before running anything.
 * Never run `prisma migrate dev` or `migrate reset` against a shared or hosted database. Never edit a migration that has been applied anywhere.
 * A migration that fails halfway: fix the cause, `npx prisma migrate resolve --rolled-back <name>`, run `db:deploy` again (ARCHITECTURE 9.5 troubleshooting).
