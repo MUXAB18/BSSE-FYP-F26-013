@@ -10,6 +10,8 @@ import { useApp } from "@/lib/store";
 import type { Flow, FlowAction, LinkedAccount } from "@/lib/types";
 
 type Tab = "builder" | "flows" | "recipes" | "log" | "sheets";
+/** Accounts that send email. Connecting one is done on the Email page. */
+const MAIL: string[] = ["gmail", "outlook", "email_smtp"];
 const STEP: Record<FlowAction["type"], { label: string; need: Capability }> = {
   send_message: { label: "Send a message", need: "send_message" }, post_page: { label: "Post on a page", need: "post_page" },
   append_row: { label: "Add a row to a sheet", need: "append_row" }, call_webhook: { label: "Call n8n, Zapier or Make", need: "call_webhook" },
@@ -51,7 +53,7 @@ export function Automations() {
           return (
             <Panel key={r.id} title={r.title} sub={r.why}>
               {acc ? <Button variant="primary" disabled={have} onClick={() => dispatch({ type: "addRecipe", recipeId: r.id, accountId: acc.id })}>{have ? "Already added" : "Add this"}</Button>
-                : <p className="text-[14px] text-muted">Needs {r.needs.map((n) => provider(n).name).join(" or ")}. <Link href="/connections" className="underline">Connect it first</Link>.</p>}
+                : <p className="text-[14px] text-muted">Needs {r.needs.map((n) => provider(n).name).join(" or ")}.{r.needs.some((n) => MAIL.includes(n)) && <> <Link href="/email" className="underline">Connect your email first</Link>.</>}</p>}
             </Panel>);
         })}</div>)}
 
@@ -189,7 +191,7 @@ function WhereReportsGo() {
       <ul className="divide-y divide-line">
         <li className="flex flex-wrap items-center gap-3 py-2.5">
           <span className="min-w-0 flex-1"><span className="font-medium">Your clients, by email</span><span className="block text-[13px] text-muted">Sent from {mail ? `${provider(mail.provider).name}: ${mail.detail}` : "your own email account"}, with their tracking link. Set the channel per customer on the Delivery page.</span></span>
-          {mail ? <Pill tone="ok" icon={Check}>Ready</Pill> : <Link href="/connections" className="rounded-full bg-primary px-4 py-2 text-[14px] font-medium text-on-primary">Connect Gmail</Link>}
+          {mail ? <Pill tone="ok" icon={Check}>Ready</Pill> : <Link href="/email" className="rounded-full bg-primary px-4 py-2 text-[14px] font-medium text-on-primary">Connect Gmail</Link>}
         </li>
         {links.accounts.map((a) => (
           <li key={a.id} className="flex flex-wrap items-center gap-3 py-2.5">
@@ -198,7 +200,7 @@ function WhereReportsGo() {
             <Pill tone={a.status === "connected" ? "ok" : "warn"} icon={a.status === "connected" ? Check : CircleX}>{a.status === "connected" ? "Connected" : "Needs attention"}</Pill>
           </li>))}
       </ul>
-      <p className="mt-3 text-[13px] text-muted">Missing a channel? <Link href="/connections" className="underline">Connect another account</Link>, then add a ready-made automation for it.</p>
+      <p className="mt-3 text-[13px] text-muted">Want to send from your own email? <Link href="/email" className="underline">Connect it on the Email page</Link>, then add a ready-made automation for it.</p>
     </Panel>
   );
 }

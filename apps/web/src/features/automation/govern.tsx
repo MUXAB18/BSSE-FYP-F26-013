@@ -1,10 +1,9 @@
 "use client";
 
 import { Check, Minus } from "lucide-react";
-import Link from "next/link";
 import { useState } from "react";
 import { DataTable, DateField, EmptyState, ErrorState, RowMenu, SearchField, SelectField, Skeleton, StatusBadge, Toolbar, type Column } from "@/components/automation/kit";
-import { Modal, PageHeader, Panel, btn } from "@/components/ui";
+import { Modal, PageHeader, Panel } from "@/components/ui";
 import { api } from "@/lib/automation/api";
 import { actionLabel, dash, dateTime, endOfDayIso, relative, shortId, startOfDayIso, titleCase } from "@/lib/automation/format";
 import { useCursorList, useDebounced, useQuery } from "@/lib/automation/hooks";
@@ -44,7 +43,7 @@ export function AuditPage() {
   );
 }
 
-/** Integrations: the company's real linked accounts and their health. Connecting a new one is done on the Connections page. */
+/** Integrations: the company's real linked accounts and their health. Connecting one is done where it is used (mailboxes on the Exora app's Email page). */
 export function IntegrationsPage() {
   const { can } = useSession(), toast = useToast();
   const q = useQuery<Connection[]>("/connections", undefined, { poll: 30_000 });
@@ -59,7 +58,7 @@ export function IntegrationsPage() {
   ];
   return (
     <>
-      <PageHeader title="Integrations" sub="Accounts the automations can use"><Link href="/connections" className={btn("secondary")}>Open Connections</Link></PageHeader>
+      <PageHeader title="Integrations" sub="Accounts the automations can use" />
       <Panel flush title="Linked accounts" sub="Credentials are stored encrypted and are never shown here">
         <DataTable caption="Linked accounts" columns={cols} rowKey={(c) => c.id} rows={{ items: q.data ?? [], loading: q.loading, error: q.error, reload: q.reload }} empty={<EmptyState title="No accounts linked yet">Workflows that send email or post to a channel need one.</EmptyState>} />
       </Panel>

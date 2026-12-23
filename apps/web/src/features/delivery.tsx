@@ -35,7 +35,7 @@ export function Delivery() {
       {mail ? (
         <p className="mb-5 flex items-start gap-2 rounded-card bg-ok-soft px-4 py-3 text-[14px] text-ok-ink"><Check size={16} className="mt-0.5 shrink-0" aria-hidden /><span><b>Emails go out by themselves</b> from {mail.detail}. Approve a report and the client gets it with their tracking link.</span></p>
       ) : (
-        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-card bg-warn-soft px-4 py-3 text-[14px] text-warn-ink"><span className="min-w-0 flex-1"><b>Connect Gmail to send reports automatically.</b> Until then you can send any message yourself with the buttons in the outbox.</span><Link href="/connections" className="rounded-full bg-primary px-4 py-2 font-medium text-on-primary">Connect Gmail</Link></div>
+        <div className="mb-5 flex flex-wrap items-center gap-3 rounded-card bg-warn-soft px-4 py-3 text-[14px] text-warn-ink"><span className="min-w-0 flex-1"><b>Connect Gmail to send reports automatically.</b> Until then you can send any message yourself with the buttons in the outbox.</span><Link href="/email" className="rounded-full bg-primary px-4 py-2 font-medium text-on-primary">Connect Gmail</Link></div>
       )}
       <div className="mb-5 grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <Tile cls="bg-lime text-on-accent" label="Delivered" value={`${rate}%`} note={`${count("delivered")} of ${items.length} messages`} />

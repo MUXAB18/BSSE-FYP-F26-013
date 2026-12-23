@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, Link2, type LucideIcon, Mail, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
+  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, type LucideIcon, Mail, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -31,7 +31,7 @@ const NAV: { title?: string; items: Item[] }[] = [
   { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", Calendar]] },
   { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/inbox", "Inbox", MessagesSquare], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
   { title: "Work", items: [["/orders", "Orders", OrdersIcon], ["/production", "Production", Factory], ["/vendors", "Vendors", Building2], ["/issues", "Issues", TriangleAlert]] },
-  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/email", "Email", Mail], ["/connections", "Connections", Link2], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
+  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/email", "Email", Mail], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
 ];
 
 export function Shell({ children }: { children: ReactNode }) {
@@ -80,7 +80,6 @@ function Rail({ onGo }: { onGo: () => void }) {
     "/reports": [reports.filter((r) => r.status === "pending_approval").length, "waiting for approval"],
     "/delivery": [delivery.items.filter((d) => d.status === "failed").length, "failed"],
     "/automations": [links.runs.filter((r) => r.status === "failed").length, "failed runs"],
-    "/connections": [links.accounts.filter((a) => a.status !== "connected").length, "need attention"],
     "/crm": [suggestions({ leads, buyers, orders }, TODAY).filter((x) => !crmAuto.dismissed.includes(x.key)).length, "suggestions"],
     "/leads": [leads.filter((l) => isOpen(l) && (nextTask(l.crm.tasks)?.due ?? "9") <= TODAY).length, "to follow up today"],
     "/orders": [[...promises.values()].filter((p) => p.risk === "late").length, "late"],
@@ -182,7 +181,7 @@ function TopBar({ onMenu, menuOpen, onSearch, setSlot }: { onMenu: () => void; m
 }
 
 const ROLE = { owner: "Owner", manager: "Manager", supervisor: "Supervisor", worker: "Worker" } as const;
-const ACCOUNT_LINKS: [href: string, label: string, icon: LucideIcon][] = [["/profile", "My profile", Users], ["/settings", "Organisation", Building2], ["/settings?tab=team", "Team and roles", UsersRound], ["/connections", "Linked accounts", Link2]];
+const ACCOUNT_LINKS: [href: string, label: string, icon: LucideIcon][] = [["/profile", "My profile", Users], ["/settings", "Organisation", Building2], ["/settings?tab=team", "Team and roles", UsersRound]];
 
 /** The person's menu in the top bar: who is signed in, the account pages, dark mode and sign out. */
 function ProfileMenu() {

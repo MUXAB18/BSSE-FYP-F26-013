@@ -123,6 +123,8 @@ Each company links its own Gmail with "Sign in with Google" (permission to *send
 
 **Not built.** Web screens (the Connections page still uses the demo store), delivery receipts or bounce detection (Gmail gives none for sends; reading bounces would need a restricted scope), "send as" aliases, per-user mailboxes (one mailbox per connection, shared by the company), attaching the report PDF.
 
+**Update (Connections page removed).** The Exora app no longer has a Connections page (`/connections` is gone, with its menu entry and the "Linked accounts" item in the account menu). Mailboxes are connected on the **Email** page, and every "Connect Gmail" button on Delivery and Automations now goes there. The API's `/v1/connections` endpoints are unchanged. The demo accounts that were on that page (a Telegram bot, a webhook, Exora Sheets) are still listed on Automations, but the demo has no screen to add or remove them.
+
 ## Email accounts, templates and automatic emails
 
 The Gmail section above covers the first, report-only use. Mailboxes for **Gmail, Outlook and any mail server**, personal or shared, with a composer, drafts, templates, activity and automatic emails, are described in [EMAIL_INTEGRATION.md](EMAIL_INTEGRATION.md): architecture, security design, Google Cloud and Microsoft Entra setup, local and production running, and what is not proven. People connect from **Settings → Email** in the Exora app; the console is not needed.
