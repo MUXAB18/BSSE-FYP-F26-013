@@ -18,6 +18,7 @@ The app-level files `apps/web/AGENTS.md` (Next.js) and `apps/mobile/AGENTS.md` (
 | ETA / risk | [docs/DELIVERY_PROMISE_ENGINE.md](docs/DELIVERY_PROMISE_ENGINE.md) |
 | Buyer views, trace, vendors | [docs/TRACEABILITY_PRIVACY.md](docs/TRACEABILITY_PRIVACY.md), [docs/SECURITY.md](docs/SECURITY.md) |
 | Linked accounts, automations, n8n | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
+| Analytics, dashboards, metric formulas, insights | [docs/ANALYTICS.md](docs/ANALYTICS.md) |
 | Tests | [docs/TESTING.md](docs/TESTING.md) |
 
 ## 2. Stack (decided)

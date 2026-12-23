@@ -372,3 +372,16 @@ Design, contract and rules: [DELIVERY_PROMISE_ENGINE.md §10](DELIVERY_PROMISE_E
 The buyer-facing portal does not expose predictions yet. The buyer view (`buyerEstimate`) is the allow-list used for the held message only.
 
 Events added: `vendor.capacity_changed {vendorId}` and `order.quantity_changed {orderId, orderLineId, previousQuantity, quantity}` (see [TRIGGERS.md](TRIGGERS.md)).
+
+## Analytics (Chunk 16)
+
+Formulas, bases and caveats: [ANALYTICS.md](ANALYTICS.md). Every route is tenant-scoped from the caller's membership. `from` and `to` are inclusive `YYYY-MM-DD` days in the company's time zone (at most 366 days; `to` after today is shortened). Unknown query keys are refused.
+
+| Route | Needs | Answers |
+|---|---|---|
+| `GET /v1/analytics/metrics` | `analytics.read` | every metric with formula, source, basis, caveat; the dashboard names; the insight rules |
+| `GET /v1/analytics/status` | `analytics.read` | time zone, when the rollup was last counted, days covered, stale or not |
+| `GET /v1/analytics/dashboards/:name` | `analytics.read` | `{ period, freshness, metrics[], series, tables, notes[] }` for `automation`, `production`, `vendors`, `delivery`, `buyer-communication`, `approvals`, `exceptions`. Extra filters: `workflowId`, `exact=1` (automation, up to 93 days), `vendorId` (vendors) |
+| `GET /v1/analytics/insights` | `analytics.read` | findings, each with `finding`, `rule`, `count`, up to 25 `evidence` links, `basis`; `rules`, `computedAt`, `cached` |
+| `POST /v1/analytics/refresh` `{ days? }` | `analytics.manage` | recount the last `days` (default 45); 409 when one is already running |
+| `PUT /v1/analytics/timezone` `{ timezone }` | `analytics.manage` | set the company's zone (400 for an unknown name); clears the rollup; audited |

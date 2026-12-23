@@ -6,6 +6,7 @@ import { ApprovalsService } from "../../api/src/approvals.service";
 import { createBusinessPorts } from "../../api/src/business/ports";
 import { InvoicesService } from "../../api/src/invoices.service";
 import { RulesService } from "../../api/src/rules.service";
+import { AnalyticsService } from "../../api/src/analytics.service";
 import { DbPermissions, ExecutionEngine, WorkerRuntime } from "@exora/workflow/runtime";
 import { TriggerRuntime } from "@exora/workflow/triggers";
 
@@ -60,6 +61,9 @@ const every = (name: string, ms: number, job: () => Promise<unknown>) => {
 };
 every("approval expiry", num("APPROVAL_EXPIRY_MS", 30_000), () => approvalsSvc.expireDue({ limit: 200 }));
 every("rules sweep", num("RULES_SWEEP_MS", 60_000), () => rulesSvc.sweepAll());
+// Analytics rollup: rebuild the last few days for every company (docs/ANALYTICS.md). Older days do not change.
+const analyticsSvc = new AnalyticsService(prisma);
+every("analytics rollup", num("ANALYTICS_REFRESH_MS", 15 * 60_000), () => analyticsSvc.refreshAll({ days: num("ANALYTICS_REFRESH_DAYS", 3) }));
 
 // Agent runs. The models come only from the server's environment (a company cannot point this at a URL), and with none configured the worker still starts.
 let agentWorker: AgentWorker | null = null;

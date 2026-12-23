@@ -58,3 +58,4 @@ export * from "./admin";
 export * from "./email";
 export * from "./email-issues";
 export * from "./delivery-promise";
+export * from "./analytics";

@@ -30,3 +30,13 @@ describe("the automation sidebar", () => {
   });
   it("has one item per address", () => { expect(new Set(items.map((i) => i.href)).size).toBe(items.length); });
 });
+
+describe("process intelligence in the sidebar", () => {
+  const item = items.find((i) => i.label === "Process intelligence")!;
+  it("sits under Monitor, behind analytics.read", () => { expect(item.href).toBe("/automation/intelligence"); expect(item.needs).toBe("analytics.read"); expect(item.soon).toBeUndefined(); });
+  it("is shown to owners and managers, not to supervisors or workers", () => {
+    expect(["owner", "manager", "supervisor", "worker"].map((r) => roleCan(r, "analytics.read"))).toEqual([true, true, false, false]);
+    expect(roleCan("owner", "analytics.manage")).toBe(true); expect(roleCan("manager", "analytics.manage")).toBe(false);
+  });
+  it("lights up on its own page, and on no other item", () => { expect(items.filter((i) => isActive("/automation/intelligence", i.href)).map((i) => i.label)).toEqual(["Process intelligence"]); });
+});

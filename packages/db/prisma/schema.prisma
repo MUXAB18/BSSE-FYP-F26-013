@@ -75,6 +75,8 @@ model Organisation {
   name              String
   slug              String             @unique
   country           String             @default("Pakistan")
+  /// The time zone days are counted in for analytics (an IANA name). Day boundaries, "today" and on-time checks all use it.
+  timezone          String             @default("Asia/Karachi")
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 
   memberships    Membership[]
@@ -189,6 +191,7 @@ model Report {
 
   @@index([orgId, status])
   @@map("reports")
+  @@index([orgId, createdAt])
 }
 
 model ReportDelivery {
@@ -215,6 +218,7 @@ model ReportDelivery {
   @@unique([reportId, channel])
   @@index([orgId, status])
   @@map("report_deliveries")
+  @@index([orgId, createdAt])
 }
 
 /// Transactional outbox. Rows are written in the same transaction as the state change.
@@ -232,6 +236,7 @@ model Outbox {
   @@index([publishedAt, id])
   @@index([ingestedAt, id])
   @@map("outbox")
+  @@index([orgId, topic, createdAt])
 }
 
 /// One sign-in on one device. Revoking it kills its refresh tokens and its access tokens (checked on every request).
@@ -635,6 +640,8 @@ model LotStage {
   @@unique([lotId, orderStageId])
   @@index([orgId, status])
   @@map("lot_stages")
+  @@index([orgId, completedAt])
+  @@index([orgId, vendorId, status])
 }
 
 /// Append-only source of truth for quantities. A database trigger refuses UPDATE and DELETE. A retry carrying the
@@ -1066,6 +1073,7 @@ model WorkflowExecution {
   @@index([status, deadlineAt])
   @@index([expiresAt])
   @@map("workflow_executions")
+  @@index([orgId, createdAt])
 }
 
 /// One node's state inside one execution.
@@ -1183,6 +1191,7 @@ model AutomationJob {
   @@index([completedAt])
   @@index([kind, status, createdAt])
   @@map("automation_jobs")
+  @@index([orgId, createdAt])
 }
 
 /// One try at a job: who ran it, how long, how it ended. Append-only history.
@@ -1314,6 +1323,7 @@ model AutomationApproval {
   @@index([orgId, status, dueAt])
   @@index([status, dueAt])
   @@map("automation_approvals")
+  @@index([orgId, createdAt])
 }
 
 /// One person's answer. Append-only; a person answers once per approval.
@@ -1566,6 +1576,7 @@ model ApprovalRequest {
   @@index([orgId, entityType, entityId])
   @@index([orgId, assigneeUserId, status])
   @@map("approval_requests")
+  @@index([orgId, kind, createdAt])
 }
 
 /// The history of one approval. Append-only: a database trigger refuses UPDATE and DELETE.
@@ -1940,4 +1951,35 @@ model WorkshopLoadSnapshot {
   @@unique([orgId, workshopKey, stageCode, asOf])
   @@index([workshopKey, asOf])
   @@map("workshop_load_snapshots")
+}
+
+/// A day of one measure for one company, summed from stored records by a background job (docs/ANALYTICS.md). `day` is a calendar day in the
+/// company's time zone. `dim` splits a measure (workflow, vendor, stage code, channel); `n` counts records, `sum` adds their values, `hist` is a
+/// log-scale histogram of the values (for estimated medians). Rebuilt, never edited by hand: refresh recomputes a window and overwrites it.
+model AnalyticsDaily {
+  orgId      String   @map("org_id") @db.Uuid
+  day        DateTime @db.Date
+  metric     String
+  dim        String   @default("")
+  n          BigInt   @default(0)
+  sum        Float    @default(0)
+  hist       Json?
+  computedAt DateTime @default(now()) @map("computed_at") @db.Timestamptz()
+
+  @@id([orgId, day, metric, dim])
+  @@index([orgId, metric, day])
+  @@map("analytics_daily")
+}
+
+/// When each company's rollup was last rebuilt and for which days, so a dashboard can say how fresh it is.
+model AnalyticsState {
+  orgId       String    @id @map("org_id") @db.Uuid
+  refreshedAt DateTime? @map("refreshed_at") @db.Timestamptz()
+  coveredFrom DateTime? @map("covered_from") @db.Date
+  coveredTo   DateTime? @map("covered_to") @db.Date
+  timezone    String    @default("Asia/Karachi")
+  durationMs  Int       @default(0) @map("duration_ms")
+  rowCount    Int       @default(0) @map("row_count")
+
+  @@map("analytics_state")
 }

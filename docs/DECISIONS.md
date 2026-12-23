@@ -301,3 +301,12 @@
 - **Why notes carry no content:** the socket then needs no per-field permission logic, and a leaked note reveals nothing.
 - **Why a ticket:** browsers cannot send an `Authorization` header on a WebSocket, and a token in a URL must be short-lived and one-use.
 - **Consequences:** migration `20261223170000_email_live_events`; polling stays as a fallback. Provider webhooks remain out (F-EML-13).
+
+### ADR-043: Analytics are read from a background rollup, with estimated and derived figures labelled (Chunk 16)
+- **Decision:** dashboards read `analytics_daily` (one row per company, day, measure and split, with a log-scale histogram), rebuilt by an idempotent set-based refresh run by the flow worker every 15 minutes for the last 3 days and lazily when a period is not covered. Anything that depends on now (open stages, overdue invoices, exception lists, findings) is a bounded live query. Days are counted in a per-company time zone (`organisations.timezone`).
+- **Why not live queries:** a dashboard over 90 days would scan executions, stages and approvals on every request and every poll. The rollup turns thousands of records into hundreds of rows.
+- **Why histograms:** medians and p90 cannot be added across days or workflows; a histogram can be merged. The price is a bucket of 19%, so those figures are labelled *estimated*, and `exact=1` recomputes the median from the records for short periods.
+- **Why labels:** delay and bottleneck are judged against the plan because stages have no due date (*derived*); on-time delivery uses today's promised date. The console says so beside the number rather than presenting them as measurements.
+- **Why a time zone column:** "yesterday" and "on time" depend on where the company is; UTC days would put a night-shift record on the wrong day. Karachi is the default.
+- **Why findings state rules and link records:** each finding names its rule, its numbers and up to 25 records, and gives no advice. A reader can check it; the product does not claim a cause.
+- **Consequences:** migration `20261223180000_analytics`; worker timer `analytics rollup`; permissions `analytics.read` and `analytics.manage`. Evidence verification turnaround stays empty until something creates those requests.

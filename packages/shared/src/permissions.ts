@@ -24,6 +24,8 @@ export const PERMISSIONS = [
   // Email (docs/EMAIL_INTEGRATION.md). accounts: connect and manage your own mailboxes. send: write and send email, use templates. templates: create and change templates.
   // read: see the email you sent. manage: company-wide: shared mailboxes, everyone's email, cancel and retry anyone's.
   "email.accounts", "email.send", "email.templates", "email.rules", "email.read", "email.manage",
+  // Analytics (Chunk 16). read: the seven dashboards and insights. manage: recompute the rollups and set the company time zone.
+  "analytics.read", "analytics.manage",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -33,7 +35,8 @@ const manager: Permission[] = ["team.manage", "templates.manage", "orders.read",
   "approvals.request", "approvals.manage", "rules.read", "rules.manage", "agents.read", "agents.run", "agents.manage",
   // A manager does the everyday email work (own mailboxes, writing, templates, their own activity). Company-wide control (shared mailboxes,
   // everyone's email, other people's mailboxes) is the owner's: email.manage.
-  "email.accounts", "email.send", "email.templates", "email.rules", "email.read"];
+  "email.accounts", "email.send", "email.templates", "email.rules", "email.read",
+  "analytics.read"];
 
 export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   owner: new Set(owner),

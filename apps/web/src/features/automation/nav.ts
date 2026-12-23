@@ -1,5 +1,5 @@
 import {
-  BadgeCheck, BookOpenCheck, Bot, CalendarClock, ChartNoAxesColumn, Cpu, FileClock, Gauge, GitBranch, History, LayoutTemplate, Link2, ListChecks, type LucideIcon, Radio, ServerCog, Settings, Workflow, Zap,
+  Activity, BadgeCheck, BookOpenCheck, Bot, CalendarClock, ChartNoAxesColumn, Cpu, FileClock, Gauge, GitBranch, History, LayoutTemplate, Link2, ListChecks, type LucideIcon, Radio, ServerCog, Settings, Workflow, Zap,
 } from "lucide-react";
 import type { Permission } from "@/lib/automation/permissions";
 
@@ -14,6 +14,7 @@ export const AUTOMATION_NAV: { title: string; items: NavItem[] }[] = [
     { href: `${ROOT}/approvals`, label: "Approvals", icon: BadgeCheck, needs: "approvals.decide" },
     { href: `${ROOT}/queue`, label: "Queue & workers", icon: ServerCog, needs: "operations.read" },
     { href: `${ROOT}/analytics`, label: "Analytics", icon: ChartNoAxesColumn, needs: "workflows.read" },
+    { href: `${ROOT}/intelligence`, label: "Process intelligence", icon: Activity, needs: "analytics.read" },
   ] },
   { title: "Build", items: [
     { href: `${ROOT}/workflows`, label: "Workflows", icon: Workflow, needs: "workflows.read" },
