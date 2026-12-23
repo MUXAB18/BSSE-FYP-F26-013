@@ -67,7 +67,7 @@ export function PageHeader({ title, sub, children }: { title: ReactNode; sub?: R
   const short = typeof sub === "string" ? sub.length <= 64 : !!sub;
   const head = (
     <div className="flex min-w-0 items-baseline gap-x-3">
-      <h1 className="shrink-0 text-[21px] leading-tight font-semibold tracking-tight whitespace-nowrap sm:text-[23px]">{title}</h1>
+      <h1 className="max-w-full shrink-0 truncate text-[18px] leading-tight font-semibold tracking-tight whitespace-nowrap sm:text-[23px]">{title}</h1>
       {sub && short && <p className="truncate text-[13px] text-muted max-md:hidden">{sub}</p>}
     </div>
   );

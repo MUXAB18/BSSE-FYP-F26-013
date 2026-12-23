@@ -12,6 +12,7 @@ import { milestoneStatus, orderTotal, outstanding, received } from "@/lib/domain
 import { fmtDate, money, num, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Currency, Order, OrderStatus } from "@/lib/types";
+import { Tile } from "./stat-tile";
 
 const live = (o: Order) => o.status !== "draft" && o.status !== "cancelled";
 const STATUS: [OrderStatus, string][] = [["draft", "Draft"], ["confirmed", "Confirmed"], ["in_production", "In production"], ["ready_to_ship", "Ready to ship"], ["on_hold", "On hold"], ["shipped", "Shipped"], ["closed", "Closed"], ["cancelled", "Cancelled"]];
@@ -20,21 +21,6 @@ const STATUS: [OrderStatus, string][] = [["draft", "Draft"], ["confirmed", "Conf
 function monthList() {
   const [y, m] = TODAY.split("-").map(Number);
   return Array.from({ length: 12 }, (_, i) => { const d = new Date(Date.UTC(y, m - 1 - (11 - i), 1)); return { key: d.toISOString().slice(0, 7), name: d.toLocaleString("en", { month: "short", timeZone: "UTC" }) }; });
-}
-
-/** Small bars at the bottom right of a tile. The last bar is dark, like the dashboard tiles. */
-function Spark({ values }: { values: number[] }) {
-  const top = Math.max(1, ...values);
-  return <span aria-hidden className="flex h-9 items-end gap-[3px]">{values.map((v, i) => <span key={i} className={`w-[5px] rounded-full ${i === values.length - 1 ? "bg-primary" : "bg-fg/20"}`} style={{ height: `${Math.max(12, (v / top) * 100)}%` }} />)}</span>;
-}
-
-function Tile({ label, value, chip, tone = "muted", spark }: { label: string; value: string; chip?: string; tone?: "ok" | "warn" | "danger" | "muted"; spark?: number[] }) {
-  return (
-    <div className="flex min-h-[112px] flex-col rounded-card bg-surface p-4">
-      <p className="text-[12px] text-muted">{label}</p>
-      <div className="mt-auto flex items-end justify-between gap-3 pt-3"><div className="min-w-0"><p className="figure truncate text-[26px] leading-none font-semibold tabular-nums">{value}</p>{chip && <p className="mt-2"><Pill tone={tone}>{chip}</Pill></p>}</div>{spark && <Spark values={spark} />}</div>
-    </div>
-  );
 }
 
 /** Money in and out: what was ordered, what has come in, what is still owed, by month and by customer. What is still to come is on the Forecast page. */

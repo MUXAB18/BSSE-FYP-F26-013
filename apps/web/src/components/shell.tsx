@@ -166,7 +166,7 @@ function ThemeButton({ className }: { className: string }) {
 
 function TopBar({ onMenu, menuOpen, onSearch, setSlot }: { onMenu: () => void; menuOpen: boolean; onSearch: () => void; setSlot: (el: HTMLElement | null) => void }) {
   return (
-    <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-2.5 px-4 py-4 sm:-mx-6 sm:px-6 lg:-mx-3 lg:px-3">
+    <div className="no-print sticky top-0 z-20 -mx-4 mb-1 flex items-center gap-2 px-4 py-4 sm:-mx-6 sm:gap-2.5 sm:px-6 lg:-mx-3 lg:px-3">
       {/* The blur and the fade live on their own layer: a mask on the bar itself would also hide the menus that open below it. */}
       <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 backdrop-blur-xl [mask-image:linear-gradient(to_bottom,#000_82%,transparent)]" />
       <button type="button" aria-label="Open menu" aria-expanded={menuOpen} aria-controls="nav" onClick={onMenu} className="glass grid h-11 w-11 shrink-0 place-items-center rounded-full lg:hidden"><Menu size={19} /></button>

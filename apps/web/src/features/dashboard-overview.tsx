@@ -137,7 +137,7 @@ function TodayCard() {
 }
 
 /** Daily output as soft grey bars; the latest day is black and the hovered day shows a dark tooltip. */
-function OutputBars({ id }: { id: string }) {
+export function OutputBars({ id }: { id: string }) {
   const { dailyOutput } = useApp();
   const [span, setSpan] = useState<"7" | "14">("14");
   const [hover, setHover] = useState<number | null>(null);
