@@ -177,6 +177,8 @@ npm run dev:web               # then: sign in, open Settings → Email → Conti
 
 The fake sign-in returns to Settings → Email and shows a connected `fake-gmail` mailbox. To test SMTP against a local catcher such as MailHog (`localhost:1025`) set `SMTP_ALLOW_PRIVATE=1` for the worker and the API (development only).
 
+**Check your setup any time with `npm run email:doctor`** (settings, services, migration, worker; it never prints a secret).
+
 **Production.**
 
 1. Back up, then `npm run db:deploy` (the migration only adds; it does not drop or rewrite existing rows).
