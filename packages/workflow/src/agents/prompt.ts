@@ -30,8 +30,14 @@ export function buildSystemPrompt(def: AgentDefinition, eff: EffectiveAgent, out
   return parts.join("\n\n");
 }
 
+/**
+ * JSON that cannot contain a tag. The company's data (an email body, a document, a vendor note) is untrusted: if it held the text </task_input> it could close the
+ * data block and write what looks like instructions after it. `<`, `>` and `&` become \\u escapes, which parse back to the same value but cannot form a tag.
+ */
+export const safeJson = (v: unknown): string => JSON.stringify(v).replace(/[<>&\u2028\u2029]/g, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, "0")}`);
+
 export function buildTaskMessage(input: unknown): string {
-  return `<task_input>\n${JSON.stringify(input)}\n</task_input>\nDo the task described in your instructions for this input.`;
+  return `<task_input>\n${safeJson(input)}\n</task_input>\nDo the task described in your instructions for this input.`;
 }
 
 export const repairMessage = (problems: string, cutOff: boolean) =>

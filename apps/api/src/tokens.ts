@@ -26,6 +26,10 @@ export interface ApiConfig {
   encryptionKey: string;
   /** Where outside providers send people back after they approve. Absent providers answer "not set up yet". */
   oauth?: OAuthConfig;
+  /** Limit on requests per caller per window, on every route. Absent: not limited (tests); main.ts turns it on. */
+  rateLimit?: import("./hardening").RateLimitConfig;
+  /** Behind the web proxy the caller's address arrives in X-Forwarded-For; trust it only when that is true, or anyone could claim any address. */
+  trustProxy?: boolean;
   /** Free-only mode: accounts whose provider can charge money (WhatsApp Cloud) cannot be connected. Set FREE_ONLY=false to allow them. */
   freeOnly?: boolean;
   /** Node types of this installation. Defaults to the built-ins; main.ts adds FLOW_NODE_MODULES so the API validates what the workers run. */

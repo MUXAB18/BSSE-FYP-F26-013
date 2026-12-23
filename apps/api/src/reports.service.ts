@@ -3,6 +3,7 @@ import { addressFor, messageFor } from "@exora/domain";
 import { type PrismaClient, tenantClient } from "@exora/db";
 import { channelSchema, TOPICS, type Channel } from "@exora/shared";
 import { randomUUID } from "node:crypto";
+import { audit } from "./audit";
 import { CONFIG, PRISMA, type ApiConfig } from "./tokens";
 
 const DEFAULT_CHANNELS: Channel[] = ["email"];
@@ -48,6 +49,7 @@ export class ReportsService {
         status: "error" in m ? ("failed" as const) : ("queued" as const), text: "error" in m ? "" : m.text, error: "error" in m ? `Held back: ${m.error}` : null,
       }));
       await tx.reportDelivery.createMany({ data: rows as never });
+      await audit(tx as never, { orgId, actorUserId: userId, action: "report.approved", entity: "report", entityId: reportId, meta: { channels: channels.length, edited: !!edited } });
       await tx.outbox.createMany({ data: [
         { topic: TOPICS.reportApproved, aggregateId: reportId, payload: { reportId } },
         ...rows.filter((r) => r.status === "queued").map((r) => ({ topic: TOPICS.deliveryQueued, aggregateId: r.id, payload: { deliveryId: r.id, channel: r.channel } })),
@@ -56,13 +58,14 @@ export class ReportsService {
     });
   }
 
-  async reject(orgId: string, reportId: string, reason: string) {
+  async reject(orgId: string, reportId: string, reason: string, userId: string | null = null) {
     const r = await this.db(orgId).report.updateMany({ where: { id: reportId, status: "pending_approval" }, data: { status: "rejected", rejectReason: reason } });
     if (r.count === 0) {
       const existing = await this.db(orgId).report.findUnique({ where: { id: reportId } });
       if (!existing) throw new NotFoundException("Report not found");
       throw new ConflictException(`Report is already ${existing.status}`);
     }
+    await audit(this.prisma, { orgId, actorUserId: userId, action: "report.rejected", entity: "report", entityId: reportId, meta: { reason: reason.slice(0, 200) } });
     return this.db(orgId).report.findUnique({ where: { id: reportId } });
   }
 
@@ -71,12 +74,13 @@ export class ReportsService {
   }
 
   /** Put a failed delivery back in the queue. Only failed ones with an address can be retried. */
-  async retry(orgId: string, deliveryId: string) {
+  async retry(orgId: string, deliveryId: string, userId: string | null = null) {
     return this.db(orgId).$transaction(async (tx) => {
       const d = await tx.reportDelivery.findUnique({ where: { id: deliveryId } });
       if (!d) throw new NotFoundException("Delivery not found");
       if (d.status !== "failed" || !d.recipient || !d.text) throw new ConflictException("Only a failed delivery with an address and text can be retried");
       const moved = await tx.reportDelivery.updateMany({ where: { id: deliveryId, status: "failed" }, data: { status: "queued", error: null } });
+      if (moved.count) await audit(tx as never, { orgId, actorUserId: userId, action: "delivery.retried", entity: "report_delivery", entityId: deliveryId, meta: { channel: d.channel } });
       if (moved.count) await tx.outbox.create({ data: { topic: TOPICS.deliveryQueued, aggregateId: d.id, payload: { deliveryId: d.id, channel: d.channel, retry: d.attempts } } as never });
       return tx.reportDelivery.findUnique({ where: { id: deliveryId } });
     });

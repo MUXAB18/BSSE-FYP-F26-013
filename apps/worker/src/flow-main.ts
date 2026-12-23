@@ -7,6 +7,7 @@ import { createBusinessPorts } from "../../api/src/business/ports";
 import { InvoicesService } from "../../api/src/invoices.service";
 import { RulesService } from "../../api/src/rules.service";
 import { AnalyticsService } from "../../api/src/analytics.service";
+import { evaluate, HealthService } from "../../api/src/health.service";
 import { DbPermissions, ExecutionEngine, WorkerRuntime } from "@exora/workflow/runtime";
 import { TriggerRuntime } from "@exora/workflow/triggers";
 
@@ -64,6 +65,22 @@ every("rules sweep", num("RULES_SWEEP_MS", 60_000), () => rulesSvc.sweepAll());
 // Analytics rollup: rebuild the last few days for every company (docs/ANALYTICS.md). Older days do not change.
 const analyticsSvc = new AnalyticsService(prisma);
 every("analytics rollup", num("ANALYTICS_REFRESH_MS", 15 * 60_000), () => analyticsSvc.refreshAll({ days: num("ANALYTICS_REFRESH_DAYS", 3) }));
+
+// Health watch: every company is checked against the same thresholds the API reports, and a check that is warning or critical is logged as an alert
+// (once when it appears, again when it changes level, and a "recovered" line when it clears), so a log search for ALERT finds every problem.
+const healthSvc = new HealthService(prisma), lastLevel = new Map<string, string>();
+every("health watch", num("HEALTH_WATCH_MS", 60_000), async () => {
+  const orgs = await prisma.organisation.findMany({ select: { id: true }, take: 500 });
+  for (const o of orgs) {
+    const { checks } = evaluate(await healthSvc.snapshot(o.id));
+    for (const c of checks) {
+      const key = `${o.id}:${c.id}`, was = lastLevel.get(key) ?? "ok", bad = c.level === "warning" || c.level === "critical";
+      if (bad && was !== c.level) log(c.level === "critical" ? "error" : "warn", `ALERT ${c.id} ${c.level}`, { org: o.id, message: c.message });
+      else if (!bad && (was === "warning" || was === "critical")) log("info", `ALERT cleared ${c.id}`, { org: o.id });
+      lastLevel.set(key, c.level);
+    }
+  }
+});
 
 // Agent runs. The models come only from the server's environment (a company cannot point this at a URL), and with none configured the worker still starts.
 let agentWorker: AgentWorker | null = null;

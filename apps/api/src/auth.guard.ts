@@ -2,6 +2,7 @@ import { type CanActivate, type ExecutionContext, ForbiddenException, Inject, In
 import { Reflector } from "@nestjs/core";
 import type { PrismaClient } from "@exora/db";
 import { can, isAdminOnly, uuid, type Permission, type Role } from "@exora/shared";
+import { audit } from "./audit";
 import { verifyAccess } from "./security";
 import { CONFIG, PRISMA, type ApiConfig } from "./tokens";
 
@@ -47,7 +48,12 @@ export class AuthGuard implements CanActivate {
     const m = await this.prisma.membership.findUnique({ where: { orgId_userId: { orgId: org.data, userId: auth.userId } } });
     // Same answer for "not a member" and "no such organisation": nothing leaks about which exist.
     if (!m || m.status !== "active") throw new ForbiddenException("You do not have access to this organisation");
-    if (!can(m.role, permission!)) throw new ForbiddenException("Your role cannot do this");
+    if (!can(m.role, permission!)) {
+      // A refused attempt by a real member is part of the trail (who tried what). A failure to write it must not change the answer.
+      const r = ctx.switchToHttp().getRequest<Req & { method?: string; routeOptions?: { url?: string } }>();
+      await audit(this.prisma, { orgId: org.data, actorUserId: auth.userId, action: "access.denied", entity: "route", entityId: `${r.method ?? "?"} ${r.routeOptions?.url ?? "?"}`.slice(0, 200), meta: { permission, role: m.role }, outcome: "denied", ip: base.ip, userAgent: base.userAgent }).catch(() => undefined);
+      throw new ForbiddenException("Your role cannot do this");
+    }
     if (this.config.automationAdmins && isAdminOnly(permission!) && !auth.admin) throw new ForbiddenException("Automation is for the administrator only");
     req.exoraAuth = { ...auth, orgId: org.data, role: m.role, ...base };
     return true;

@@ -111,3 +111,17 @@ Implemented as a permission map in `packages/shared/src/permissions.ts`, used by
 - [x] Inbound hook URLs are bearer secrets: hashed at rest, rotatable, rate limited.
 - [ ] Tokens refreshed by providers (Google) are re-encrypted on every refresh: built, proven only against a stand-in.
 - [ ] Rotating `ENCRYPTION_KEY` without making everyone reconnect (key versioning) is not built.
+
+## Security hardening and monitoring (Chunk 17, F-SEC-01)
+
+The full findings, fixes, thresholds and residual risks are in [SECURITY_REPORT.md](SECURITY_REPORT.md). In short:
+
+- [x] Every route is rate limited per caller (token hash, or address when anonymous); 429 with `Retry-After`; health exempt. `RATE_LIMIT_PER_MIN`, `RATE_LIMIT_ANON_PER_MIN`, `TRUST_PROXY=1` behind the web proxy. In memory per process.
+- [x] Security headers and an `X-Correlation-Id` on every answer; the id is stored on each audit row. A caller-supplied id is kept only if it is 8 to 64 plain characters.
+- [x] The audit trail records outcome (`success`, `denied`, `failed`) and correlation id; its `meta` is redacted, including credentials written in running text; refused attempts by real members are recorded as `access.denied`; it stays append-only.
+- [x] Agents: everything a model reads is escaped so it cannot close its data block; an answer that contains a credential is discarded (`unsafe_output`).
+- [x] `GET /v1/ops/health` and public `GET /v1/health/ready`; worker `health watch` logs `ALERT` lines.
+- [x] A test fails if any route lacks an access rule, if a public route is added without review, if any role can reach a route it lacks the permission for, or if one company can reach another's data.
+- [ ] Rate limit counts shared across API processes (Redis or database).
+- [ ] RLS policies exercised by a non-superuser test role.
+- [ ] Dependency scan, penetration test, web app header review.

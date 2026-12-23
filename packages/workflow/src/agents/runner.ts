@@ -4,14 +4,15 @@ import { MAX_REPEATED_CALLS, MAX_TOOL_VIOLATIONS, type AgentDefinition } from ".
 import type { EffectiveAgent } from "./effective";
 import { numbersOf, ungroundedNumbers } from "./grounding";
 import { byteLength, canonical, summarize, zodToJsonSchema } from "./json";
-import { buildSystemPrompt, buildTaskMessage, extractJson, repairMessage } from "./prompt";
+import { buildSystemPrompt, buildTaskMessage, extractJson, repairMessage, safeJson } from "./prompt";
+import { containsSecret } from "../redact";
 import { ProviderError, type ChatMessage, type ChatResponse, type ModelProvider, type ToolCallRequest, type ToolSpec } from "./provider";
 import { omitKeys, projectBySchema, ToolFailure, wireName, type AgentTool, type ToolRegistry } from "./tools";
 
 export type RunErrorKind =
   | "invalid_input" | "permission_denied" | "no_model"
   | "provider_unavailable" | "provider_timeout" | "provider_auth" | "provider_error"
-  | "invalid_output" | "ungrounded_output"
+  | "invalid_output" | "ungrounded_output" | "unsafe_output"
   | "tool_limit" | "model_call_limit" | "loop_detected" | "unauthorized_tool"
   | "timeout" | "cancelled";
 
@@ -179,10 +180,12 @@ export class AgentRunner {
       else { const j = extractJson(res.content); if (j.ok) candidate = isObj(j.value) && j.value.action === "final" && "result" in j.value ? j.value.result : j.value; else problem = j.error; }
       let parsed: z.ZodSafeParseResult<unknown> | null = null;
       if (problem === null) { parsed = def.output.safeParse(candidate); if (!parsed.success) problem = issuesOf(parsed.error); }
+      if (problem === null && parsed?.success && containsSecret(parsed.data)) { await record("validation", "output", "error", started, { problem: "credential-like text" }); throw new Stop("unsafe_output", "The agent's answer contained what looks like a credential, so it was discarded"); }
       if (problem === null && parsed?.success) {
         const bad = ungroundedNumbers(parsed.data, known, exempt);
         if (bad.length) { kind = "ungrounded_output"; problem = `These numbers are not in the task input or any tool result, so you may not state them: ${bad.slice(0, 6).map((b) => `${b.value}${b.path ? ` (in ${b.path})` : ""}`).join(", ")}. Quote a value you were given, or say it is unknown.`; }
       }
+      // What a model writes must never carry a credential, whatever the input said or whoever asked for it. Not repaired: the run stops.
       if (problem === null && parsed?.success) { await record("validation", "output", "ok", started, {}); return parsed.data; }
       await record("validation", "output", "error", started, { problem: problem!.slice(0, 600) });
       if (usage.repairs >= eff.limits.maxRepairs) throw new Stop(kind, kind === "ungrounded_output" ? "The agent's answer contained numbers it was not given" : "The agent's answer did not match the required format");
@@ -204,7 +207,7 @@ export class AgentRunner {
     const fail = async (status: "error" | "denied", message: string, detail: Record<string, unknown> = {}, violation = false) => {
       if (status === "denied") usage.deniedTools++;
       await record("tool", call.name, status, started, { message, ...detail });
-      return { content: JSON.stringify({ error: message }), violation };
+      return { content: safeJson({ error: message }), violation };
     };
     const entry = offered.get(call.name);
     if (!entry) return fail("denied", `The tool "${call.name}" is not available to you. Use only the tools you were given.`, { arguments: summarize(call.arguments, 500) }, true);
@@ -246,9 +249,9 @@ export class AgentRunner {
     const projected = projectBySchema(tool.output, raw);
     if (!projected.ok) return fail("error", `${call.name} returned data in an unexpected shape`, { problem: projected.error });
     const visible = omitKeys(projected.value, omit);
-    let content = JSON.stringify(visible);
+    let content = safeJson(visible);
     if (byteLength(content) > eff.limits.maxToolResultBytes) {
-      content = JSON.stringify({ truncated: true, note: "The result was too large and was cut. Ask for something narrower.", preview: content.slice(0, Math.max(200, eff.limits.maxToolResultBytes - 300)) });
+      content = safeJson({ truncated: true, note: "The result was too large and was cut. Ask for something narrower.", preview: content.slice(0, Math.max(200, eff.limits.maxToolResultBytes - 300)) });
     }
     seen.set(sig, { count: 1, content });
     for (const n of numbersOf(JSON.parse(content))) known.add(n);

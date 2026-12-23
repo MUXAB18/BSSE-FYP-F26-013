@@ -301,9 +301,14 @@ model AuditLog {
   ip          String?
   userAgent   String?  @map("user_agent")
   at          DateTime @default(now()) @db.Timestamptz()
+  /// success | denied | failed. A refused attempt is recorded too, because who tried is part of the trail.
+  outcome       String   @default("success")
+  /// The request's correlation id (the X-Correlation-Id it came in with or was given), so one action can be followed through logs and rows.
+  correlationId String?  @map("correlation_id")
 
   @@index([orgId, at])
   @@index([actorUserId, at])
+  @@index([orgId, outcome, at])
   @@map("audit_log")
 }
 

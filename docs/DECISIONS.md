@@ -310,3 +310,11 @@
 - **Why a time zone column:** "yesterday" and "on time" depend on where the company is; UTC days would put a night-shift record on the wrong day. Karachi is the default.
 - **Why findings state rules and link records:** each finding names its rule, its numbers and up to 25 records, and gives no advice. A reader can check it; the product does not claim a cause.
 - **Consequences:** migration `20261223180000_analytics`; worker timer `analytics rollup`; permissions `analytics.read` and `analytics.manage`. Evidence verification turnaround stays empty until something creates those requests.
+
+### ADR-044: Security is checked by tests that read the running application, and agents treat all text as data (Chunk 17)
+- **Decision:** the access rule of every route is read from the controllers by a test, not from a list; every role is sent to every route it may not use; one company is sent at another's ids. Rate limiting, headers and correlation ids are one Fastify hook for every route. Audit rows carry an outcome and correlation id and are redacted on the way in. Health is a set of plain measurements with thresholds, evaluated by one pure function that the API and the worker both use.
+- **Why tests that discover:** a hand-written list of routes goes stale the day someone adds one; discovery cannot.
+- **Why escape `<`, `>` and `&` in model input:** the data block's closing tag is the only delimiter the model is told to trust; if data can contain it, the delimiter means nothing. Escaping keeps the value identical after parsing.
+- **Why discard, not repair, an answer with a credential:** a repair prompt would show the model its own leak again and keep the text in the run record.
+- **Why `unknown` is a level:** a failed measurement must not read as healthy.
+- **Consequences:** migration `20261223190000_security_governance` must be applied before this API version runs against a shared database; `audit()` signature gained `outcome` and `correlationId`; worker timer `health watch`.

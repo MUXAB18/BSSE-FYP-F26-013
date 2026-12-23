@@ -385,3 +385,12 @@ Formulas, bases and caveats: [ANALYTICS.md](ANALYTICS.md). Every route is tenant
 | `GET /v1/analytics/insights` | `analytics.read` | findings, each with `finding`, `rule`, `count`, up to 25 `evidence` links, `basis`; `rules`, `computedAt`, `cached` |
 | `POST /v1/analytics/refresh` `{ days? }` | `analytics.manage` | recount the last `days` (default 45); 409 when one is already running |
 | `PUT /v1/analytics/timezone` `{ timezone }` | `analytics.manage` | set the company's zone (400 for an unknown name); clears the rollup; audited |
+
+### Health and monitoring (Chunk 17)
+
+| Route | Permission | Notes |
+|---|---|---|
+| `GET /v1/health/ready` | public | `{ ok: true }`, or 503 when the database does not answer. No detail, never cached. |
+| `GET /v1/ops/health` | `operations.read` | `{ status, checkedAt, checks[9], alerts[] }`. Each check: `id`, `label`, `level` (`ok`, `warning`, `critical`, `unknown`), `value`, `unit`, `message`. This company only (workers and AI providers are platform-wide). |
+
+Every response carries `X-Correlation-Id` and the security headers. Send your own `X-Correlation-Id` (8 to 64 of `A-Z a-z 0-9 . _ -`) to follow one action through the audit trail. Over the rate limit the answer is 429 `application/problem+json` with `Retry-After`.

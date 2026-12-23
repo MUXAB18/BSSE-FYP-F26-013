@@ -63,12 +63,12 @@ export class ReportsController {
   }
 
   @Post("reports/:id/reject") @Requires("reports.approve") @HttpCode(200)
-  async reject(@Auth() a: Org, @Param("id") id: string, @Body() body: unknown) { return toReport((await this.s.reject(a.orgId, uuid.parse(id), rejectReportBody.parse(body).reason))!); }
+  async reject(@Auth() a: Org, @Param("id") id: string, @Body() body: unknown) { return toReport((await this.s.reject(a.orgId, uuid.parse(id), rejectReportBody.parse(body).reason, a.userId))!); }
 
   @Get("deliveries") @Requires("reports.read") async deliveries(@Auth() a: Org, @Query("status") status?: string) { return (await this.s.deliveries(a.orgId, status)).map(toDelivery); }
 
   @Post("deliveries/:id/retry") @Requires("reports.approve") @HttpCode(200)
-  async retry(@Auth() a: Org, @Param("id") id: string) { return toDelivery((await this.s.retry(a.orgId, uuid.parse(id)))!); }
+  async retry(@Auth() a: Org, @Param("id") id: string) { return toDelivery((await this.s.retry(a.orgId, uuid.parse(id), a.userId))!); }
 
   @Put("customers/:id/channels") @Requires("customers.manage")
   channels(@Auth() a: Org, @Param("id") id: string, @Body() body: unknown) { return this.s.setChannels(a.orgId, uuid.parse(id), setChannelsBody.parse(body).channels); }
