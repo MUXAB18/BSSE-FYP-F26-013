@@ -24,7 +24,7 @@ const fake = fakeProviders(async (_m, providerId) => { await queue.add({ queue: 
 if (!process.env.ENCRYPTION_KEY) throw new Error("ENCRYPTION_KEY is not set. Generate one with: openssl rand -base64 32");
 const live = process.env.CONNECTORS === "live";
 const raw = live ? liveConnectors({
-  redirectUri: process.env.OAUTH_REDIRECT_URI,
+  redirectUri: process.env.OAUTH_REDIRECT_URI ?? "http://localhost:4000/v1/connections/oauth/callback",   // the same default as the API, which sends the person to Google with it
   ...(process.env.META_APP_ID && process.env.META_APP_SECRET ? { meta: { appId: process.env.META_APP_ID, appSecret: process.env.META_APP_SECRET } } : {}),
   ...(process.env.GOOGLE_CLIENT_ID && process.env.GOOGLE_CLIENT_SECRET ? { google: { clientId: process.env.GOOGLE_CLIENT_ID, clientSecret: process.env.GOOGLE_CLIENT_SECRET, ...(process.env.GOOGLE_REDIRECT_URI ? { redirectUri: process.env.GOOGLE_REDIRECT_URI } : {}) } } : {}),
   ...(process.env.MICROSOFT_CLIENT_ID && process.env.MICROSOFT_CLIENT_SECRET ? { microsoft: { clientId: process.env.MICROSOFT_CLIENT_ID, clientSecret: process.env.MICROSOFT_CLIENT_SECRET, tenant: process.env.MICROSOFT_TENANT || "common", ...(process.env.MICROSOFT_REDIRECT_URI ? { redirectUri: process.env.MICROSOFT_REDIRECT_URI } : {}) } } : {}),
