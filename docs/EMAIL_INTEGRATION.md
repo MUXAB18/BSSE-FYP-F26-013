@@ -173,6 +173,8 @@ npm run dev:worker            # CONNECTORS=fake: runs the sender, the outbox rel
 npm run dev:web               # then: sign in, open Settings → Email → Continue with Google
 ```
 
+**The worker must be running** (`npm run dev:worker`, not only `dev:flow-worker`): finishing a sign-in, sending, token refresh and health checks are all worker jobs. Without it every sign-in stays on "Connecting…"; after a minute the screen says so and offers Cancel. Also make sure `WEB_BASE_URL` is the address the web app really serves on (`http://localhost:3000` for `npm run dev:web`), because Google and Microsoft send the person back there.
+
 The fake sign-in returns to Settings → Email and shows a connected `fake-gmail` mailbox. To test SMTP against a local catcher such as MailHog (`localhost:1025`) set `SMTP_ALLOW_PRIVATE=1` for the worker and the API (development only).
 
 **Production.**

@@ -70,7 +70,8 @@ export class EmailAccountsService {
   private async purge(orgId: string) {
     const db = this.db(orgId), now = Date.now(), pending = { externalId: { startsWith: "pending-" }, provider: { in: [...EMAIL_PROVIDERS] } };
     await db.connection.deleteMany({ where: { ...pending, secretEnc: { not: null }, createdAt: { lt: new Date(now - PENDING_MINUTES * 60_000) }, NOT: { meta: { path: ["phase"], equals: "exchanging" } } } });
-    await db.connection.deleteMany({ where: { ...pending, secretEnc: null, createdAt: { lt: new Date(now - 60 * 60_000) } } });
+    // A sign-in link lasts 10 minutes, so one that has had no answer after 15 can never finish: stop showing it as "Connecting".
+    await db.connection.deleteMany({ where: { ...pending, secretEnc: null, createdAt: { lt: new Date(now - 15 * 60_000) } } });
     await db.connection.deleteMany({ where: { ...pending, secretEnc: { not: null }, createdAt: { lt: new Date(now - 24 * 3_600_000) } } });
   }
 

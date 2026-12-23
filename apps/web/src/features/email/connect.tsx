@@ -9,7 +9,7 @@ import { Button, Field, Modal, Panel, Pill } from "@/components/ui";
 import { api, ApiError } from "@/lib/automation/api";
 import { providerName, statusInfo, timeAgo } from "@/lib/email/plain";
 import { useEmailSession } from "@/lib/email/session";
-import { problemText, useInterval, useList } from "@/lib/email/use";
+import { nowMs, problemText, useInterval, useList } from "@/lib/email/use";
 import { watchMessage } from "@/lib/email/watch";
 import { EmailGate, IssueNote, ProviderLogo, Problem, Success } from "./bits";
 
@@ -170,6 +170,10 @@ function AccountCard({ a, onChanged, onReconnect }: { a: EmailAccountDto; onChan
   const stop = useRef({ stopped: false });
   useEffect(() => { const s = stop.current; return () => { s.stopped = true; }; }, []);
   const connected = a.status === "connected", connecting = a.phase === "connecting";
+  // A sign-in normally finishes in a few seconds. After a minute, say so plainly and let the person start over.
+  const [now, setNow] = useState(nowMs);
+  useInterval(() => setNow(nowMs()), 5000, connecting);
+  const slow = connecting && now - new Date(a.createdAt).getTime() > 60_000;
   const run = async (what: string, fn: () => Promise<void>) => { setBusy(what); setNote(null); try { await fn(); } catch (e) { setNote({ tone: "bad", text: problemText(e) }); } finally { setBusy(null); } };
 
   const test = () => run("test", async () => {
@@ -206,9 +210,13 @@ function AccountCard({ a, onChanged, onReconnect }: { a: EmailAccountDto; onChan
       </div>
 
       {a.issue && <div className="mt-4"><IssueNote issue={a.issue} busy={busy !== null} compact onAction={a.issue.action === "reconnect" ? onReconnect : a.issue.action === "retry" ? () => void recheck() : undefined} /></div>}
-      {a.detail && <p className="mt-2 text-[12px] text-muted">For administrators: {a.detail}</p>}
+      {slow && <p role="status" className="mt-3 text-[13px] text-muted">This is taking longer than usual. You can cancel and try again. If it keeps happening, ask your company owner to check that the Exora background service is running.</p>}
+      {a.detail && !connecting && <p className="mt-2 text-[12px] text-muted">For administrators: {a.detail}</p>}
       {note && <div className="mt-3">{note.tone === "ok" ? <Success>{note.text}</Success> : <Problem>{note.text}</Problem>}</div>}
 
+      {connecting && a.canManage && (
+        <div className="mt-4"><Button disabled={busy !== null} onClick={() => void remove()}>{busy === "remove" ? "Cancelling…" : "Cancel"}</Button></div>
+      )}
       {!connecting && a.canManage && (
         <div className="mt-4 flex flex-wrap gap-2">
           {connected && <Button variant="primary" disabled={busy !== null} onClick={() => void test()}>{busy === "test" ? <LoaderCircle size={15} className="animate-spin" aria-hidden /> : <Mail size={15} aria-hidden />}Send test email</Button>}
