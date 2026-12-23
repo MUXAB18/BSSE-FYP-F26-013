@@ -17,7 +17,8 @@ export const nextTask = (tasks: CrmTask[]): CrmTask | undefined =>
 export interface LeadScore { score: number; grade: "Hot" | "Warm" | "Cold"; reasons: { text: string; points: number; max: number }[]; }
 
 /** Rule-based and explainable: the five parts below always add up to the score. */
-export function scoreLead(l: Lead, today: string): LeadScore {
+/** `cut` is where a lead counts as Hot and Warm; the defaults are 75 and 50. */
+export function scoreLead(l: Lead, today: string, cut: { hot: number; warm: number } = { hot: 75, warm: 50 }): LeadScore {
   const step = { new: 8, contacted: 16, sampling: 25, quoted: 30, won: 30, lost: 0 }[l.stage];
   const size = l.quantity >= 5000 ? 25 : l.quantity >= 2000 ? 18 : l.quantity >= 500 ? 10 : 4;
   const theirs = l.crm.messages.filter((m) => m.from === "them").map((m) => m.at).sort().at(-1);
@@ -29,7 +30,7 @@ export function scoreLead(l: Lead, today: string): LeadScore {
   const plan = !next ? 0 : next.due >= today ? 10 : 3;
   const score = step + size + reply + reach + plan;
   return {
-    score, grade: score >= 75 ? "Hot" : score >= 50 ? "Warm" : "Cold",
+    score, grade: score >= cut.hot ? "Hot" : score >= cut.warm ? "Warm" : "Cold",
     reasons: [
       { text: `Stage: ${stageLabel(l.stage).toLowerCase()}`, points: step, max: 30 },
       { text: `Wants ${l.quantity.toLocaleString("en-US")} pieces`, points: size, max: 25 },

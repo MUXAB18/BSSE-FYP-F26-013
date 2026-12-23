@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, type LucideIcon, Mail, Megaphone, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
+  Bell, LogOut, Users, Building2, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, type LucideIcon, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, TriangleAlert, UsersRound, X,
 } from "lucide-react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -15,30 +15,39 @@ import { milestoneStatus } from "@/lib/domain/payments";
 import { fmtDateTime, money } from "@/lib/format";
 import { EmailNotice } from "@/features/email/notice";
 import { useEmailSession } from "@/lib/email/session";
-import { usePref } from "@/lib/prefs";
+import { setRegional } from "@/lib/format";
+import { isMenu, visible } from "@/lib/menu";
+import { usePref, watchDeviceTheme } from "@/lib/prefs";
+import { regionalKey } from "@/lib/regional";
+import { useMenu, useRegional } from "@/lib/settings";
 import { useApp } from "@/lib/store";
+import { Assistant } from "./assistant";
+import { NAV } from "./nav";
 import { Avatar, btn, TitleSlot } from "./ui";
 import { usePopover } from "./use-popover";
 
-
-/** The rounded checklist square from the reference rail; lucide has no exact match. */
-const OrdersIcon = (({ size = 24, strokeWidth = 1.5, className }: { size?: number | string; strokeWidth?: number | string; className?: string }) => (
-  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={strokeWidth} strokeLinecap="round" strokeLinejoin="round" className={className}><rect x="3.5" y="3.5" width="17" height="17" rx="5" /><path d="m8 9.6 1.3 1.3L11.8 8.4" /><path d="M14 10h2.5" /><path d="M8 15h8" /></svg>
-)) as unknown as LucideIcon;
-
-type Item = [href: string, label: string, icon: LucideIcon];
-const NAV: { title?: string; items: Item[] }[] = [
-  { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", Calendar]] },
-  { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
-  { title: "Work", items: [["/orders", "Orders", OrdersIcon], ["/production", "Production", Factory], ["/vendors", "Vendors", Building2], ["/issues", "Issues", TriangleAlert]] },
-  { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/email", "Email", Mail], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
-];
 
 export function Shell({ children }: { children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const [palette, setPalette] = useState(false);
   const [slot, setSlot] = useState<HTMLElement | null>(null);
   const close = () => setOpen(false);
+  // Dates, times and numbers follow the saved regional choices. The first render uses the defaults (as the server did); a changed choice starts the page again.
+  const [regional] = useRegional();
+  setRegional(regional);
+  useEffect(() => watchDeviceTheme(), []);
+  const path = usePathname(), router = useRouter();
+  // "Open this page when I sign in": the first time a visit lands on Home, go to the page the person chose instead.
+  useEffect(() => {
+    try {
+      if (sessionStorage.getItem("exora-landed")) return;
+      sessionStorage.setItem("exora-landed", "1");
+      const saved: unknown = JSON.parse(localStorage.getItem("exora-menu") ?? "null");
+      if (path === "/dashboard" && isMenu(saved) && saved.start !== "/dashboard") router.replace(saved.start);
+    } catch { /* private mode: stay on Home */ }
+    // Only the first page of a visit counts.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     const key = (e: KeyboardEvent) => { if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setPalette((p) => !p); } };
     document.addEventListener("keydown", key);
@@ -52,10 +61,11 @@ export function Shell({ children }: { children: ReactNode }) {
         <Rail onGo={close} />
       </aside>
       <TitleSlot value={slot}>
-        <div className="min-w-0 px-4 pb-10 sm:px-6 lg:pr-8 lg:pl-3 print:p-0">
+        <div className="min-w-0 px-4 pb-24 sm:px-6 lg:pr-8 lg:pl-3 print:p-0">
           <TopBar onMenu={() => setOpen(true)} menuOpen={open} onSearch={() => setPalette(true)} setSlot={setSlot} />
-          <main id="main"><EmailNotice />{children}</main>
+          <main id="main" key={path.startsWith("/settings") ? "settings" : regionalKey(regional)}><EmailNotice />{children}</main>
           <LiveBar />
+          <Assistant />
         </div>
       </TitleSlot>
       {palette && <CommandPalette onClose={() => setPalette(false)} />}
@@ -72,6 +82,9 @@ function Rail({ onGo }: { onGo: () => void }) {
   const path = usePathname();
   const { reports, leads, buyers, members, promises, orders, issues, crmAuto, delivery, links } = useApp();
   const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
+  const [menu] = useMenu();
+  const groups = NAV.map((g) => ({ ...g, items: visible(g.items, menu) })).filter((g) => g.items.length);
+  const start = NAV.some((g) => g.items.some(([h]) => h === menu.start)) ? menu.start : "/dashboard";
   const me = members[0];
   const { status: emailStatus } = useEmailSession();
   const badge: Record<string, [n: number, what: string]> = {
@@ -95,7 +108,7 @@ function Rail({ onGo }: { onGo: () => void }) {
   return (
     <div className="group/rail flex h-full flex-col gap-3 p-3 lg:items-start lg:py-4 lg:pr-0 lg:pl-4">
       <div className="flex items-center gap-3 px-1 lg:flex-col lg:px-0">
-        <Link href="/dashboard" onClick={onGo} aria-label="Exora home" {...hint("Exora")} className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary text-on-primary lg:ml-1 shadow-[0_6px_16px_-4px_rgb(14_16_22/0.5)]">
+        <Link href={start} onClick={onGo} aria-label="Exora home" {...hint("Exora")} className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary text-on-primary lg:ml-1 shadow-[0_6px_16px_-4px_rgb(14_16_22/0.5)]">
           <span className="relative text-[24px] leading-none font-extrabold tracking-tighter">E<span aria-hidden className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-accent" /></span>
         </Link>
         <span className="text-lg font-bold tracking-tight lg:hidden">Exora</span>
@@ -104,20 +117,22 @@ function Rail({ onGo }: { onGo: () => void }) {
       </div>
 
       <nav aria-label="Main" className={`glass min-h-0 flex-1 overflow-y-auto rounded-[28px] p-1.5 [scrollbar-width:none] lg:w-14 lg:rounded-[28px] ${GROW}`}>
-        {NAV.map((g, i) => (
+        {groups.map((g, i) => (
           <Fragment key={i}>
             {i > 0 && <div aria-hidden className="mx-3 my-1.5 h-px bg-line lg:mx-2.5" />}
             {g.title && <h2 className="px-3 pt-1 pb-1 text-[12px] font-semibold tracking-wide text-muted uppercase lg:hidden">{g.title}</h2>}
             <ul className="space-y-0.5">{g.items.map(([href, label, Icon]) => {
               const active = path === href || path.startsWith(`${href}/`);
-              const [n, what] = badge[href] ?? [0, ""];
+              const [n, what] = menu.badges ? badge[href] ?? [0, ""] : [0, ""];
               return (
-                <li key={href}><Link href={href} onClick={onGo} aria-current={active ? "page" : undefined} className={row(active)}>
+                <li key={href} className="relative"><Link href={href} onClick={onGo} aria-current={active ? "page" : undefined} className={row(active)}>
                   <Icon size={19} aria-hidden strokeWidth={1.5} className="shrink-0" />
                   <span className={`text-[14px] max-lg:inline ${LBL.replace("max-lg:hidden ", "")}`}>{label}</span>
-                  {n > 0 && <><span aria-hidden className="absolute top-0.5 left-[27px] grid h-4 min-w-4 place-items-center rounded-full bg-accent px-1 text-[10px] leading-none font-bold text-on-accent transition-opacity duration-200 max-lg:hidden lg:group-hover/rail:opacity-0 lg:group-focus-within/rail:opacity-0">{n}</span>
-                    <span title={`${n} ${what}`} className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[13px] leading-none font-bold text-on-accent lg:mr-3 lg:opacity-0 lg:transition-opacity lg:duration-200 lg:group-hover/rail:opacity-100 lg:group-hover/rail:delay-100 lg:group-focus-within/rail:opacity-100">{n}<span className="sr-only"> {what}</span></span></>}
-                </Link></li>);
+                  {n > 0 && <span title={`${n} ${what}`} className="ml-auto grid h-6 min-w-6 place-items-center rounded-full bg-accent px-1.5 text-[13px] leading-none font-bold text-on-accent lg:mr-3 lg:opacity-0 lg:transition-opacity lg:duration-200 lg:group-hover/rail:opacity-100 lg:group-hover/rail:delay-100 lg:group-focus-within/rail:opacity-100">{n}<span className="sr-only"> {what}</span></span>}
+                </Link>
+                {/* The small count on the folded menu lives outside the row, which clips anything that sticks out of its rounded corners. */}
+                {n > 0 && <span aria-hidden className="pointer-events-none absolute top-[2px] left-[28px] grid h-[18px] min-w-[18px] place-items-center rounded-full bg-accent px-[5px] text-[10.5px] leading-none font-bold tracking-tight text-on-accent tabular-nums ring-2 ring-solid transition-opacity duration-200 max-lg:hidden lg:group-hover/rail:opacity-0 lg:group-focus-within/rail:opacity-0">{n > 99 ? "99+" : n}</span>}
+                </li>);
             })}</ul>
           </Fragment>))}
       </nav>

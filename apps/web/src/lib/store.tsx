@@ -29,6 +29,7 @@ export type Action =
   | { type: "setStatus"; orderId: string; to: OrderStatus; reason?: string }
   | { type: "progress"; orderId: string; lotId: string; code: string; done: number; rejected: number; actor?: string }
   | { type: "assign"; orderId: string; code: string; lotIds: string[]; assignee: Assignee }
+  | { type: "setCapacity"; sectionId: string; capacityPerDay: number }
   | { type: "approveReport"; reportId: string }
   | { type: "rejectReport"; reportId: string; reason: string }
   | { type: "editReport"; reportId: string; template: string }
@@ -264,6 +265,8 @@ export function reduce(s: AppData, a: Action): AppData {
       return { ...s, vendors: [...s.vendors, a.vendor] };
     case "updateVendor":
       return { ...s, vendors: s.vendors.map((v) => (v.id === a.vendorId ? { ...v, ...a.patch } : v)) };
+    case "setCapacity":
+      return { ...s, sections: s.sections.map((x) => (x.id === a.sectionId ? { ...x, capacityPerDay: Math.max(1, Math.round(a.capacityPerDay)) } : x)) };
     case "inviteMember":
       return { ...s, members: [...s.members, a.member] };
     case "updateMember": {

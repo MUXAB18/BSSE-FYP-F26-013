@@ -7,7 +7,7 @@ import { Button, chip, iconBtn, PageHeader, Panel, Tabs } from "@/components/ui"
 import { downloadFile } from "@/lib/csv";
 import { TODAY } from "@/lib/demo/catalog";
 import { agendaItems, toIcs, type AgendaItem, type AgendaKind } from "@/lib/domain/agenda";
-import { addDays, diffDays, fmtLongDate, plural } from "@/lib/format";
+import { addDays, diffDays, fmtLongDate, plural, startOfWeek, weekdayNames } from "@/lib/format";
 import { useApp } from "@/lib/store";
 
 export const KIND: Record<AgendaKind, { label: string; dot: string; cell: string }> = {
@@ -15,7 +15,8 @@ export const KIND: Record<AgendaKind, { label: string; dot: string; cell: string
   lead: { label: "Lead follow-ups", dot: "bg-ok", cell: "bg-ok-soft" }, customer: { label: "Customer tasks", dot: "bg-danger", cell: "bg-danger-soft" },
 };
 export const monthName = (iso: string) => new Intl.DateTimeFormat("en-GB", { month: "long", year: "numeric", timeZone: "UTC" }).format(new Date(`${iso.slice(0, 10)}T00:00:00Z`));
-export const weekStart = (iso: string) => addDays(iso, -((new Date(`${iso}T00:00:00Z`).getUTCDay() + 6) % 7));
+/** The first day of the week that holds `iso`, on the weekday the person chose in Settings > Regional. */
+export const weekStart = startOfWeek;
 const shiftMonth = (iso: string, n: number) => new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)) - 1 + n, 1)).toISOString().slice(0, 10);
 
 export function AgendaRow({ x, late }: { x: AgendaItem; late?: boolean }) {
@@ -59,7 +60,7 @@ export function CalendarPage() {
             </section>); })}</div>
         </Panel>}
         {view === "month" && <Panel title={monthName(month)} action={<span className="flex items-center gap-1.5"><Button onClick={() => { setMonth(`${TODAY.slice(0, 7)}-01`); setDay(TODAY); }}>Today</Button><button type="button" className={iconBtn} aria-label="Previous month" onClick={() => go(-1)}><ChevronLeft size={17} /></button><button type="button" className={iconBtn} aria-label="Next month" onClick={() => go(1)}><ChevronRight size={17} /></button></span>}>
-          <div className="grid grid-cols-7 gap-1 pb-1.5 text-[13px] text-muted" aria-hidden>{["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map((d) => <span key={d} className="px-2 max-sm:text-center">{d}</span>)}</div>
+          <div className="grid grid-cols-7 gap-1 pb-1.5 text-[13px] text-muted" aria-hidden>{weekdayNames().map((d) => <span key={d} className="px-2 max-sm:text-center">{d}</span>)}</div>
           <div className="grid grid-cols-7 gap-1 sm:gap-1.5">{days.map((d) => { const list = on(d); const inside = d.slice(0, 7) === month.slice(0, 7); return (
             <button key={d} type="button" aria-pressed={d === day} aria-label={`${fmtLongDate(d)}, ${plural(list.length, "item")}`} onClick={() => setDay(d)}
               className={`flex min-h-14 min-w-0 flex-col gap-1 rounded-[18px] p-1.5 text-left transition-colors sm:min-h-28 sm:p-2 max-sm:items-center ${d === day ? "bg-sunken ring-2 ring-primary ring-inset" : "bg-sunken hover:bg-primary-soft"} ${inside ? "" : "opacity-50"}`}>

@@ -5,7 +5,7 @@ import Link from "next/link";
 import { useState } from "react";
 import { PageHeader, Tabs } from "@/components/ui";
 import { TODAY } from "@/lib/demo/catalog";
-import { LEAD_STAGES } from "@/lib/domain/leads";
+import { useStages } from "@/lib/settings";
 import { milestoneStatus, outstanding } from "@/lib/domain/payments";
 import { money, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
@@ -21,6 +21,7 @@ const addMonths = (key: string, n: number) => { const d = new Date(Date.UTC(+key
 const label = (key: string) => new Intl.DateTimeFormat("en-GB", { month: "short", timeZone: "UTC" }).format(new Date(`${key}-01T00:00:00Z`));
 
 export function Forecast() {
+  const LEAD_STAGES = useStages();
   const { orders, leads, buyerName } = useApp();
   const live = orders.filter((o) => !["draft", "cancelled"].includes(o.status));
   const currencies = (["EUR", "USD", "GBP"] as Currency[]).filter((c) => live.some((o) => o.currency === c) || leads.some((l) => l.currency === c));

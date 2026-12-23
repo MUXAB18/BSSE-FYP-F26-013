@@ -100,7 +100,8 @@ export interface Lead {
   company: string;
   country: string;
   city: string;
-  source: "Trade fair" | "Website" | "Referral" | "LinkedIn" | "Marketplace";
+  /** Where the lead came from. The list to pick from is set in Settings > CRM. */
+  source: string;
   stage: LeadStage;
   templateId: string;
   quantity: number;

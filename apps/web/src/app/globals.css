@@ -48,6 +48,27 @@
 [data-accent] [data-theme="dark"] { --accent: inherit; --primary: var(--accent); }
 /* Every gap, padding and control height is a multiple of --spacing. */
 [data-density="compact"] { --spacing: 0.215rem; }
+[data-density="roomy"] { --spacing: 0.28rem; }
+/* A colour of the person's own choice (Settings > Appearance). The two variables are set on <html> from the saved value. */
+[data-accent="custom"] { --accent: var(--custom-accent, #ffd45c); --on-primary: var(--custom-on, #1f2227); }
+/* Corner style for cards and fields. Pills and chips stay round. */
+[data-radius="sharp"] { --r-card: 14px; --r-field: 9px; }
+[data-radius="soft"] { --r-card: 34px; --r-field: 20px; }
+/* Plain background and solid cards: calmer, and lighter on older phones. */
+[data-bg="plain"] body { background: var(--bg); }
+[data-glass="solid"] .rounded-card, [data-glass="solid"] .glass, [data-glass="solid"] .glass-strong { backdrop-filter: none; background: var(--surface-solid); }
+@keyframes pop-in { from { opacity: 0; transform: translateY(14px) scale(0.97); } }
+.pop-in { animation: pop-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: bottom right; }
+@media (prefers-reduced-motion: no-preference) { .bot-eye { transform-box: fill-box; transform-origin: center; animation: bot-wink 6s ease-in-out infinite; } }
+@keyframes bot-wink { 0%, 90%, 100% { transform: scaleY(1); } 93%, 96% { transform: scaleY(0.12); } }
+[data-motion="reduce"] .bot-eye { animation: none; }
+[data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+/* Stronger lines and darker small text. */
+[data-contrast="high"] { --muted: #394056; --border: rgb(28 38 78 / 0.3); --field: #454d63; --glass-edge: rgb(28 38 78 / 0.22); }
+[data-theme="dark"][data-contrast="high"] { --muted: #d3d8e5; --border: rgb(255 255 255 / 0.32); --field: #aab2c4; --glass-edge: rgb(255 255 255 / 0.3); }
+/* Bigger page content. The menu and top bar keep their size. */
+[data-text="large"] #main { zoom: 1.1; }
+[data-text="larger"] #main { zoom: 1.2; }
 
 @theme inline {
   --color-bg: var(--bg); --color-surface: var(--surface); --color-sunken: var(--sunken);
@@ -62,9 +83,9 @@
   --color-chart-1: var(--chart-1); --color-chart-2: var(--chart-2); --color-chart-track: var(--chart-track);
   --color-amber: var(--amber); --color-lime: var(--lime); --color-coral: var(--coral); --color-peach: var(--peach); --color-sky: var(--sky);
   --font-sans: var(--font-urbanist), system-ui, sans-serif;
-  --radius-field: 14px;
+  --radius-field: var(--r-field, 14px);
   --shadow-float: 0 18px 44px -12px rgb(40 52 100 / 0.32);
-  --radius-card: 24px;
+  --radius-card: var(--r-card, 24px);
   --color-solid: var(--surface-solid);
 }
 
@@ -81,7 +102,7 @@
   * { scrollbar-width: thin; scrollbar-color: var(--border) transparent; }
 }
 @layer components {
-  .field { width: 100%; min-height: 42px; border: 1px solid var(--field); border-radius: 14px; background: rgb(255 255 255 / 0.7); color: var(--text); padding: 8px 14px; }
+  .field { width: 100%; min-height: 42px; border: 1px solid var(--field); border-radius: var(--r-field, 14px); background: rgb(255 255 255 / 0.7); color: var(--text); padding: 8px 14px; }
   .field::placeholder { color: var(--muted); }
   .field[aria-invalid="true"] { border-color: var(--danger); }
   /* Filled, no outline: filters and quick-add boxes that sit among other controls. */

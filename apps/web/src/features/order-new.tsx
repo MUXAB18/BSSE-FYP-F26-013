@@ -7,7 +7,7 @@ import { templateById, templates, TODAY } from "@/lib/demo/catalog";
 import { extractOrder } from "@/lib/domain/intake";
 import { splitIntoLots } from "@/lib/domain/orders";
 import { buildMilestones, PAYMENT_TERMS } from "@/lib/domain/payments";
-import { addDays, fmtDate, money, num, plural } from "@/lib/format";
+import { addDays, fmtDate, getRegional, money, num, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Currency, Incoterm } from "@/lib/types";
 
@@ -22,7 +22,7 @@ export function NewOrder() {
   const asked = params.get("buyer");
   const [mode, setMode] = useState<"form" | "paste">(() => (params.get("paste") ? "paste" : "form"));
   const [f, setF] = useState<Form>(() => ({
-    ...EMPTY, buyerId: buyers.some((b) => b.id === asked) ? asked! : "",
+    ...EMPTY, currency: getRegional().currency, buyerId: buyers.some((b) => b.id === asked) ? asked! : "",
     paymentTerms: buyers.find((b) => b.id === asked)?.paymentTerms ?? EMPTY.paymentTerms, incoterm: buyers.find((b) => b.id === asked)?.incoterm ?? EMPTY.incoterm,
     // Values handed over by the order planner.
     templateId: templates.find((t) => t.id === params.get("template"))?.id ?? EMPTY.templateId, quantity: params.get("quantity") ?? "",

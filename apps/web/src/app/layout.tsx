@@ -3,11 +3,9 @@ import type { Metadata } from "next";
 import { Urbanist } from "next/font/google";
 import "./globals.css";
 import { clerkAppearance, clerkLocalization } from "@/lib/clerk-appearance";
+import { LOOK_SCRIPT } from "@/lib/look";
 
 const urbanist = Urbanist({ variable: "--font-urbanist", subsets: ["latin"] });
-// Applies the saved look before first paint. Anything not in this list is ignored.
-const LOOK_SCRIPT = `try{var o={theme:["dark"],nav:["mini"],accent:["lime","sky","coral","lilac"],density:["compact"]};for(var k in o){var v=localStorage.getItem("exora-"+k);if(o[k].indexOf(v)>-1)document.documentElement.dataset[k]=v}}catch{}`;
-
 export const metadata: Metadata = {
   title: { default: "Exora", template: "%s · Exora" },
   description: "Order tracking, automation and traceability for Sialkot exporters.",

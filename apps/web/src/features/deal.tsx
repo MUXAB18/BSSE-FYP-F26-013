@@ -6,7 +6,8 @@ import { notFound, useRouter } from "next/navigation";
 import { useState } from "react";
 import { Avatar, btn, Button, Empty, PageHeader } from "@/components/ui";
 import { templateById, TODAY } from "@/lib/demo/catalog";
-import { canConvert, isOpen, LEAD_STAGES, nextTask, scoreLead } from "@/lib/domain/leads";
+import { canConvert, isOpen, nextTask } from "@/lib/domain/leads";
+import { useScorer, useStages } from "@/lib/settings";
 import { fmtDate, fmtDateTime, money, num } from "@/lib/format";
 import { nowIso, useApp } from "@/lib/store";
 import type { CrmMessage, LeadStage } from "@/lib/types";
@@ -19,6 +20,8 @@ const glass = "rounded-card bg-surface p-5";
 
 /** One lead as a full page: where it stands, the best next move, and everything said so far. */
 export function Deal({ id }: { id: string }) {
+  const stages = useStages();
+  const score = useScorer();
   const { leads, dispatch } = useApp();
   const router = useRouter();
   const l = leads.find((x) => x.id === id);
@@ -26,8 +29,8 @@ export function Deal({ id }: { id: string }) {
   const [channel, setChannel] = useState<CrmMessage["channel"]>("WhatsApp");
   if (!l) return notFound();
   const c = l.crm.contacts[0];
-  const at = LEAD_STAGES.findIndex((s) => s.code === l.stage);
-  const sc = scoreLead(l, TODAY);
+  const at = stages.findIndex((s) => s.code === l.stage);
+  const sc = score(l);
   const n = nextTask(l.crm.tasks);
   const on = { kind: "lead", id: l.id } as const;
   const feed = [
@@ -46,7 +49,7 @@ export function Deal({ id }: { id: string }) {
         {l.buyerId ? <Link href={`/buyers?id=${l.buyerId}`} className={btn("primary")}>Open customer</Link> : isOpen(l) && <Button variant="primary" disabled={!canConvert(l)} title={canConvert(l) ? undefined : "Move the lead to Quoted first"} onClick={convert}><UserCheck size={16} aria-hidden />Make customer</Button>}
       </PageHeader>
       {l.stage !== "lost" && <ol aria-label="Sales process" className="mb-4 flex gap-1 overflow-x-auto rounded-full bg-surface p-1">
-        {LEAD_STAGES.map((s, i) => { const locked = !!l.buyerId || s.code === "won"; const done = i < at || l.stage === "won"; return (
+        {stages.map((s, i) => { const locked = !!l.buyerId || s.code === "won"; const done = i < at || l.stage === "won"; return (
           <li key={s.code} className="min-w-0 flex-1"><button type="button" disabled={locked} aria-current={i === at ? "step" : undefined} onClick={() => dispatch({ type: "moveLead", leadId: l.id, to: s.code })} className={`flex min-h-10 w-full items-center justify-center gap-1.5 rounded-full px-3 text-[13px] font-semibold whitespace-nowrap transition-colors ${i === at ? "bg-primary text-on-primary" : done ? "text-fg" : "text-muted enabled:hover:bg-sunken"}`}>{done && i !== at && <Check size={14} aria-label="Done" />}{s.label}</button></li>); })}
       </ol>}
       {l.stage === "lost" && <p className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-card bg-danger-soft px-5 py-3 text-danger-ink">Lost: {l.lostReason ?? "no reason given"}<Button onClick={() => dispatch({ type: "moveLead", leadId: l.id, to: "contacted" })}>Reopen lead</Button></p>}

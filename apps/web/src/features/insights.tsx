@@ -9,7 +9,7 @@ import { Avatar, Button, Empty, PageHeader, Panel, Tabs } from "@/components/ui"
 import { downloadCsv } from "@/lib/csv";
 import { stageName } from "@/lib/demo/catalog";
 import { orderBook, piecesStarted, productMix, queues, rejectsByStage } from "@/lib/domain/insights";
-import { LEAD_STAGES } from "@/lib/domain/leads";
+import { useStages } from "@/lib/settings";
 import { isActive, producedPct } from "@/lib/domain/orders";
 import { money, num, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
@@ -20,12 +20,15 @@ import { Group, Tile } from "./stat-tile";
 
 const TABS = [["overview", "Overview"], ["revenue", "Revenue"], ["orders", "Orders"]] as const;
 type TabKey = (typeof TABS)[number][0];
+/** Rounded so the server and the browser print the same coordinates. */
+const at = (n: number) => Math.round(n * 100) / 100;
 const sum = (a: number[]) => a.reduce((t, x) => t + x, 0);
 /** Two panels side by side that always end on the same line. */
 const pair = "grid items-stretch gap-5 lg:grid-cols-2";
 
 /** How the business is doing. Revenue and the order overview live here (and what is still to come on Forecast); Reports is only for the order reports sent to customers. */
 export function Insights() {
+  const LEAD_STAGES = useStages();
   const router = useRouter();
   const asked = useSearchParams().get("tab");
   const tab: TabKey = TABS.some(([k]) => k === asked) ? (asked as TabKey) : "overview";
@@ -136,7 +139,7 @@ function Quota() {
       </div>
       <div className="my-auto flex flex-wrap items-center justify-center gap-x-12 gap-y-4 pt-4">
         <div className="relative h-[176px] w-[176px] shrink-0" role="meter" aria-label="Pieces produced" aria-valuenow={f.pct} aria-valuemin={0} aria-valuemax={100}>
-          <svg viewBox="-100 -100 200 200" className="absolute inset-0" aria-hidden>{Array.from({ length: ticks }, (_, i) => { const a = (-210 + (i / (ticks - 1)) * 240) * (Math.PI / 180); const r1 = 92, r2 = i % 5 === 0 ? 74 : 80; return <line key={i} x1={Math.cos(a) * r1} y1={Math.sin(a) * r1} x2={Math.cos(a) * r2} y2={Math.sin(a) * r2} stroke="currentColor" strokeWidth={i < filled ? 2.2 : 1.4} strokeLinecap="round" opacity={i < filled ? 0.9 : 0.22} />; })}</svg>
+          <svg viewBox="-100 -100 200 200" className="absolute inset-0" aria-hidden>{Array.from({ length: ticks }, (_, i) => { const a = (-210 + (i / (ticks - 1)) * 240) * (Math.PI / 180); const r1 = 92, r2 = i % 5 === 0 ? 74 : 80; return <line key={i} x1={at(Math.cos(a) * r1)} y1={at(Math.sin(a) * r1)} x2={at(Math.cos(a) * r2)} y2={at(Math.sin(a) * r2)} stroke="currentColor" strokeWidth={i < filled ? 2.2 : 1.4} strokeLinecap="round" opacity={i < filled ? 0.9 : 0.22} />; })}</svg>
           <span className="absolute inset-0 grid place-content-center text-center"><span className="figure text-[36px] font-semibold tabular-nums">{f.pct}%</span><span className="text-[12px] text-muted">of {num(f.pieces)}</span></span>
         </div>
         <dl className="grid grid-cols-1 gap-3">{[["Finished", num(f.made)], ["Still to make", num(f.pieces - f.made)], ["Orders on track", `${f.onTrack} of ${f.running}`]].map(([k, v]) => <div key={k}><dt className="text-[12px] text-muted">{k}</dt><dd className="text-[18px] leading-tight font-bold tabular-nums">{v}</dd></div>)}</dl>

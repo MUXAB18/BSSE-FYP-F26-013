@@ -9,11 +9,13 @@ import { OutputChart, PromiseTimeline, StageLoadChart } from "@/components/chart
 import { Avatar, btn, Button, iconBtn, Meter, Modal, PageHeader, Panel, RiskPill, StatusPill, Stitches, Tabs } from "@/components/ui";
 import { stageName, templateById, TODAY } from "@/lib/demo/catalog";
 import { agendaItems } from "@/lib/domain/agenda";
-import { isOpen, nextTask, scoreLead } from "@/lib/domain/leads";
+import { isOpen, nextTask } from "@/lib/domain/leads";
+import { CARDS, DEFAULT_LAYOUT, inColumn, isLayout, moveCard, type Column, type Layout } from "@/lib/home";
+import { useScorer } from "@/lib/settings";
 import { currentStageIndex, isActive, producedPct } from "@/lib/domain/orders";
 import { milestoneStatus, outstanding, paidPct, unpaidBeforeShipment } from "@/lib/domain/payments";
 import { stageLoads } from "@/lib/domain/wip";
-import { addDays, diffDays, fmtDate, fmtDateTime, fmtLongDate, fmtRange, money, plural } from "@/lib/format";
+import { addDays, diffDays, fmtDate, fmtDateTime, fmtLongDate, fmtRange, money, plural, weekdayNames } from "@/lib/format";
 import { downloadCsv } from "@/lib/csv";
 import { useStored } from "@/lib/prefs";
 import { useApp } from "@/lib/store";
@@ -26,27 +28,8 @@ type Todo = { key: string; rank: number; icon: LucideIcon; tone: string; title: 
 const PRODUCT: Record<string, LucideIcon> = { Football: Volleyball, Gloves: Hand, Garment: Shirt, Surgical: Scissors };
 const CARD = { late: "bg-danger-soft", at_risk: "bg-accent-soft", on_track: "bg-info-soft" };
 
-/** The cards a person can hide or move. The first group is the wide column, the second the side column. */
-const CARDS = {
-  main: { todos: "Needs you today", running: "In production", closer: "Look closer" },
-  side: { leads: "Leads to follow up", inbox: "Inbox", agenda: "Calendar week" },
-} as const;
-type Column = keyof typeof CARDS;
-interface Layout { order: string[]; hidden: string[]; }
-const EVERY = Object.values(CARDS).flatMap((c) => Object.keys(c));
-const DEFAULT_LAYOUT: Layout = { order: EVERY, hidden: ["agenda"] };
-const isLayout = (v: unknown): v is Layout => {
-  const l = v as Layout | null;
-  return !!l && Array.isArray(l.order) && Array.isArray(l.hidden) && EVERY.every((k) => l.order.includes(k));
-};
-const inColumn = (l: Layout, c: Column) => l.order.filter((k) => k in CARDS[c]);
-
 function Customise({ layout, save, onClose }: { layout: Layout; save: (l: Layout) => void; onClose: () => void }) {
-  const move = (c: Column, k: string, by: number) => {
-    const col = inColumn(layout, c); const i = col.indexOf(k);
-    [col[i], col[i + by]] = [col[i + by], col[i]];
-    save({ ...layout, order: (Object.keys(CARDS) as Column[]).flatMap((x) => (x === c ? col : inColumn(layout, x))) });
-  };
+  const move = (c: Column, k: string, by: -1 | 1) => save(moveCard(layout, c, k, by));
   return (
     <Modal title="Customise your dashboard" onClose={onClose}>
       <p className="-mt-2 mb-4 text-muted">Choose what you see and in which order. Saved in this browser.</p>
@@ -64,6 +47,7 @@ function Customise({ layout, save, onClose }: { layout: Layout; save: (l: Layout
 
 export function Dashboard() {
   const app = useApp();
+  const score = useScorer();
   const { orders, promises, reports, issues, buyerName, assigneeName, leads, members } = app;
   const [all, setAll] = useState(false);
   const [layout, setLayout] = useStored("dashboard", DEFAULT_LAYOUT, isLayout);
@@ -124,7 +108,7 @@ export function Dashboard() {
     running: others.length > 0 && <section aria-labelledby="running"><div className="mb-3 flex items-center justify-between px-1"><h2 id="running" className="text-[17px] font-semibold tracking-tight">In production</h2><More href="/orders?status=in_production" label="All running orders" /></div>
             <div className="grid gap-4 md:grid-cols-3">{others.slice(0, 3).map((o) => <RunningCard key={o.id} o={o} />)}</div></section>,
     agenda: <Agenda />,
-    leads: <Panel title="Leads to follow up" action={<More href="/leads" label="All leads" />} flush><ul className="px-2 pb-2">{openLeads.sort((a, b) => scoreLead(b, TODAY).score - scoreLead(a, TODAY).score).slice(0, 3).map((l) => { const s = scoreLead(l, TODAY); return (
+    leads: <Panel title="Leads to follow up" action={<More href="/leads" label="All leads" />} flush><ul className="px-2 pb-2">{openLeads.sort((a, b) => score(b).score - score(a).score).slice(0, 3).map((l) => { const s = score(l); return (
             <li key={l.id}><Link href={`/leads?id=${l.id}`} className="flex items-center gap-3 rounded-[18px] px-3 py-2.5 transition-colors hover:bg-sunken"><Avatar name={l.crm.contacts[0]?.name ?? l.company} size={40} /><span className="min-w-0 flex-1"><span className="block truncate font-medium">{l.company}</span><span className="block truncate text-[13px] text-muted">{nextTask(l.crm.tasks)?.text ?? "Plan the next step"}</span></span><span className={`grid h-9 w-9 shrink-0 place-items-center rounded-full text-[13px] font-semibold ${s.grade === "Hot" ? "bg-accent text-on-accent" : "bg-sunken"}`}>{s.score}<span className="sr-only"> points</span></span></Link></li>); })}</ul></Panel>,
     inbox: <Inbox />,
     closer: <LookCloser />,
@@ -252,7 +236,7 @@ export function Agenda() {
     <Panel title={monthName(day)} action={<span className="flex gap-1.5"><button type="button" aria-label="Previous week" className={iconBtn} onClick={() => setDay(addDays(day, -7))}><ChevronLeft size={17} /></button><button type="button" aria-label="Next week" className={iconBtn} onClick={() => setDay(addDays(day, 7))}><ChevronRight size={17} /></button></span>}>
       <div className="grid grid-cols-7 gap-1 text-center">{week.map((d, i) => { const list = items.filter((x) => x.date === d); return (
         <button key={d} type="button" aria-pressed={d === day} aria-label={`${fmtLongDate(d)}, ${plural(list.length, "item")}`} onClick={() => setDay(d)} className="rounded-field py-1">
-          <span className="block text-[13px] text-muted">{["Mo", "Tu", "We", "Th", "Fr", "Sa", "Su"][i]}</span>
+          <span className="block text-[13px] text-muted">{weekdayNames()[i].slice(0, 2)}</span>
           <span className={`mx-auto mt-1 grid h-9 w-9 place-items-center rounded-full font-medium tabular-nums ${d === day ? "bg-accent text-on-accent" : d === TODAY ? "ring-2 ring-accent ring-inset" : "bg-sunken"}`}>{Number(d.slice(8))}</span>
           <span className="mt-1 flex h-1.5 justify-center gap-0.5">{list.slice(0, 3).map((x) => <span key={x.key} className={`h-1.5 w-1.5 rounded-full ${KIND[x.kind].dot}`} />)}</span></button>); })}</div>
       <ul className="mt-3 space-y-1">{on.slice(0, 4).map((x) => <li key={x.key}><AgendaRow x={x} /></li>)}{!on.length && <li className="px-2 py-2 text-muted">Nothing planned for this day.</li>}</ul>
