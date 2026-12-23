@@ -61,7 +61,14 @@
 .pop-in { animation: pop-in 0.24s cubic-bezier(0.2, 0.8, 0.2, 1); transform-origin: bottom right; }
 @media (prefers-reduced-motion: no-preference) { .bot-eye { transform-box: fill-box; transform-origin: center; animation: bot-wink 6s ease-in-out infinite; } }
 @keyframes bot-wink { 0%, 90%, 100% { transform: scaleY(1); } 93%, 96% { transform: scaleY(0.12); } }
-[data-motion="reduce"] .bot-eye { animation: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .bot-dot { animation: bot-think 1.4s ease-in-out infinite; }
+  .bot-dot-2 { animation-delay: 0.2s; } .bot-dot-3 { animation-delay: 0.4s; }
+  .bot-cloud { animation: bot-float 3.2s ease-in-out infinite; }
+}
+@keyframes bot-think { 0%, 70%, 100% { opacity: 0.25; } 35% { opacity: 1; } }
+@keyframes bot-float { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1.5px); } }
+[data-motion="reduce"] .bot-eye, [data-motion="reduce"] .bot-dot, [data-motion="reduce"] .bot-cloud { animation: none; }
 [data-motion="reduce"] *, [data-motion="reduce"] *::before, [data-motion="reduce"] *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 /* Stronger lines and darker small text. */
 [data-contrast="high"] { --muted: #394056; --border: rgb(28 38 78 / 0.3); --field: #454d63; --glass-edge: rgb(28 38 78 / 0.22); }

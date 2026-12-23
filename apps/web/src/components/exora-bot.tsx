@@ -38,11 +38,28 @@ export function ExoraBot({ size = 40, className = "" }: { size?: number; classNa
   );
 }
 
-/** The bot on a soft blue disc, for places that need a round avatar. */
-export function BotAvatar({ size = 40, className = "" }: { size?: number; className?: string }) {
+const CLOUD = [[9.5, 14, 5.6], [16, 9.6, 6.6], [22.4, 13, 5.6], [16, 15.4, 6.2], [6, 22.6, 2.3], [2.6, 26, 1.45]] as const;
+
+/** A thought cloud with three pulsing dots and two small bubbles trailing towards the robot. */
+export function ThinkingCloud({ width = 28, className = "" }: { width?: number; className?: string }) {
+  const u = useId().replace(/[^a-zA-Z0-9]/g, "");
   return (
-    <span aria-hidden style={{ width: size, height: size }} className={`grid shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#eef4ff] to-[#c8dbff] ring-1 ring-white/80 ${className}`}>
+    <svg width={width} height={Math.round((width * 30) / 32)} viewBox="-1 -1 32 30" fill="none" aria-hidden focusable="false" className={`bot-cloud ${className}`}>
+      <defs><linearGradient id={`${u}c`} x1="15" y1="3" x2="15" y2="22" gradientUnits="userSpaceOnUse"><stop stopColor="#ffffff" /><stop offset="1" stopColor="#dbe7ff" /></linearGradient></defs>
+      {/* the cloud is a union of circles: an outline layer first, then the white fill on top, so the edge is one clean line */}
+      <g fill="#a9bdf0">{CLOUD.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r + 0.9} />)}</g>
+      <g fill={`url(#${u}c)`}>{CLOUD.map(([x, y, r]) => <circle key={`${x}-${y}`} cx={x} cy={y} r={r} />)}</g>
+      <g fill="#3f63f0"><circle className="bot-dot" cx="11.4" cy="14.6" r="1.6" /><circle className="bot-dot bot-dot-2" cx="16" cy="14.6" r="1.6" /><circle className="bot-dot bot-dot-3" cx="20.6" cy="14.6" r="1.6" /></g>
+    </svg>
+  );
+}
+
+/** The bot on a soft blue disc, for places that need a round avatar. `thinking` adds the thought cloud at its top right. */
+export function BotAvatar({ size = 40, className = "", thinking = false }: { size?: number; className?: string; thinking?: boolean }) {
+  return (
+    <span aria-hidden style={{ width: size, height: size }} className={`relative grid shrink-0 place-items-center rounded-full bg-gradient-to-b from-[#eef4ff] to-[#c8dbff] ring-1 ring-white/80 ${className}`}>
       <ExoraBot size={Math.round(size * 0.86)} />
+      {thinking && <ThinkingCloud width={Math.round(size * 0.78)} className="pointer-events-none absolute -top-[40%] -right-[34%] drop-shadow-[0_2px_3px_rgb(30_50_130/0.3)]" />}
     </span>
   );
 }

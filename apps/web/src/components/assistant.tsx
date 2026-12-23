@@ -91,7 +91,7 @@ export function Assistant() {
       {!open && (
         <button ref={button} type="button" aria-haspopup="dialog" aria-label="Open Exora AI, the chat assistant" onClick={() => setOpen(true)}
           className={`group fixed right-4 z-30 flex h-14 items-center gap-2.5 rounded-full bg-primary pr-5 pl-2 text-on-primary shadow-[0_16px_36px_-12px_rgb(14_16_22/0.7)] transition-[transform,bottom] hover:-translate-y-0.5 max-sm:w-14 max-sm:justify-center max-sm:px-0 ${app.live ? "bottom-20 xl:bottom-4" : "bottom-4"}`}>
-          <span className="relative"><BotAvatar size={42} /><span aria-hidden className="absolute top-0 right-0 h-3 w-3 rounded-full bg-ok ring-2 ring-[var(--primary)]" /></span>
+          <span className="relative"><BotAvatar size={42} thinking /><span aria-hidden className="absolute right-0 bottom-0 h-3 w-3 rounded-full bg-ok ring-2 ring-[var(--primary)]" /></span>
           <span className="font-semibold max-sm:hidden">Exora AI</span>
         </button>
       )}
@@ -106,7 +106,7 @@ export function Assistant() {
           </header>
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4" role="log" aria-live="polite" aria-label="Conversation">
             <ul className="space-y-3.5">{msgs.map((m) => <Bubble key={m.id} m={m} last={m.id === msgs[msgs.length - 1].id} send={send} onGo={() => { if (window.matchMedia("(max-width: 639px)").matches) close(); }} />)}
-              {typing && <li className="flex gap-2.5" aria-label="Exora AI is typing"><BotAvatar size={34} className="mt-0.5" /><span className="flex items-center gap-1 rounded-[20px] rounded-tl-[6px] bg-sunken px-4 py-3.5">{[0, 150, 300].map((d) => <span key={d} aria-hidden className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />)}</span></li>}
+              {typing && <li className="flex gap-2.5" aria-label="Exora AI is thinking"><BotAvatar size={34} thinking className="mt-0.5" /><span className="flex items-center gap-1 rounded-[20px] rounded-tl-[6px] bg-sunken px-4 py-3.5">{[0, 150, 300].map((d) => <span key={d} aria-hidden className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted" style={{ animationDelay: `${d}ms` }} />)}</span></li>}
             </ul>
             <div ref={end} />
           </div>
