@@ -67,7 +67,7 @@ describe("connector registry", () => {
       if (op.approval === "required") expect(op.effect).toBe("write");
     }
     expect(new Set(ops.map((o) => o.op.id)).size).toBe(ops.length);
-    expect(CONNECTORS.map((c) => c.id)).toEqual(["orders", "production", "vendors", "finance", "reporting", "approvals", "agents"]);
+    expect(CONNECTORS.map((c) => c.id)).toEqual(["orders", "production", "vendors", "finance", "reporting", "approvals", "agents", "delivery"]);
   });
   it("is the API's catalog too, with and without services attached", async () => {
     const w = await A.signup("Musab"); const r = (await A.call("GET", "/v1/node-types", as(w))).json();

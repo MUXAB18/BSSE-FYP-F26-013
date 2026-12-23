@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { APPROVAL_ENTITY_TYPES, APPROVAL_KINDS, ESCALATION_LADDER } from "@exora/shared";
+import { APPROVAL_ENTITY_TYPES, APPROVAL_KINDS, ESCALATION_LADDER, PREDICTION_TRIGGERS } from "@exora/shared";
 import type { RetryPolicy } from "../registry";
 import { t } from "../schema";
 import { PortError, type Connector, type ConnectorOperation, type OrderRef, type Row } from "./types";
@@ -239,7 +239,61 @@ const agents: Connector = {
   ],
 };
 
-export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting, approvals, agents];
+// ============================================================================================================ delivery promise
+const PREDICTION_ITEM = t.object({
+  predictionId: t.req(t.string(), "Empty when the order could not even be looked at"), orderId: t.req(t.string()), orderCode: t.req(t.string()), status: t.req(t.string(), "ok or failed"),
+  risk: t.opt(t.string(), "on_track, at_risk, late or no_commitment"), reviewNeeded: t.req(t.boolean()), expectedDate: t.opt(t.string(), "Median ship date"), confidentDate: t.opt(t.string(), "The date the order is 85% likely to be done by"),
+  promisedShipDate: t.opt(t.string()), probabilityOnTime: t.opt(t.number(), "Chance of shipping by the promised date, 0 to 1"), failureKind: t.opt(t.string(), "invalid_input, insufficient_data or engine_error"), failureMessage: t.opt(t.string()),
+});
+const delivery: Connector = {
+  id: "delivery", description: "The Delivery Promise Engine: recalculate when delivery may have moved, store the answer with what it rests on, ask staff, and release the buyer message only after they approve. The forecast is the engine's own simulation, not a rule and not a model.",
+  operations: [
+    op<{ reason: string; orderId?: string; vendorId?: string; lotStageId?: string }, { items: Row[]; count: number }, { limit: number }>({
+      id: "delivery.affected_orders", name: "Find orders a change affects", description: "The open orders (confirmed, in production, ready to ship) that a change touches: one order, the order of a lot stage, or every order with work waiting at a vendor. Nothing is predicted.",
+      effect: "read", approval: "none", permission: "orders.read", idempotency: none, limits: { ...READ, maxItems: 200 },
+      input: t.object({ reason: t.req(t.string(), PREDICTION_TRIGGERS.join(", ")), orderId: t.opt(t.string()), vendorId: t.opt(t.string()), lotStageId: t.opt(t.string()) }),
+      inputCheck: z.object({ reason: z.enum(PREDICTION_TRIGGERS), orderId: uuid.optional(), vendorId: uuid.optional(), lotStageId: uuid.optional() }),
+      config: listConfig, backedBy: "DeliveryPromiseService.affected",
+      output: t.object({ items: t.req(t.array(t.object({ orderId: t.req(t.string()), orderCode: t.req(t.string()), status: t.req(t.string()), promisedShipDate: t.opt(t.string()) }))), count: t.req(t.number()) }),
+      async run({ orgId, input, config, ports }) { return items(await ports.delivery.affected(orgId, { ...input, limit: config.limit })); },
+    }),
+    op<{ reason: string; orderId?: string; vendorId?: string; lotStageId?: string; eventId?: string }, { dryRun: boolean; count: number; truncated: boolean; failed: number; reviewCount: number; reviewPredictionIds: string[]; items: Row[] }, { maxOrders: number }>({
+      id: "delivery.recalculate", name: "Recalculate delivery dates", description: "Runs the Delivery Promise Engine for each open order the change touches, using the stage progress, vendor capacity, own workload and anonymous shared workshop load the run-as person may read. Each answer is stored with its model version, inputs and assumptions, compared with the promised date, and marked for review or not. Changes no order and tells no buyer.",
+      effect: "write", approval: "none", permission: "orders.read",
+      idempotency: { kind: "engine_key", service: "DeliveryPromiseService.recalculate (a prediction with the same key is returned, not made twice)" }, limits: { timeoutMs: 120_000, retry: { maxAttempts: 2, backoff: "exponential", initialMs: 1_000, maxMs: 5_000 } },
+      input: t.object({ reason: t.req(t.string(), PREDICTION_TRIGGERS.join(", ")), orderId: t.opt(t.string(), "The order that changed"), vendorId: t.opt(t.string(), "A vendor whose capacity or work changed"), lotStageId: t.opt(t.string(), "The lot stage that finished or was assigned"), eventId: t.opt(t.string(), "The event that started this, kept with the prediction") }),
+      inputCheck: z.object({ reason: z.enum(PREDICTION_TRIGGERS), orderId: uuid.optional(), vendorId: uuid.optional(), lotStageId: uuid.optional(), eventId: z.string().trim().min(1).max(80).optional() }),
+      config: z.object({ maxOrders: z.number().int().min(1).max(50).default(20) }).strict(), backedBy: "DeliveryPromiseService.recalculate (packages/domain dpe.predictDelivery)",
+      output: t.object({
+        dryRun: t.req(t.boolean(), "True in a rehearsal: nothing was predicted"), count: t.req(t.number()), truncated: t.req(t.boolean(), "More orders were affected than this run handles"), failed: t.req(t.number(), "Orders that could not be predicted (each has a reason)"),
+        reviewCount: t.req(t.number()), reviewPredictionIds: t.req(t.array(t.string()), "The predictions a person should look at"), items: t.req(t.array(PREDICTION_ITEM)),
+      }),
+      rehearse: () => ({ dryRun: true, count: 0, truncated: false, failed: 0, reviewCount: 0, reviewPredictionIds: [], items: [] }),
+      async run({ ctx, orgId, input, config, ports }) { return { dryRun: false, ...(await ports.delivery.recalculate({ orgId, userId: ctx.permissions.userId! }, { ...input, maxOrders: config.maxOrders }, ctx.idempotencyKey)) } as never; },
+    }),
+    op<{ predictionIds: string[]; expiresInHours: number }, { dryRun: boolean; count: number; items: Row[] }, Record<string, never>>({
+      id: "delivery.request_review", name: "Ask staff to review a delivery prediction", description: "For each prediction, opens a delivery date change approval for the order (one open at a time) and drafts the buyer's message, held until someone approves. The message says only the order, its status and the estimated dates: never vendors, workshops, capacity, probabilities or workers.",
+      effect: "write", approval: "none", permission: "approvals.request",
+      idempotency: { kind: "engine_key", service: "DeliveryPromiseService.requestReview (a request with the same key is returned, not repeated)" }, limits: { timeoutMs: 30_000, retry: WRITE_RETRY },
+      input: t.object({ predictionIds: t.req(t.array(t.string()), "The reviewNeeded predictions from Recalculate delivery dates"), expiresInHours: t.opt(t.number(), "How long the approval stays open (default 72)") }),
+      inputCheck: z.object({ predictionIds: z.array(uuid).max(50), expiresInHours: z.number().int().min(1).max(720).default(72) }), config: noConfig, backedBy: "DeliveryPromiseService.requestReview + ApprovalsService.create",
+      output: t.object({ dryRun: t.req(t.boolean(), "True in a rehearsal: nothing was requested"), count: t.req(t.number()), items: t.req(t.array(t.object({ predictionId: t.req(t.string()), approvalId: t.opt(t.string()), reportId: t.opt(t.string()), status: t.opt(t.string()), alreadyOpen: t.opt(t.boolean()), error: t.opt(t.string()) }))) }),
+      rehearse: () => ({ dryRun: true, count: 0, items: [] }),
+      async run({ ctx, orgId, input, ports }) { const r = await ports.delivery.requestReview({ orgId, userId: ctx.permissions.userId! }, input, ctx.idempotencyKey); return { dryRun: false, count: Number(r.count ?? 0), items: (r.items as Row[]) ?? [] }; },
+    }),
+    op<{ approvalId: string }, { dryRun: boolean; published: boolean; replay: boolean; reportId?: string; deliveries: Row[] }, Record<string, never>>({
+      id: "delivery.publish_update", name: "Release an approved delivery update to the buyer", description: "Sends the drafted buyer message of a delivery date change approval through the buyer's own channels. Refuses unless that approval is approved by a person who may approve buyer messages, belongs to this order's prediction, and no newer prediction has changed the outlook since. A pending, rejected, sent-back or expired approval sends nothing.",
+      effect: "write", approval: "none", permission: "reports.approve",
+      idempotency: { kind: "engine_key", service: "ReportsService.approve (approving an approved report returns the same deliveries)" }, limits: { timeoutMs: 30_000, retry: WRITE_RETRY },
+      input: t.object({ approvalId: t.req(t.string(), "The delivery date change approval, from the approval.decided event") }), inputCheck: z.object({ approvalId: uuid }), config: noConfig, backedBy: "DeliveryPromiseService.publishUpdate + ReportsService.approve",
+      output: t.object({ dryRun: t.req(t.boolean(), "True in a rehearsal: nothing was sent"), published: t.req(t.boolean()), replay: t.req(t.boolean(), "It had already been released"), reportId: t.opt(t.string()), deliveries: t.req(t.array(t.object({ channel: t.req(t.string()), status: t.req(t.string()) }))) }),
+      rehearse: () => ({ dryRun: true, published: false, replay: false, deliveries: [] }),
+      async run({ ctx, orgId, input, ports }) { const r = await ports.delivery.publishUpdate({ orgId, userId: ctx.permissions.userId! }, input, ctx.idempotencyKey); return { dryRun: false, published: r.published === true, replay: r.replay === true, ...(typeof r.reportId === "string" ? { reportId: r.reportId } : {}), deliveries: (r.deliveries as Row[]) ?? [] }; },
+    }),
+  ],
+};
+
+export const CONNECTORS: readonly Connector[] = [orders, production, vendors, finance, reporting, approvals, agents, delivery];
 export const connectorOperations = () => CONNECTORS.flatMap((c) => c.operations.map((o) => ({ connector: c.id, op: o as unknown as ConnectorOperation })));
 export const operationType = (id: string) => `sialtrace.${id}`;
 

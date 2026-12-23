@@ -507,12 +507,16 @@ model Vendor {
   capacityPerDay Json         @default("{}") @map("capacity_per_day")
   contactPhone   String?      @map("contact_phone")
   status         VendorStatus @default(invited)
+  /// A code that names the same physical workshop for every exporter that uses it (for example "sialkot-unit-17"). Only this
+  /// code ever links two companies' data, and only as anonymous totals (docs/DELIVERY_PROMISE_ENGINE.md section 10.6). Never a name.
+  workshopKey    String?      @map("workshop_key")
   createdAt      DateTime     @default(now()) @map("created_at") @db.Timestamptz()
 
   org       Organisation @relation(fields: [orgId], references: [id])
   lotStages LotStage[]
 
   @@index([orgId])
+  @@index([workshopKey])
   @@map("vendors")
 }
 
@@ -533,10 +537,11 @@ model Order {
   createdAt         DateTime    @default(now()) @map("created_at") @db.Timestamptz()
   updatedAt         DateTime    @updatedAt @map("updated_at") @db.Timestamptz()
 
-  org      Organisation @relation(fields: [orgId], references: [id])
-  customer Customer     @relation(fields: [customerId], references: [id])
-  lines    OrderLine[]
-  invoices Invoice[]
+  org         Organisation         @relation(fields: [orgId], references: [id])
+  customer    Customer             @relation(fields: [customerId], references: [id])
+  lines       OrderLine[]
+  invoices    Invoice[]
+  predictions DeliveryPrediction[]
 
   @@unique([orgId, code])
   @@index([orgId, status])
@@ -1874,4 +1879,65 @@ model EmailAttachment {
   @@index([messageId])
   @@index([orgId])
   @@map("email_attachments")
+}
+
+/// One answer of the Delivery Promise Engine for one order, kept with everything it was computed from (docs/DELIVERY_PROMISE_ENGINE.md section 10).
+/// Append-only: a new prediction is a new row; nothing is edited afterwards, so the history of what we believed, and when, is never rewritten.
+model DeliveryPrediction {
+  id                String    @id @default(uuid()) @db.Uuid
+  orgId             String    @map("org_id") @db.Uuid
+  orderId           String    @map("order_id") @db.Uuid
+  /// "ok" or "failed". A failed attempt is kept too, with why.
+  status            String
+  /// Why it was asked (PREDICTION_TRIGGERS) and the event that carried it, if any.
+  trigger           String
+  eventId           String?   @map("event_id")
+  /// The automation engine's key for this step, so a retry returns the stored prediction instead of making another.
+  idempotencyKey    String?   @map("idempotency_key")
+  requestedBy       String?   @map("requested_by") @db.Uuid
+  modelVersion      String    @map("model_version")
+  asOf              DateTime  @map("as_of") @db.Date
+  predictedAt       DateTime  @map("predicted_at") @db.Timestamptz()
+  /// SHA-256 of the canonical request. Same request, same hash, same answer.
+  requestHash       String?   @map("request_hash")
+  /// Headline figures, copied out of `result` so they can be listed and filtered.
+  expectedDate      DateTime? @map("expected_date") @db.Date
+  confidentDate     DateTime? @map("confident_date") @db.Date
+  promisedShipDate  DateTime? @map("promised_ship_date") @db.Date
+  probabilityOnTime Decimal?  @map("probability_on_time") @db.Decimal(5, 4)
+  risk              String?
+  reviewNeeded      Boolean   @default(false) @map("review_needed")
+  failureKind       String?   @map("failure_kind")
+  /// The request given to the engine: this company's own data and anonymous totals for shared workshops. Enough to run it again.
+  input             Json
+  /// The full result (distribution, assumptions, provenance), as the contract says.
+  result            Json
+  /// The comparison with the promise and the review verdict.
+  assessment        Json?
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  order Order @relation(fields: [orderId], references: [id])
+
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, orderId, predictedAt])
+  @@index([orgId, risk])
+  @@map("delivery_predictions")
+}
+
+/// What one company has waiting at one workshop stage on one day: two numbers, no order, no buyer, no name. This is the only thing
+/// about a company's work that another company's forecast can ever draw on, and only through shared_workshop_load(), which sums over
+/// the other companies and refuses to answer when too few stand behind the sum.
+model WorkshopLoadSnapshot {
+  id          String   @id @default(uuid()) @db.Uuid
+  orgId       String   @map("org_id") @db.Uuid
+  workshopKey String   @map("workshop_key")
+  stageCode   String   @map("stage_code")
+  asOf        DateTime @map("as_of") @db.Date
+  orders      Int
+  pieces      Int
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  @@unique([orgId, workshopKey, stageCode, asOf])
+  @@index([workshopKey, asOf])
+  @@map("workshop_load_snapshots")
 }

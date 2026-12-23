@@ -27,7 +27,7 @@ function makePorts(over: Partial<{ orderGet: (orgId: string, ref: unknown) => Pr
     vendors: { get: vi.fn(async () => ({ id: "v1", displayName: "Al-Madina", capabilities: [], status: "active", createdAt: orderRow.createdAt })) },
     invoices: { list: vi.fn(async () => []), get: vi.fn(async () => null), createDraft: vi.fn(), recordReminder: vi.fn() },
     approvals: { request: vi.fn(), status: vi.fn() },
-    reports: { list: vi.fn(async () => []) }, deliveries: { list: vi.fn(async () => []) },
+    delivery: { affected: vi.fn(async () => []), recalculate: vi.fn(async () => ({})), requestReview: vi.fn(async () => ({})), publishUpdate: vi.fn(async () => ({})) }, reports: { list: vi.fn(async () => []) }, deliveries: { list: vi.fn(async () => []) },
   };
   return { ports: ports as unknown as BusinessPorts, orderGet, raw: ports };
 }

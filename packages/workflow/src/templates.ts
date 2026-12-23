@@ -1,4 +1,5 @@
 import type { GraphInput } from "./definition";
+import { DELIVERY_PROMISE_TEMPLATES } from "./templates-delivery";
 import { edge, end, node } from "./testkit-nodes";
 
 /**
@@ -155,6 +156,7 @@ const RAW: readonly BuiltinTemplate[] = [
         edge("either", "alert"), edge("alert", "seen", "approved"), edge("alert", "ignored", "rejected"), edge("alert", "unanswered", "timeout")],
     },
   },
+  ...DELIVERY_PROMISE_TEMPLATES,
 ];
 
 /**

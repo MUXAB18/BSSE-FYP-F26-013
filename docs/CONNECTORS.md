@@ -70,3 +70,16 @@ Every operation declares: connector id, name and description; `effect` (`read` o
 ## 5. Added in Chunk 11
 
 `approval.request` and `approval.status` (above) join the approval center (`docs/APPROVALS.md`): a workflow can ask for any kind of approval (including `high_risk_action`) and read the outcome, or start from the `approval.decided` event. They are 17 operations in six connectors. The business rules engine (`docs/RULES.md`) does not use connector nodes: its actions call the same services directly.
+
+## 6. Added in Chunk 15: the `delivery` connector (F-AUT-20)
+
+Four operations over `DeliveryPromiseService` (`apps/api/src/delivery-promise.service.ts`), which calls the Delivery Promise Engine. None of them estimates a date itself.
+
+| Operation (`sialtrace.…`) | Effect | Approval | Permission | What it does |
+|---|---|---|---|---|
+| `delivery.affected_orders` | read | none | orders.read | Which open orders a reason concerns (`reason`, and an order, vendor or lot stage). |
+| `delivery.recalculate` | write | none | orders.read | Predicts each affected order (`config.maxOrders`, default 20, at most 50) and **stores** each prediction. Returns `count, truncated, failed, reviewCount, reviewPredictionIds, items`. Changes no order and tells no buyer. A rehearsal returns an empty result and stores nothing. |
+| `delivery.request_review` | write | none | approvals.request | Opens one `delivery_date_change` approval for each prediction that needs review and holds the buyer message as a draft report. Finds the open one instead of making a second. |
+| `delivery.publish_update` | write | none (the approval itself is verified on the server) | reports.approve | Releases the held buyer message of an approved review, through the buyer's own channels, once. Refused unless the approval is exactly approved and still valid. |
+
+Writes run as the person who published the workflow. Details, the review policy and the buyer gate: [DELIVERY_PROMISE_ENGINE.md §10](DELIVERY_PROMISE_ENGINE.md#10-integration-with-automation-chunk-15-f-aut-20). With them there are 23 operations in eight connectors.

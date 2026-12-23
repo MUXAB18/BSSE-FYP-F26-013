@@ -118,3 +118,22 @@ Cut to what the panel grades first. Each step ends in something measurable.
 - The two critical items (private engine, visual proof) plus the worker app are more than one student can finish well in the time left. Report 1 itself marks several parts "proposal" and "semester 2". Agree with the supervisor which parts are built, which are simulated and which are designed only, then say so in the defence.
 - The pass marks in the reports are proposals, not promises. A result that misses them is still valid if reported honestly.
 - Real-world sending (Gmail, WhatsApp, Telegram) is a supporting feature. It has been tested only against local stand-ins and should not take more time than it already has.
+
+## 9. Update after Chunk 15 (F-AUT-20): what changed in section 4
+
+Section 4 above describes the repo before the engine was built and before it was integrated. It is kept as it was. Today:
+
+| Report 1 requirement | Now |
+|---|---|
+| Workshops with stage capacity shared by several exporters | Built in the simulation (processor sharing). In the product, load is shared through exporter-declared workshop codes (`vendors.workshop_key`) and rounded totals. |
+| Stage time as a random variable learned from sparse taps | Built (`dpe/learn.ts`). In the product it is learned from finished lot stages (one reading per busy period), not from daily taps. |
+| Output 1: the curve P(C <= t); Output 2: earliest date at confidence alpha | Built in the engine and returned by the contract (`distribution.curve`, `quantiles`). |
+| Output 3: allocation across workshops | A greedy sweep in `dpe/allocate.ts`; not exposed in the product. No CP-SAT. |
+| Promise protection | Built in `dpe/quote.ts`; not exposed in the product. |
+| **Privacy between exporters (two-server secret sharing, DP noise, query budget)** | **Still not built.** Aggregate-only totals, a minimum of 3 companies per workshop-stage, rounding to 50 pieces, no identifiers echoed. Weak points: the workshop code is self-declared; no query budget, so repeated queries while changing one's own published numbers could narrow a total; a three-company total can reveal a dominant company when the others are tiny; the database policy is a convention against application mistakes, not a barrier against arbitrary SQL. |
+| Quality: calibration and sharpness | Metrics built (`dpe/evaluate.ts`: hit rate, MAE, RMSE, bias, CRPS, reliability, ECE, interval coverage, Brier). **The synthetic run shows the engine is not calibrated: its dates are late at every level.** The reports' pass marks are not met in that run and no real data exists to say more. |
+| Time: answer under 10 s | Not measured. |
+| Evaluation: backtest, baselines (exporter's quote, fixed lead time, no sharing, no privacy) | Built on generated worlds: the exporter's quote, a fixed lead time, two deterministic plans, the engine without load, with own load and with shared load. **No real history has been scored.** Not run: a 50-workshop, 500-order simulation; a "no privacy" comparison. |
+| Home extension: chunks, collection rounds, reject-rate sizing | Not built. |
+
+Defence note: the engine and its integration are real and tested; the evidence that it forecasts real Sialkot orders well does not exist yet. The honest claim is "built, integrated, instrumented, and evaluated on generated data, where it is over-cautious".

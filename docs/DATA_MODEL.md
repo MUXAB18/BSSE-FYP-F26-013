@@ -246,6 +246,17 @@ Extends `automation_triggers` (node key, encrypted webhook secrets, rate limit),
 
 All three have row-level security (`org_id = app_org_id()`) and a composite foreign key `(org_id, invoice_id)`, so a row can never name another company's invoice. In the web demo store the same facts are the optional `Milestone.sentAt` and `Milestone.reminders`; the web screens do not read the API yet.
 
+### Delivery promise (built: migration `20261223150000_delivery_promise`, Chunk 15, F-AUT-20)
+**vendors.workshop_key** (text, null): a code the exporter enters for a workshop shared with other exporters (for example `sialkot-unit-17`). Indexed. It is the only thing that links two companies' load, and it is self-declared.
+
+**delivery_predictions**: `id, org_id, order_id, status (ok | failed), trigger (production_delay_detected | stage_completed | vendor_assigned | vendor_capacity_changed | order_quantity_changed | buyer_delivery_change | manual | scheduled), event_id, idempotency_key, requested_by, model_version, as_of, predicted_at, request_hash, expected_date, confident_date, promised_ship_date, probability_on_time (0 to 1), risk (on_track | at_risk | late | no_commitment), review_needed, failure_kind (invalid_input | insufficient_data | engine_error), input jsonb, result jsonb, assessment jsonb, created_at`. Unique `(org_id, idempotency_key)`; indexes on `(org_id, order_id, predicted_at)` and `(org_id, risk)`. **Append-only** (a trigger refuses update and delete): a correction is a new row. Row-level security `org_id = app_org_id()`. `input` holds this company's own data and anonymous totals; it never holds another company's id or the shared workshop code.
+
+**workshop_load_snapshots**: `id, org_id, workshop_key, stage_code, as_of, orders, pieces, created_at`. Unique `(org_id, workshop_key, stage_code, as_of)`. One company's waiting work at one shared workshop and stage on one day: two numbers, no order, customer, price or date. Row-level security for the owning company, plus a read policy that is open only inside `shared_workshop_load(org, keys, since, min)`, which returns the sums of every *other* company's latest recent snapshot and nothing for a workshop-stage with fewer than `min` companies behind it.
+
+**Events emitted by new triggers:** `vendors_emit` (on `vendors.capacity_per_day`) → `vendor.capacity_changed {vendorId}`; `order_lines_emit` (on `order_lines.quantity`) → `order.quantity_changed {orderId, orderLineId, previousQuantity, quantity}`.
+
+The older `promise_snapshots` and `stage_stats` of section 2.5 remain a design and were not built; `delivery_predictions` took their place (speeds are learned on demand from finished lot stages).
+
 ### Agents (built: migration `20261223100000_agents`, Chunk 12)
 **agent_configs**: primary key `(org_id, agent_key)`. `status` (`inactive | active | paused`, no row means inactive), `provider`, `model`, `temperature`, `max_output_tokens`, `timeout_ms`, `limits` (JSON, only lower than the agent's own), `disabled_tools`, `require_approval`, `extra_instructions` (at most 2000 characters), `version` (raised on every change; a run records the version it used), `updated_by`.
 

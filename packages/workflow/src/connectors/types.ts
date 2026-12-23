@@ -53,6 +53,20 @@ export interface BusinessPorts {
     request(actor: Actor, i: { agentId: string; input: Record<string, unknown> }, key: string): Promise<Row>;
     get(actor: Actor, runId: string): Promise<Row | null>;
   };
+  /**
+   * The Delivery Promise Engine (docs/DELIVERY_PROMISE_ENGINE.md section 10). The forecast itself is the engine's own algorithm, never a workflow condition or a model:
+   * these calls collect the inputs the run-as person may read, run it, store the answer with what it rests on, and handle review and the buyer update.
+   */
+  delivery: {
+    /** Open orders a change touches (read only). */
+    affected(orgId: string, q: { reason: string; orderId?: string; vendorId?: string; lotStageId?: string; limit: number }): Promise<Row[]>;
+    /** Predicts every affected order and stores each answer. A prediction that could not be made is a stored result with a reason, not an error. */
+    recalculate(actor: Actor, i: { reason: string; orderId?: string; vendorId?: string; lotStageId?: string; eventId?: string; maxOrders: number }, key: string): Promise<Row>;
+    /** Asks staff to review each prediction, with the buyer message drafted and held. Nothing reaches the buyer. */
+    requestReview(actor: Actor, i: { predictionIds: string[]; expiresInHours: number }, key: string): Promise<Row>;
+    /** Releases the drafted buyer message of an approved review. Refuses unless the approval is approved. */
+    publishUpdate(actor: Actor, i: { approvalId: string }, key: string): Promise<Row>;
+  };
   reports: { list(orgId: string, q: { customerId?: string; status?: string; limit: number }): Promise<Row[]> };
   deliveries: { list(orgId: string, q: { status?: string; limit: number }): Promise<Row[]> };
 }

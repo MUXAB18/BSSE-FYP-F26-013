@@ -143,3 +143,19 @@ New and extended nodes added for the library (`packages/workflow/src/nodes/data.
 - **No looping at run time.** A run handles one record or an aggregate (a count, a first match). "Every overdue invoice" is the first never-reminded one per run.
 - **Buyer delivery is not Exora's.** Nothing here sends WhatsApp or email to a buyer by itself; see [EMAIL_INTEGRATION.md](EMAIL_INTEGRATION.md) for what email can do.
 - **Nothing has run against a real model or provider.** Agent steps queue an agent run; the behaviour tests use a fake queue. Seeing the wizard in a signed-in browser has not been done (the built-in browser cannot sign in to Clerk); the wizard is type-checked, linted and its settings checks are tested.
+
+## 9. Built-in delivery promise workflows (Chunk 15, F-AUT-20)
+
+These are not part of the 26-template library: they are built-in starters (`packages/workflow/src/templates-delivery.ts`, listed by `GET /v1/workflow-templates` under `builtin`), copied into a workflow like the other starters and switched on only when someone publishes the copy.
+
+| Id | Starts on | Does |
+|---|---|---|
+| `builtin:delivery-promise-delay` | `delivery.risk_detected` | recalculate, then request review if needed |
+| `builtin:delivery-promise-stage-completed` | `production.stage_completed` | same |
+| `builtin:delivery-promise-vendor-assigned` | `vendor.assigned` | same |
+| `builtin:delivery-promise-capacity-changed` | `vendor.capacity_changed` | same, for every open order at that vendor |
+| `builtin:delivery-promise-quantity-changed` | `order.quantity_changed` | same |
+| `builtin:delivery-promise-buyer-request` | `order.updated` when `requestedShipDate` changed | same |
+| `builtin:delivery-promise-release-update` | `approval.decided` for an approved `delivery_date_change` raised by this feature | release the held buyer message |
+
+None sends anything to a buyer except the last, and that only for an approval that is exactly approved. See [DELIVERY_PROMISE_ENGINE.md §10.8](DELIVERY_PROMISE_ENGINE.md#108-api-and-workflow-operations).

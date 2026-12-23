@@ -8,6 +8,8 @@ import { AuthService } from "./auth.service";
 import { ApprovalRequestsController } from "./approvals.controller";
 import { AgentsController } from "./agents.controller";
 import { AgentsService } from "./agents.service";
+import { DeliveryPromiseController } from "./delivery-promise.controller";
+import { DeliveryPromiseService } from "./delivery-promise.service";
 import { ApprovalsService } from "./approvals.service";
 import { InvoicesController } from "./invoices.controller";
 import { RulesController } from "./rules.controller";
@@ -39,11 +41,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
+      controllers: [DeliveryPromiseController, EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        EmailAccountsService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        DeliveryPromiseService, EmailAccountsService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }

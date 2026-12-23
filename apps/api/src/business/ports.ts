@@ -3,6 +3,7 @@ import { tenantClient, type PrismaClient } from "@exora/db";
 import { PortError, type BusinessPorts, type ConnectorRow as Row } from "@exora/workflow";
 import { AgentsService } from "../agents.service";
 import { ApprovalsService } from "../approvals.service";
+import { DeliveryPromiseService } from "../delivery-promise.service";
 import { InvoicesService } from "../invoices.service";
 import { ReportsService } from "../reports.service";
 import type { ApiConfig } from "../tokens";
@@ -35,13 +36,22 @@ function wrap(e: unknown): never {
 const guard = async <T>(f: () => Promise<T>): Promise<T> => { try { return await f(); } catch (e) { return wrap(e); } };
 
 /** `o.agents`: the agent service this process already has (so a workflow starts runs with the same settings as the screens); without it one is made from the environment. */
-export function createBusinessPorts(prisma: PrismaClient, o: { agents?: AgentsService } = {}): BusinessPorts {
+export function createBusinessPorts(prisma: PrismaClient, o: { agents?: AgentsService; trackingBaseUrl?: string; /** Tests move the clock. */ now?: () => Date } = {}): BusinessPorts {
   const invoices = new InvoicesService(prisma);
   const approvals = new ApprovalsService(prisma);
   const agents = o.agents ?? new AgentsService(prisma);
   // list() and deliveries() read only; the config (tracking links) is used by approve(), which no connector calls.
-  const reports = new ReportsService(prisma, { jwtSecret: "", trackingBaseUrl: "", webBaseUrl: "", encryptionKey: "" } as ApiConfig);
+  // approve() builds the buyer's tracking link from trackingBaseUrl, which the delivery update (publish_update) uses; the worker passes TRACKING_BASE_URL.
+  const reports = new ReportsService(prisma, { jwtSecret: "", trackingBaseUrl: o.trackingBaseUrl ?? "", webBaseUrl: "", encryptionKey: "" } as ApiConfig);
+  const promise = new DeliveryPromiseService(prisma, approvals, reports);
+  if (o.now) promise.now = o.now;
   const db = (orgId: string) => tenantClient(prisma, orgId);
+  /** The person the workflow runs as, with their current role (a person who has left the team can do nothing). */
+  const asWho = async (actor: { orgId: string; userId: string }) => {
+    const role = await approvals.roleOf(actor.orgId, actor.userId);
+    if (!role) throw new PortError("invalid", "The person this workflow runs as is no longer on the team");
+    return { orgId: actor.orgId, userId: actor.userId, role };
+  };
   // The services only read userId and orgId from the actor (for the audit row); the permission check already happened in the connector.
 
   const orderRow = (o: { id: string; code: string; status: string; customerId: string; customer: { name: string }; buyerPoNo: string | null; incoterm: string | null; requestedShipDate: Date | null; promisedShipDate: Date | null; currency: string; totalAmountMinor: bigint; notes: string | null; createdAt: Date; lines: { id: string; sku: string | null; description: string; quantity: number; unitPriceMinor: bigint; templateCode: string | null }[] }): Row => drop({
@@ -140,6 +150,27 @@ export function createBusinessPorts(prisma: PrismaClient, o: { agents?: AgentsSe
           });
         } catch (e) { if (e instanceof HttpException && e.getStatus() === 404) return null; throw e; }
       }),
+    },
+    delivery: {
+      affected: (orgId, q) => guard(async () => (await promise.affected(orgId, { ...q, reason: q.reason as never })).items as unknown as Row[]),
+      recalculate: (actor, i, key) => guard(async () => {
+        const who = await asWho(actor);
+        return (await promise.recalculate(who, { reason: i.reason as never, orderId: i.orderId, vendorId: i.vendorId, lotStageId: i.lotStageId, eventId: i.eventId, maxOrders: i.maxOrders, idempotencyKey: key })) as unknown as Row;
+      }),
+      requestReview: (actor, i, key) => guard(async () => {
+        const who = await asWho(actor), items: Row[] = [];
+        for (const id of i.predictionIds) {
+          try { const r = await promise.requestReview(who, id, { expiresInHours: i.expiresInHours, idempotencyKey: key, sourceRef: "delivery-promise" }); items.push(drop({ predictionId: id, approvalId: r.approvalId, reportId: r.reportId ?? undefined, status: r.status, alreadyOpen: r.alreadyOpen })); }
+          catch (e) {
+            // One prediction that cannot be reviewed (no longer needs review, failed, no such prediction) must not hide the others; a missing permission is the same for all, so it stops here.
+            if (e instanceof HttpException && e.getStatus() === 403) throw e;
+            if (!(e instanceof HttpException)) throw e;
+            items.push({ predictionId: id, error: e.message });
+          }
+        }
+        return { count: items.length, items };
+      }),
+      publishUpdate: (actor, i) => guard(async () => (await promise.publishUpdate(await asWho(actor), i.approvalId)) as unknown as Row),
     },
     reports: {
       list: (orgId, q) => guard(async () => {

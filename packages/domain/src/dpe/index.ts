@@ -6,3 +6,8 @@ export * from "./learn";
 export * from "./allocate";
 export * from "./quote";
 export * from "./backtest";
+export * from "./evaluate";
+export * from "./hash";
+export * from "./privacy";
+export * from "./predict";
+export * from "./assess";

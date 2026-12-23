@@ -35,7 +35,7 @@ const prisma = createClient();
 
 // Node types this worker can run: the built-ins, the quality and data nodes, the connector nodes (wired to the real
 // business services through createBusinessPorts) and any FLOW_NODE_MODULES.
-const { defs, impls } = await loadRegistries(nodeModulesFromEnv(), (m, d) => log("info", m, d), createBusinessPorts(prisma));
+const { defs, impls } = await loadRegistries(nodeModulesFromEnv(), (m, d) => log("info", m, d), createBusinessPorts(prisma, { trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track" }));
 
 const engine = new ExecutionEngine(prisma, defs, impls, {
   permissions: new DbPermissions(prisma), random: Math.random, leaseMs: num("FLOW_LEASE_MS", 30_000), maxParallel: num("FLOW_MAX_PARALLEL_PER_EXECUTION", 4),
@@ -67,7 +67,7 @@ if ((process.env.AI_AGENTS ?? "on") !== "off") {
   const agentsSvc = new AgentsService(prisma);
   if (agentsSvc.settings.configError) log("warn", "AI settings are not valid, so no model is connected", { error: agentsSvc.settings.configError });
   const providers = agentsSvc.settings.configError ? createProviders({}) : createProviders(process.env);
-  const executor = new AgentExecutor(prisma, agentsSvc, approvalsSvc, createBusinessPorts(prisma), providers, { workerId: process.env.AI_WORKER_ID ?? `agents-${process.pid}`, leaseMs: num("AI_LEASE_MS", 60_000), log });
+  const executor = new AgentExecutor(prisma, agentsSvc, approvalsSvc, createBusinessPorts(prisma, { trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track" }), providers, { workerId: process.env.AI_WORKER_ID ?? `agents-${process.pid}`, leaseMs: num("AI_LEASE_MS", 60_000), log });
   agentWorker = new AgentWorker(executor, { concurrency: num("AI_CONCURRENCY", 2), pollMs: num("AI_POLL_MS", 1_000), sweepMs: num("AI_SWEEP_MS", 15_000), healthMs: num("AI_HEALTH_MS", 30_000), log });
   agentWorker.start();
   log("info", "agent worker ready", { providers: providers.list().map((p) => p.id), concurrency: num("AI_CONCURRENCY", 2) });

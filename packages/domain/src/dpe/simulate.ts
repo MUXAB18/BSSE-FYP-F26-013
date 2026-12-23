@@ -134,6 +134,25 @@ export function simulate(world: World, orders: OrderSpec[], o: { now: number; sa
   return new Map(orders.map((ord, oi) => [ord.id, new Distribution(cols[oi]!, o.now + horizon + 1)]));
 }
 
+/**
+ * The latest finish among several orders that must all be done (the lines of one order), as one distribution. It runs the same futures as
+ * `simulate` (same seeds, same random streams), so for a single id the two agree exactly; for several, each future's order-level finish is
+ * the latest of its lines, which keeps the correlation between lines that share a workshop.
+ */
+export function simulateAll(world: World, orders: OrderSpec[], ids: string[], o: { now: number; samples?: number; seed?: number; horizon?: number; background?: Background }): Distribution {
+  validate(world, orders);
+  const n = o.samples ?? 400, horizon = o.horizon ?? 240, seed = o.seed ?? 1;
+  const idx = ids.map((id) => orders.findIndex((x) => x.id === id)).filter((i) => i >= 0);
+  if (!idx.length) throw new Error("simulateAll needs at least one order to wait for");
+  const col = new Array<number>(n);
+  for (let i = 0; i < n; i++) {
+    const phantoms = o.background ? draw(o.background, o.now, horizon, mulberry32(sampleSeed(seed ^ 0x51ed, i))) : [];
+    const r = runSample(world, [...orders, ...phantoms], mulberry32(sampleSeed(seed, i)), { now: o.now, horizon, watch: orders.length });
+    col[i] = Math.max(...idx.map((k) => r.completion[k]!));
+  }
+  return new Distribution(col, o.now + horizon + 1);
+}
+
 /** When an order finishes, as a set of possible days. */
 export class Distribution {
   readonly sorted: number[];

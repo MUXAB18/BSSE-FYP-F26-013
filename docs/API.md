@@ -354,3 +354,19 @@ All need `automations.manage` except the webhook receiver (public; the URL token
 ## Workflow automation API (Chunk 07)
 
 Full route list, permissions, filters and errors: [AUTOMATION_API.md](AUTOMATION_API.md). Lists answer `{items, nextCursor}` (`?limit=&cursor=`). The Chunk 06 trigger routes above now answer in that shape and need `workflows.*` permissions.
+
+## Delivery promise (Chunk 15)
+
+Design, contract and rules: [DELIVERY_PROMISE_ENGINE.md §10](DELIVERY_PROMISE_ENGINE.md#10-integration-with-automation-chunk-15-f-aut-20). Every route is tenant-scoped; bodies are validated by the zod schemas in `packages/shared/src/delivery-promise.ts`.
+
+| Method | Path | Permission | |
+|---|---|---|---|
+| GET | `/v1/orders/:orderId/delivery-predictions` | `orders.read` | stored predictions, newest first (`?limit=`) |
+| POST | `/v1/orders/:orderId/delivery-predictions` | `orders.read` (and `vendors.read`) | predict now. Body `{trigger?, eventId?, samples?}` (trigger defaults to `manual`). Stores the answer, including a failure. |
+| GET | `/v1/delivery-predictions/:id` | `orders.read` | one prediction with its inputs, result and assessment |
+| POST | `/v1/delivery-predictions/review` | `approvals.request` | `{predictionId, expiresInHours?}`: opens a `delivery_date_change` approval and holds the buyer message as a draft. 409 if the prediction failed or needs no review. Returns the open approval if there is one. |
+| POST | `/v1/delivery-predictions/publish` | `reports.approve` | `{approvalId}`: releases the held message of an approved review. 409 if the approval is not approved or the outlook changed since; 403 if the approver no longer holds the permission. |
+
+The buyer-facing portal does not expose predictions yet. The buyer view (`buyerEstimate`) is the allow-list used for the held message only.
+
+Events added: `vendor.capacity_changed {vendorId}` and `order.quantity_changed {orderId, orderLineId, previousQuantity, quantity}` (see [TRIGGERS.md](TRIGGERS.md)).

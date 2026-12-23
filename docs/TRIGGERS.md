@@ -37,6 +37,8 @@ Only events the application can really emit are registered (`BUSINESS_EVENTS`, l
 | `production.started` | DB trigger on `lots`: planned → in_progress |
 | `production.stage_completed` | DB trigger on `lot_stages`: status → done |
 | `vendor.assigned` | DB trigger on `lot_stages`: vendor set or changed |
+| `vendor.capacity_changed` | DB trigger on `vendors`: `capacity_per_day` changed (Chunk 15) |
+| `order.quantity_changed` | DB trigger on `order_lines`: `quantity` changed (Chunk 15) |
 | `progress.recorded` | DB trigger on `progress_events` insert (the honest stand-in for "evidence") |
 
 **Not registered, because nothing in the application can emit them yet:** `order.change_requested`, `production.delayed`, `vendor.deadline_missed`, `evidence.submitted`, `evidence.verified`, `evidence.rejected`, `buyer.approval_received`, `shipment.created`, `shipment.delayed`, `payment.milestone_overdue`, `invoice.generated`, `compliance.document_missing`. Each needs a real source first (a table or action that does it; the delayed, overdue and missing ones need a detector job). Add the event to `BUSINESS_EVENTS` in the same change as its emitter. An event trigger on an unregistered topic gets the validation warning `unknown_event` (nothing emits it, so it never fires).

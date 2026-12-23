@@ -47,6 +47,12 @@ export function fakePorts(w: World, calls: Call[]): BusinessPorts {
       request: async (_a, i, key) => rec("agents.request", { ...i, key }, row("run-1", { agentId: i.agentId, status: "queued" })),
       get: async (_a, id) => rec("agents.get", id, row(id)),
     },
+    delivery: {
+      affected: async (_o, q) => rec("delivery.affected", q, []),
+      recalculate: async (_a, i, key) => rec("delivery.recalculate", { ...i, key }, { count: 0, truncated: false, failed: 0, reviewCount: 0, reviewPredictionIds: [], items: [] }),
+      requestReview: async (_a, i, key) => rec("delivery.requestReview", { ...i, key }, { count: 0, items: [] }),
+      publishUpdate: async (_a, i, key) => rec("delivery.publishUpdate", { ...i, key }, { published: false, replay: false, deliveries: [] }),
+    },
     reports: { list: async (_o, q) => rec("reports.list", q, []) },
     deliveries: { list: async (_o, q) => rec("deliveries.list", q, []) },
   };
