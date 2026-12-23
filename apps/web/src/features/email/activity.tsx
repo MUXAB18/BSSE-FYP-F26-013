@@ -9,6 +9,7 @@ import { Button, Empty, Modal, Panel, Pill } from "@/components/ui";
 import { api, ApiError } from "@/lib/automation/api";
 import { recipientsText, sizeText, statusInfo, timeAgo, whenText } from "@/lib/email/plain";
 import { useQuery, useDebounced } from "@/lib/automation/hooks";
+import { useLiveReload, useLiveStatus } from "@/lib/email/live";
 import { problemText } from "@/lib/email/use";
 import { IssueNote, Problem, Success } from "./bits";
 
@@ -24,7 +25,9 @@ export function Activity() {
   const query = { limit: 25, status: status || undefined, q: search || undefined };
   const key = JSON.stringify(query);
   // The first page follows along (every few seconds, only while the page is showing), so "Waiting to send" turns into "Accepted" by itself.
-  const first = useQuery<Page>("/email/messages", query, { poll: 5000 });
+  const liveOn = useLiveStatus();
+  const first = useQuery<Page>("/email/messages", query, { poll: liveOn ? 60_000 : 5000 });
+  useLiveReload(first.reload, ["message"]);
   const [extra, setExtra] = useState<{ key: string; items: EmailMessageDto[]; next: string | null } | null>(null);
   const [more, setMore] = useState(false);
   const [moreError, setMoreError] = useState<string | null>(null);

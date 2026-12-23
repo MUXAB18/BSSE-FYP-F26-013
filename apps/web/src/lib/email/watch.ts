@@ -1,5 +1,6 @@
 import type { EmailMessageDetailDto, EmailMessageDto } from "@exora/shared";
 import { api } from "@/lib/automation/api";
+import { sleepOrChange } from "./live";
 
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 export const isFinal = (m: Pick<EmailMessageDto, "status">) => m.status === "accepted" || m.status === "failed" || m.status === "cancelled";
@@ -16,7 +17,7 @@ export async function watchMessage(id: string, onUpdate: (m: EmailMessageDetailD
     onUpdate(last);
     if (isFinal(last) || last.status === "draft") return last;
     if (last.scheduledAt && new Date(last.scheduledAt).getTime() > Date.now() + 5_000) return last;
-    await sleep(i < 6 ? 1000 : 2500);
+    await sleepOrChange(i < 6 ? 1000 : 2500, id);
   }
   return last;
 }

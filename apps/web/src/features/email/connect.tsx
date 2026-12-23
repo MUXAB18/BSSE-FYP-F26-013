@@ -10,6 +10,7 @@ import { api, ApiError } from "@/lib/automation/api";
 import { providerName, statusInfo, timeAgo } from "@/lib/email/plain";
 import { useEmailSession } from "@/lib/email/session";
 import { nowMs, problemText, useInterval, useList } from "@/lib/email/use";
+import { useLiveReload, useLiveStatus } from "@/lib/email/live";
 import { watchMessage } from "@/lib/email/watch";
 import { EmailGate, IssueNote, ProviderLogo, Problem, Success } from "./bits";
 
@@ -70,7 +71,9 @@ function Connect() {
   const connecting = list.some((a) => a.phase === "connecting");
 
   // While something is being connected, look again every couple of seconds, so "Connected" appears on its own.
-  useInterval(() => { accounts.reload(); }, 2500, connecting || back.phase === "finishing");
+  const liveOn = useLiveStatus();
+  useLiveReload(accounts.reload, ["account"]);
+  useInterval(() => { accounts.reload(); }, liveOn ? 10_000 : 2500, connecting || back.phase === "finishing");
   useEffect(() => { if (!connecting && back.phase === "idle") refreshStatus(); }, [connecting, back.phase, refreshStatus]);
 
   // Finish the sign-in with the secret only this window holds, then take the code out of the address bar.

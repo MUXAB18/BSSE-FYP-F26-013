@@ -26,6 +26,8 @@ const app = await createApp(prisma, {
   freeOnly: process.env.FREE_ONLY !== "false",
   flow: await loadRegistries(nodeModulesFromEnv(), (m, d) => console.log(m, d ?? "")),
   apiBaseUrl: process.env.API_BASE_URL ?? "http://localhost:4000",
+  // LISTEN needs a direct connection: a pooled address (pgbouncer) cannot hold one.
+  liveDatabaseUrl: process.env.DIRECT_URL || process.env.DATABASE_URL,
   encryptionKey: process.env.ENCRYPTION_KEY ?? "",
   oauth: {
     redirectUri: process.env.OAUTH_REDIRECT_URI ?? "http://localhost:4000/v1/connections/oauth/callback",

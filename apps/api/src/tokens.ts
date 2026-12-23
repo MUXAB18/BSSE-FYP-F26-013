@@ -18,6 +18,8 @@ export interface ApiConfig {
   trackingBaseUrl: string;
   /** Where invite links point. */
   webBaseUrl: string;
+  /** A direct (not pooled) database address the live email screens listen on. Absent: no live push, the screens keep asking every few seconds. */
+  liveDatabaseUrl?: string;
   /** Public address of this API, used to show hook URLs. */
   apiBaseUrl?: string;
   /** 32 bytes, base64. Encrypts connection credentials. */

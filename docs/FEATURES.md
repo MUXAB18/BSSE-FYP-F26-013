@@ -297,6 +297,7 @@ Details: [TRACEABILITY_PRIVACY.md](TRACEABILITY_PRIVACY.md).
 | F-EML-10 | Friendly errors and next steps | M | done | Every problem shows a plain sentence and one action (Reconnect, Try again, Edit, Contact your administrator); provider text only for the company owner. |
 | F-EML-11 | Connection health and reconnect notices | M | done | Mailboxes are checked at least every 6 hours; a broken one shows a banner and a badge on the Email menu with a Reconnect button. In-app only: no notification email (the broken mailbox is the only sender). |
 | F-EML-12 | Email permissions | M | done | `email.read`, `email.send`, `email.templates`, `email.accounts`, `email.rules` for owner and manager; `email.manage` (SMTP, shared mailboxes, everyone's activity) for the owner. Supervisors and workers have none. |
+| F-EML-14 | Live email screens over a WebSocket | M | done | A database trigger announces every email or mailbox change; the API pushes an id-and-status note to the right open screens, which then fetch details normally. Accepted, Failed and Connected appear within a fraction of a second instead of after a poll. Falls back to polling. See docs/EMAIL_INTEGRATION.md §11a. |
 | F-EML-13 | Delivery, bounce and open tracking, provider webhooks | W | not built | Send-only permissions cannot see them; reading a mailbox to learn bounces would break minimum permissions. See EMAIL_INTEGRATION.md §8. |
 
 ### Proposed additions (December 2026)

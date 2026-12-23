@@ -190,6 +190,8 @@ Every send, payment and void writes an audit entry (`invoice.sent`, `invoice.rem
 ### Realtime
 | Method | Path | Notes |
 |---|---|---|
+| POST | `/email/live/ticket` | `email.read`. Returns `{ ticket, url, live }`: a one-minute, one-use ticket and the WebSocket address. `live` is false until the database trigger exists, and screens then keep polling |
+| WS | `/v1/email/live?ticket=` | Notes `{type: message\|account\|resync, op, id, status}` (never an address, subject or text). Same visibility as the lists: drafts only to their writer, owners see the company's, members their own. A browser `Origin` must be the web app's |
 | GET | `/stream` | SSE. Events are scoped to the user's org and role: `order.updated`, `lot_stage.updated`, `promise.updated`, `notification.created`, `report.pending` |
 
 ### Notifications and admin

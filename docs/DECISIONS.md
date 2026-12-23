@@ -294,3 +294,10 @@
 - **Why batch operations and one workflow per event:** the engine cannot run loops yet, so `recalculate` handles up to 20 (at most 50) orders and says if there were more.
 - **Why the evaluation reports an unflattering result:** in the generated worlds the engine's dates are late at every level (a date promised at 90% came true 99% of the time), and load information did not improve accuracy. Those are the numbers the run produced, and they are reported as they are.
 - **Consequences:** two tables (`delivery_predictions`, `workshop_load_snapshots`), `vendors.workshop_key`, two triggers, one function; a new `delivery` connector (4 operations) and 7 built-in workflows; 5 routes; `createBusinessPorts` takes `trackingBaseUrl` and a clock for tests. The running flow worker must be restarted to load the connector. Predictions accumulate with no retention job. No screen shows them yet.
+
+### ADR-042: Live email screens come from a database trigger and one WebSocket, not from polling or a second queue (Chunk 15)
+- **Decision:** a trigger on `email_messages` and email `connections` calls `pg_notify`; the API listens and pushes id-and-status notes over a ticketed WebSocket; the screen refetches the details through the normal routes.
+- **Why a trigger:** the worker, the API and people all change these rows. Announcing from the database catches every change and cannot be forgotten by a code path. Redis is optional here, so it cannot be the bus.
+- **Why notes carry no content:** the socket then needs no per-field permission logic, and a leaked note reveals nothing.
+- **Why a ticket:** browsers cannot send an `Authorization` header on a WebSocket, and a token in a URL must be short-lived and one-use.
+- **Consequences:** migration `20261223170000_email_live_events`; polling stays as a fallback. Provider webhooks remain out (F-EML-13).

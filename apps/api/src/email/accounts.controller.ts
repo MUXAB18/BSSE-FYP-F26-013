@@ -3,6 +3,7 @@ import { accountPatchBody, emailOauthProviderSchema, oauthFinishBody, oauthStart
 import { z } from "zod";
 import { Auth, Requires } from "../auth.guard";
 import { EmailAccountsService, type Actor } from "./accounts.service";
+import { EmailLiveService } from "./live.service";
 
 const uuid = z.string().uuid();
 
@@ -12,7 +13,9 @@ const uuid = z.string().uuid();
  */
 @Controller("v1/email")
 export class EmailAccountsController {
-  constructor(@Inject(EmailAccountsService) private readonly s: EmailAccountsService) {}
+  constructor(@Inject(EmailAccountsService) private readonly s: EmailAccountsService, @Inject(EmailLiveService) private readonly live: EmailLiveService) {}
+  /** A one-minute ticket for the live WebSocket (see live.service.ts). */
+  @Post("live/ticket") @Requires("email.read") @HttpCode(200) liveTicket(@Auth() a: Actor) { return this.live.ticket(a); }
   /** Which sign-in providers this server is set up for. */
   @Get("setup") @Requires("email.read") setup() { return this.s.setup(); }
   @Get("accounts") @Requires("email.read") list(@Auth() a: Actor) { return this.s.list(a); }

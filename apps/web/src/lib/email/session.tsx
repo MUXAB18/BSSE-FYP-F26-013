@@ -5,6 +5,7 @@ import { can as roleCan, type EmailStatusDto, type Permission } from "@exora/sha
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from "react";
 import { api, ApiError, orgStore } from "@/lib/automation/api";
 import type { Me } from "@/lib/automation/types";
+import { holdLive, useLiveReload, useLiveStatus } from "./live";
 import { useInterval } from "./use";
 
 type State =
@@ -76,7 +77,10 @@ export function EmailSessionProvider({ children }: { children: ReactNode }) {
     api.get<EmailStatusDto>("/email/status").then((s) => setStatus({ org: orgId, s })).catch(() => undefined);   // a notice that cannot load is simply not shown
   }, [orgId, canRead]);
   useEffect(() => { loadStatus(); }, [loadStatus]);
-  useInterval(loadStatus, 5 * 60_000, !!orgId && canRead);        // and again when someone comes back to the tab
+  const liveOn = useLiveStatus();
+  useEffect(() => (orgId && canRead ? holdLive() : undefined), [orgId, canRead]);                 // one live socket for the whole tab
+  useLiveReload(loadStatus, ["account"]);
+  useInterval(loadStatus, liveOn ? 30 * 60_000 : 5 * 60_000, !!orgId && canRead);                 // a slow safety net; the socket does the quick work
 
   const value = useMemo<EmailSession>(() => ({
     state, can: (p) => !!role && roleCan(role as never, p), status: status && status.org === orgId ? status.s : null,

@@ -187,6 +187,18 @@ The fake sign-in returns to Settings → Email and shows a connected `fake-gmail
 4. Keep `SMTP_ALLOW_PRIVATE` unset. Keep `NODE_ENV=production`.
 5. Redirect URIs in Google and Microsoft must equal the API's public callback exactly (scheme, host, path).
 
+## 11a. Live updates (WebSocket)
+
+Screens used to ask "anything new?" every few seconds. Now the database tells us.
+
+- **Trigger.** Migration `20261223170000_email_live_events` adds triggers on `email_messages` and `connections` (email providers only) that `pg_notify('exora_email', …)` on every commit, whoever made the change (API, worker, a person in SQL). The note holds ids, a status and who created it; no address, subject or body. Renewing a lease is not announced.
+- **Listener.** `EmailLiveService` holds one direct connection (`DIRECT_URL`, else `DATABASE_URL`; a pooled pgbouncer address cannot hold `LISTEN`) and reconnects with backoff. After a reconnect every open screen is told to look again, so nothing missed is lost.
+- **Socket.** `POST /v1/email/live/ticket` (signed in, `email.read`) returns a 60-second, one-use ticket. The browser opens `ws(s)://<API_BASE_URL>/v1/email/live?ticket=…`. A browser `Origin` other than `WEB_BASE_URL` is refused, so another website cannot open it for a visitor. Set `API_BASE_URL` to the public address in production, and make a proxy pass WebSocket upgrades.
+- **Who hears what.** Same rule as the lists: a draft goes only to its writer, a company owner hears the company's mail, a member hears their own, and nobody hears another company. The note never carries content; the screen then asks for details through the normal permission-checked routes.
+- **Fallback.** If the migration has not been applied the ticket says `live: false` and screens keep polling at the old rate. When live, polling slows to a safety net (activity 60 s, connecting 10 s, status 30 min).
+- **Provider webhooks stay not built** (§8): Gmail push and Graph change notifications need mailbox read permission. What is live is Exora's own state: the moment our worker records Accepted or Failed, the screen shows it. It is not a delivery receipt.
+- **Tests:** `apps/api/test/email-live.test.ts` opens real sockets against a real listening server and database (tickets, origin, privacy of notes, company and draft isolation, quiet lease renewals).
+
 ## 12. What is not proven, and known limits
 
 - **Real Google and Microsoft.** The OAuth URLs, token exchange, refresh and send calls are written to each provider's documented API and tested against local stand-in servers (including refresh-token rotation, 401, 403, 429 with Retry-After, 5xx). They have **not** been run against Google or Microsoft: that needs your app registrations. Expect to adjust once something real answers.

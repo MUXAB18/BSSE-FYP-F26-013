@@ -5,6 +5,8 @@ import { FastifyAdapter, type NestFastifyApplication } from "@nestjs/platform-fa
 import type { PrismaClient } from "@exora/db";
 import { AuthGuard } from "./auth.guard";
 import { AuthService } from "./auth.service";
+import { AnalyticsController } from "./analytics.controller";
+import { AnalyticsService } from "./analytics.service";
 import { ApprovalRequestsController } from "./approvals.controller";
 import { AgentsController } from "./agents.controller";
 import { AgentsService } from "./agents.service";
@@ -25,6 +27,7 @@ import { AutomationsService } from "./automations.service";
 import { ConnectionsService } from "./connections.service";
 import { EmailAccountsController } from "./email/accounts.controller";
 import { EmailAccountsService } from "./email/accounts.service";
+import { EmailLiveService } from "./email/live.service";
 import { EmailMessagesController, EmailRulesController, EmailTemplatesController } from "./email/messages.controller";
 import { EmailRulesService } from "./email/rules.service";
 import { EmailMessagesService } from "./email/messages.service";
@@ -41,11 +44,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [DeliveryPromiseController, EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
+      controllers: [AnalyticsController, DeliveryPromiseController, EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        DeliveryPromiseService, EmailAccountsService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        AnalyticsService, DeliveryPromiseService, EmailAccountsService, EmailLiveService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }
