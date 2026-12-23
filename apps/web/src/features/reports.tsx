@@ -1,31 +1,22 @@
 "use client";
 
-import { CircleX, Check, Clock } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
-import { Button, Empty, Field, Modal, PageHeader, Panel, Pill, Tabs } from "@/components/ui";
 import { useRouter, useSearchParams } from "next/navigation";
+import { useState } from "react";
+import { Button, Empty, Field, Modal, PageHeader, Panel, Tabs } from "@/components/ui";
 import { downloadCsv } from "@/lib/csv";
-import { orderTotal, received } from "@/lib/domain/payments";
-import { ReportsOverview, scopedOrders, type Scope } from "./reports-overview";
-import { ShareReport } from "./share-report";
+import { reportable, reportOrder, shipDate, STATUS_LABEL, whereNow } from "@/lib/domain/order-report";
+import { producedPct } from "@/lib/domain/orders";
 import { segments, validateReport } from "@/lib/domain/reports";
-import { fmtDateTime, plural } from "@/lib/format";
+import { plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Report } from "@/lib/types";
+import { CustomerReports, OrderReports } from "./order-reports";
+import { KIND, ReportPill, ReportRow } from "./report-row";
 
-const KIND = { stage: "Progress report", delay: "Delay notice", payment_reminder: "Payment reminder" };
+export { ReportRow };
 const FACT: Record<string, string> = { stage: "Stage", lotNo: "Lot", po: "PO number", qtyDone: "Pieces passed", totalQty: "Order quantity", promised: "Promised date", balance: "Balance", due: "Due date" };
-function ReportPill({ status }: { status: Report["status"] }) {
-  return status === "sent" ? <Pill tone="ok" icon={Check}>Sent</Pill> : status === "rejected" ? <Pill tone="danger" icon={CircleX}>Rejected</Pill> : <Pill tone="warn" icon={Clock}>To approve</Pill>;
-}
-export function ReportRow({ r, href, onClick, active }: { r: Report; href?: string; onClick?: () => void; active?: boolean }) {
-  const { buyerName, orders } = useApp();
-  const body = (<><span className="flex items-center justify-between gap-2"><span className="font-medium">{KIND[r.kind]}</span><ReportPill status={r.status} /></span>
-    <span className="block">{buyerName(r.buyerId)}, {orders.find((o) => o.id === r.orderId)?.code}</span><span className="block text-[13px] text-muted">{r.trigger}, {fmtDateTime(r.createdAt)}</span></>);
-  const cls = `block w-full px-5 py-3 text-left transition-colors ${active ? "bg-primary-soft" : "hover:bg-sunken"}`;
-  return <li className="border-t border-line">{href ? <Link href={href} className={cls}>{body}</Link> : <button type="button" aria-pressed={active} onClick={onClick} className={cls}>{body}</button>}</li>;
-}
+interface Scope { buyerId?: string; orderId?: string }
 
 function BuyerReports({ scope }: { scope: Scope }) {
   const { reports: all } = useApp();
@@ -82,42 +73,43 @@ function Detail({ r }: { r: Report }) {
   );
 }
 
-const TABS = [["revenue", "Revenue"], ["orders", "Orders"], ["production", "Production"], ["buyer", "Buyer reports"]] as const;
+const TABS = [["customers", "By customer"], ["orders", "By order"], ["buyer", "Approvals"]] as const;
 type TabKey = (typeof TABS)[number][0];
 
-/** Reports: how the business is doing, and the messages that go to customers. Pick a customer or an order to see only its own numbers. */
+/**
+ * Reports: one status report for every customer and every order, to send them, and the queue of automatic messages waiting for approval.
+ * Money (revenue, what is owed) is on Insights and Forecast, not here.
+ */
 export function Reports() {
-  const { reports, orders, buyers, buyerName } = useApp();
+  const { reports, orders, buyers, buyerName, promises } = useApp();
   const router = useRouter();
   const params = useSearchParams();
   const asked = params.get("tab");
-  const tab: TabKey = TABS.some(([k]) => k === asked) ? (asked as TabKey) : "revenue";
+  const tab: TabKey = TABS.some(([k]) => k === asked) ? (asked as TabKey) : "customers";
   const buyerId = buyers.some((b) => b.id === params.get("customer")) ? params.get("customer")! : undefined;
-  const orderPick = orders.find((o) => o.id === params.get("order") && (!buyerId || o.buyerId === buyerId));
+  const orderPick = orders.find((o) => o.id === params.get("order") && reportable(o) && (!buyerId || o.buyerId === buyerId));
   const scope: Scope = { buyerId, orderId: orderPick?.id };
-  const mine = scopedOrders(orders, scope);
-  const pending = reports.filter((r) => r.status === "pending_approval" && (!buyerId || r.buyerId === buyerId) && (!scope.orderId || r.orderId === scope.orderId)).length;
+  const pending = reports.filter((r) => r.status === "pending_approval").length;
   const go = (next: { tab?: string; customer?: string; order?: string }) => {
     const q = new URLSearchParams();
     const t = next.tab ?? tab, c = "customer" in next ? next.customer : buyerId, o = "order" in next ? next.order : scope.orderId;
-    if (t !== "revenue") q.set("tab", t); if (c) q.set("customer", c); if (o) q.set("order", o);
+    if (t !== "customers") q.set("tab", t); if (c) q.set("customer", c); if (o) q.set("order", o);
     router.replace(q.size ? `/reports?${q}` : "/reports", { scroll: false });
   };
-  const exportCsv = () => downloadCsv("exora-report.csv", [["Customer", "Order", "Currency", "Ordered", "Received"], ...mine.filter((o) => o.status !== "draft" && o.status !== "cancelled").map((o) => [buyerName(o.buyerId), o.code, o.currency, orderTotal(o) / 100, o.milestones.reduce((t, m) => t + received(m), 0) / 100])]);
-  const sel = "min-h-10 rounded-full bg-surface px-4 text-[14px] font-medium ring-1 ring-white/80 outline-none focus-visible:ring-2 focus-visible:ring-fg dark:ring-line";
+  const exportCsv = () => downloadCsv("exora-order-reports.csv", [["Customer", "Order", "Description", "Status", "Where it is", "Made %", "Ships", "Date holds"],
+    ...reportOrder(orders.filter((o) => !buyerId || o.buyerId === buyerId), (id) => promises.get(id)?.risk).map((o) => [buyerName(o.buyerId), o.code, o.description, STATUS_LABEL[o.status], whereNow(o), producedPct(o), shipDate(o), promises.get(o.id)?.risk ?? ""])]);
+  const filtered = !!(scope.buyerId || scope.orderId);
   return (
     <>
-      <PageHeader title="Reports" sub={orderPick ? `${orderPick.code}, ${buyerName(orderPick.buyerId)}` : buyerId ? buyerName(buyerId) : "Whole business, updated just now"}>
+      <PageHeader title="Reports" sub={tab === "buyer" ? "Messages made for customers, waiting for you or already sent" : "A status report for every customer and every order, ready to send"}>
         <Tabs label="Report type" value={tab} onChange={(t) => go({ tab: t })} items={TABS.map(([k, t]) => [k, k === "buyer" && pending ? `${t} · ${pending}` : t])} />
-        <Button variant="primary" onClick={exportCsv}>Export report</Button>
+        <Button variant="primary" onClick={exportCsv}>Export order status</Button>
       </PageHeader>
-      <div className="mb-4 flex flex-wrap items-center gap-2">
-        <select aria-label="Customer" className={sel} value={buyerId ?? ""} onChange={(e) => go({ customer: e.target.value || undefined, order: undefined })}><option value="">All customers</option>{buyers.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}</select>
-        <select aria-label="Order" className={sel} value={scope.orderId ?? ""} onChange={(e) => go({ order: e.target.value || undefined })}><option value="">{buyerId ? "All orders of this customer" : "All orders"}</option>{orders.filter((o) => !buyerId || o.buyerId === buyerId).map((o) => <option key={o.id} value={o.id}>{o.code} · {buyerName(o.buyerId)}</option>)}</select>
-        {(buyerId || scope.orderId) && <button type="button" onClick={() => go({ customer: undefined, order: undefined })} className="min-h-10 rounded-full px-3 text-[14px] font-medium text-muted hover:text-fg">Show everything</button>}
-      </div>
-      {tab !== "buyer" && (orderPick || buyerId) && <div className="mb-4"><ShareReport key={`${buyerId ?? orderPick?.buyerId}-${scope.orderId ?? ""}`} buyerId={(buyerId ?? orderPick?.buyerId)!} orders={mine} /></div>}
-      {tab === "buyer" ? <BuyerReports scope={scope} /> : <ReportsOverview tab={tab} scope={scope} />}
+      {tab === "customers" && <CustomerReports pick={buyerId} onPick={(id) => go({ customer: id, order: undefined })} onOpenOrder={(id) => go({ tab: "orders", order: id, customer: undefined })} />}
+      {tab === "orders" && <OrderReports pick={scope.orderId} customer={buyerId} onPick={(id) => go({ order: id })} onCustomer={(id) => go({ customer: id, order: undefined })} />}
+      {tab === "buyer" && <>
+        {filtered && <p className="mb-4 flex flex-wrap items-center gap-2 text-[14px] text-muted">Showing only {orderPick ? `${orderPick.code}, ${buyerName(orderPick.buyerId)}` : buyerName(buyerId!)}<button type="button" onClick={() => go({ customer: undefined, order: undefined })} className="min-h-8 rounded-full px-3 font-medium text-fg hover:bg-sunken">Show everything</button></p>}
+        <BuyerReports scope={scope} /></>}
     </>
   );
 }

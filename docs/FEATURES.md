@@ -143,6 +143,7 @@ mindmap
 | F-DSH-03 | Stage bottleneck view (WIP per stage, per vendor) | S | todo | |
 | F-DSH-04 | Capacity calendar (load vs capacity per section and vendor) | C | todo | |
 | F-DSH-05 | Export to PDF/Excel | S | todo | |
+| F-DSH-10 | Order reports: a status report for every customer and every order, ready to send. Revenue is on Insights and Forecast, not Reports | M | done | **Reports** has By customer, By order and Approvals. By customer lists customers (late and at-risk first) and, for the one picked, shows open orders, share made, next ship date, what needs a look, one row per order (where it is, made, ships, whether the date holds) and the **Ready to send** update. By order shows made so far, where it is, ship date against what was asked, each lot with its stage, the messages already made for it and its own update. Approvals is the existing approve-and-send queue. **Insights** gained Revenue and Orders views (`?tab=revenue`, `?tab=orders`); **Forecast** keeps what is still to come. Logic: `apps/web/src/lib/domain/order-report.ts`. The demo store is the data source; nothing is sent from Exora. Looked at in a browser on the demo workspace (desktop and phone width). Not covered: a PDF of the whole report; sending from Exora itself. |
 
 ## 8. LLM reporting and communication (`F-AI`)
 

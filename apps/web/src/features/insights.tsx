@@ -2,6 +2,7 @@
 
 import { Download, Printer } from "lucide-react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { Bars, OutputChart } from "@/components/charts";
 import { Avatar, Button, PageHeader, Panel, Tabs } from "@/components/ui";
@@ -14,8 +15,16 @@ import { LEAD_STAGES } from "@/lib/domain/leads";
 import { money, num, plural } from "@/lib/format";
 import { useApp } from "@/lib/store";
 import type { Currency } from "@/lib/types";
+import { OrdersView, Revenue } from "./insights-views";
 
+const TABS = [["overview", "Overview"], ["revenue", "Revenue"], ["orders", "Orders"]] as const;
+type TabKey = (typeof TABS)[number][0];
+
+/** How the business is doing. Revenue and the order overview live here (and what is still to come on Forecast); Reports is only for the order reports sent to customers. */
 export function Insights() {
+  const router = useRouter();
+  const asked = useSearchParams().get("tab");
+  const tab: TabKey = TABS.some(([k]) => k === asked) ? (asked as TabKey) : "overview";
   const app = useApp();
   const { orders, leads, buyerName, assigneeName, dailyOutput } = app;
   const currencies = (["EUR", "USD", "GBP"] as Currency[]).filter((c) => orderBook(orders, c).length);
@@ -33,9 +42,11 @@ export function Insights() {
   ]);
   return (
     <>
-      <PageHeader title="Insights" sub="How the business is doing, from your own order data"><Button onClick={() => window.print()}><Printer size={16} aria-hidden />Print</Button><Button onClick={csv}><Download size={16} aria-hidden />Export CSV</Button></PageHeader>
-      <Goals />
-      <div className="grid items-start gap-5 lg:grid-cols-2">
+      <PageHeader title="Insights" sub="How the business is doing, from your own order data"><Tabs label="Insights view" value={tab} onChange={(t) => router.replace(t === "overview" ? "/insights" : `/insights?tab=${t}`, { scroll: false })} items={TABS.map(([k, t]) => [k, t])} /><Button onClick={() => window.print()}><Printer size={16} aria-hidden />Print</Button><Button onClick={csv}><Download size={16} aria-hidden />Export CSV</Button></PageHeader>
+      {tab === "revenue" && <Revenue />}
+      {tab === "orders" && <OrdersView />}
+      {tab === "overview" && <Goals />}
+      {tab === "overview" && <div className="grid items-start gap-5 lg:grid-cols-2">
         <Panel title="Orders by customer" sub="Each currency is kept separate" action={<Tabs inset label="Currency" value={currency} onChange={setCurrency} items={currencies.map((c) => [c, c])} />}>
           <Bars partLabel={["Still owed", "Received"]} rows={book.map((r) => ({ key: r.buyerId, label: buyerName(r.buyerId), value: r.value, part: r.paid, text: money(r.value, currency), note: `${money(r.paid, currency)} received, ${plural(r.orders, "order")}`, href: `/buyers?id=${r.buyerId}` }))} />
         </Panel>
@@ -48,7 +59,7 @@ export function Insights() {
         </Panel>
         <Panel title="From lead to customer" sub="Leads that reached each step, lost ones left out"><Bars rows={reach.map((r) => ({ key: r.code, label: r.label, value: r.n, text: num(r.n), href: "/leads" }))} /></Panel>
         <Panel title="What you make" sub="Pieces ordered by product"><Bars rows={productMix(orders).map((r) => ({ key: r.name, label: r.name, value: r.qty, text: num(r.qty) }))} /></Panel>
-      </div>
+      </div>}
     </>
   );
 }
