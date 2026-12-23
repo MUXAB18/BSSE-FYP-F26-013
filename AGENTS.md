@@ -20,6 +20,7 @@ The app-level files `apps/web/AGENTS.md` (Next.js) and `apps/mobile/AGENTS.md` (
 | Linked accounts, automations, n8n | [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md) |
 | Analytics, dashboards, metric formulas, insights | [docs/ANALYTICS.md](docs/ANALYTICS.md) |
 | Security review, hardening, health checks | [docs/SECURITY_REPORT.md](docs/SECURITY_REPORT.md), [docs/SECURITY.md](docs/SECURITY.md) |
+| Deploying, operating, on-call, what is not built yet, measured performance | [docs/PRODUCTION_READINESS.md](docs/PRODUCTION_READINESS.md), [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md), [docs/RUNBOOK.md](docs/RUNBOOK.md), [docs/NODE_CATALOG.md](docs/NODE_CATALOG.md) |
 | Tests | [docs/TESTING.md](docs/TESTING.md) |
 
 ## 2. Stack (decided)

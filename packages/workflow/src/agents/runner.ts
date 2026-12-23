@@ -5,7 +5,7 @@ import type { EffectiveAgent } from "./effective";
 import { numbersOf, ungroundedNumbers } from "./grounding";
 import { byteLength, canonical, summarize, zodToJsonSchema } from "./json";
 import { buildSystemPrompt, buildTaskMessage, extractJson, repairMessage, safeJson } from "./prompt";
-import { containsSecret } from "../redact";
+import { containsSecret, redact } from "../redact";
 import { ProviderError, type ChatMessage, type ChatResponse, type ModelProvider, type ToolCallRequest, type ToolSpec } from "./provider";
 import { omitKeys, projectBySchema, ToolFailure, wireName, type AgentTool, type ToolRegistry } from "./tools";
 
@@ -144,7 +144,7 @@ export class AgentRunner {
         }, ctl.signal);
       } catch (e) {
         const pe = e instanceof ProviderError ? e : new ProviderError("unavailable", "The model call failed");
-        await record("model", eff.model, "error", started, { error: pe.kind, message: pe.message });
+        await record("model", eff.model, "error", started, { error: pe.kind, message: String(redact(pe.message)) });
         if (ctl.signal.aborted) throw this.classify(e, ctl);
         if (pe.retryable && pe.kind !== "timeout" && providerRetries < 1) { providerRetries++; await sleep(250, ctl.signal); continue; }
         throw fromProviderError(pe);
@@ -242,7 +242,7 @@ export class AgentRunner {
       ]);
     } catch (e) {
       if (ctl.signal.aborted) throw this.classify(e, ctl);
-      return fail("error", e instanceof ToolFailure ? e.message : `${call.name} failed`, { arguments: summarize(parsed.value, 500), ...(e instanceof ToolFailure ? {} : { cause: String((e as Error)?.message ?? e).slice(0, 200) }) });
+      return fail("error", e instanceof ToolFailure ? e.message : `${call.name} failed`, { arguments: summarize(parsed.value, 500), ...(e instanceof ToolFailure ? {} : { cause: String(redact(String((e as Error)?.message ?? e).slice(0, 200))) }) });
     } finally { clearTimeout(timer); ctl.signal.removeEventListener("abort", kill); }
 
     // Only what the tool promised, minus what this agent must not see, and not too much of it.

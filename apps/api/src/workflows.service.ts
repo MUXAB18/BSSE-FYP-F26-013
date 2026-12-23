@@ -59,7 +59,9 @@ export class WorkflowsService {
     const ids = page.items.map((w) => w.id), versionIds = page.items.flatMap((w) => (w.activeVersionId ? [w.activeVersionId] : []));
     const [counts, last, triggers, owners] = ids.length ? await Promise.all([
       db.workflowExecution.groupBy({ by: ["workflowId", "status"], where: { workflowId: { in: ids }, shadow: false }, _count: { _all: true } }),
-      db.workflowExecution.findMany({ where: { workflowId: { in: ids } }, orderBy: [{ workflowId: "asc" }, { createdAt: "desc" }], distinct: ["workflowId"], select: { workflowId: true, status: true, createdAt: true, id: true } }),
+      // The newest execution of each workflow on this page: one indexed lookup each (org_id, workflow_id, created_at). The earlier DISTINCT read every execution
+      // of these workflows and sorted them, so the page got slower with each workflow's history (measured in docs/PRODUCTION_READINESS.md).
+      Promise.all(ids.map((workflowId) => db.workflowExecution.findFirst({ where: { workflowId }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], select: { workflowId: true, status: true, createdAt: true, id: true } }))).then((rows) => rows.filter((r): r is NonNullable<typeof r> => r !== null)),
       versionIds.length ? db.automationTrigger.findMany({ where: { versionId: { in: versionIds } }, select: { versionId: true, kind: true } }) : Promise.resolve([] as { versionId: string; kind: string }[]),
       db.membership.findMany({ where: { userId: { in: [...new Set(page.items.map((w) => w.ownerId))] } }, select: { user: { select: { id: true, name: true } } } }),
     ]) : [[], [], [], []];

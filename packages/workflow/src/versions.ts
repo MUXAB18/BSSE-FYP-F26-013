@@ -68,6 +68,14 @@ export class WorkflowVersioning {
   async saveDraft(orgId: string, workflowId: string, graph: GraphInput, ctx: ValidationContext = {}, opts: { changeNote?: string } = {}): Promise<{ version: StoredVersion; issues: Issue[] }> {
     const parsed = graphSchema.safeParse(graph);
     if (!parsed.success) throw new PublishError(`The workflow is malformed: ${parsed.error.issues[0]?.message}`, "invalid", parsed.error.issues.map((i) => ({ level: "error" as const, code: "schema", message: `${i.path.join(".")}: ${i.message}` })));
+    // An edge to a node that does not exist, or two nodes with one id, can never be stored: say so plainly (it used to surface as a database error).
+    const ids = parsed.data.nodes.map((n) => n.id), known = new Set(ids);
+    const dup = ids.find((id, i) => ids.indexOf(id) !== i);
+    const ghost = parsed.data.edges.find((e) => !known.has(e.from) || !known.has(e.to));
+    if (dup || ghost) {
+      const m = dup ? `Two steps have the same id "${dup}"` : `A connection points to a step that does not exist ("${!known.has(ghost!.from) ? ghost!.from : ghost!.to}")`;
+      throw new PublishError(`The workflow is malformed: ${m}`, "invalid", [{ level: "error" as const, code: dup ? "duplicate_node" : "dangling_edge", message: m }] as never);
+    }
     const version = await this.store.forOrg(orgId).saveDraft(workflowId, parsed.data, opts);
     return { version, issues: validateGraph(parsed.data, this.defs, ctx).issues };
   }
