@@ -22,7 +22,7 @@ const app = await createApp(prisma, {
   automationAdmins,
   ...(clerkKey ? { clerk: createClerkVerifier({ secretKey: clerkKey, ...(process.env.CLERK_JWT_KEY ? { jwtKey: process.env.CLERK_JWT_KEY } : {}), authorizedParties: (process.env.CLERK_AUTHORIZED_PARTIES ?? "").split(",").map((s) => s.trim()).filter(Boolean) }) } : {}),
   trackingBaseUrl: process.env.TRACKING_BASE_URL ?? "https://exora.example/track",
-  webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3001",
+  webBaseUrl: process.env.WEB_BASE_URL ?? "http://localhost:3000",
   freeOnly: process.env.FREE_ONLY !== "false",
   flow: await loadRegistries(nodeModulesFromEnv(), (m, d) => console.log(m, d ?? "")),
   apiBaseUrl: process.env.API_BASE_URL ?? "http://localhost:4000",
