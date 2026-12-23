@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, type LucideIcon, Mail, Megaphone, MessagesSquare, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
+  Bell, LogOut, Users, Building2, Calculator, Calendar, ChartNoAxesColumn, ChartPie, ChevronDown, CirclePlus, ClipboardList, ClipboardPaste, CornerDownLeft, Factory, House, Inbox, type LucideIcon, Mail, Megaphone, Menu, Moon, Pause, Play, Plus, Search, Settings, Sparkles, Sun, Target, Ticket, TrendingUp, TriangleAlert, UsersRound, Wallet, Workflow, X,
 } from "lucide-react";
 import { useClerk, useUser } from "@clerk/nextjs";
 import Link from "next/link";
@@ -29,7 +29,7 @@ const OrdersIcon = (({ size = 24, strokeWidth = 1.5, className }: { size?: numbe
 type Item = [href: string, label: string, icon: LucideIcon];
 const NAV: { title?: string; items: Item[] }[] = [
   { items: [["/dashboard", "Home", House], ["/calendar", "Calendar", Calendar]] },
-  { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/inbox", "Inbox", MessagesSquare], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
+  { title: "Sales", items: [["/crm", "CRM assistant", Megaphone], ["/leads", "Leads", Ticket], ["/buyers", "Customers", UsersRound], ["/planner", "Order planner", Calculator]] },
   { title: "Work", items: [["/orders", "Orders", OrdersIcon], ["/production", "Production", Factory], ["/vendors", "Vendors", Building2], ["/issues", "Issues", TriangleAlert]] },
   { title: "Follow-up", items: [["/reports", "Reports", ChartPie], ["/delivery", "Delivery", Inbox], ["/automations", "Automations", Workflow], ["/email", "Email", Mail], ["/payments", "Payments", Wallet], ["/insights", "Insights", ChartNoAxesColumn], ["/forecast", "Forecast", TrendingUp]] },
 ];

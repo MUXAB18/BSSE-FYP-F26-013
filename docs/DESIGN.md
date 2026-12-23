@@ -211,6 +211,7 @@ For `apps/web` this replaces the colours, font and radii in 5.1, 5.3 and 5.4. Th
 #### Deal page, Inbox and week view (from the Mo CRM walkthrough video)
 - **`/leads/[id]` (`features/deal.tsx`)**: a lead as a full page. Stage pills, four stat tiles, a "Next best step" card (the earliest open step, or a suggestion by stage), an activity feed with a composer that logs a call or note, people, details and open steps. "Chance to win" is a planning guess by stage, not a prediction. Pipeline cards link here.
 - **`/inbox` (`features/inbox.tsx`)**: every logged conversation for leads and customers, newest first, with a "waiting for you" filter, thread, suggested replies and a composer. Nothing is sent from Exora; it logs the message.
+  - Update (December 2026): the Inbox page was removed (no `/inbox` route, no menu entry). Messages are still logged on each lead and customer, and the dashboard and profile keep their small inbox panel.
 - **Calendar**: Month/Week toggle. The week view lists items per day (the data has dates, not times, so there is no hour grid).
 - **Not built**: the call recap screen (no recordings or transcripts exist) and the revenue "Won" chart with hover tooltips.
 
