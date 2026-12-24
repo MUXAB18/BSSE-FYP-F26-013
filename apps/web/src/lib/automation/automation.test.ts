@@ -49,7 +49,7 @@ describe("roles", () => {
     expect(roleCan("supervisor", "workflows.write")).toBe(false);
     expect(roleCan("worker", "workflows.read")).toBe(false);
     expect(roleCan(null, "workflows.read")).toBe(false);
-    expect(permissionsOf("worker")).toEqual(["progress.record"]);
+    expect(permissionsOf("worker")).toEqual(["progress.record", "notifications.read"]);
   });
 });
 

@@ -41,6 +41,10 @@ Names only; never commit values. `.env.example` is the master list.
 | `NODE_ENV=production` | all | Turns off dev defaults (admin email default, private SMTP hosts) |
 | `TEST_DATABASE_URL` | tests only | Must be a local `*_test` database: tests wipe it. **Never point it at Neon** |
 
+### Web app on Vercel
+
+The project's root directory is `apps/web`, so the install covers the web workspace only; `scripts/postinstall.mjs` skips the Prisma client there. A Vercel build stops unless `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are set (without them every page answers 500), so the last good deployment stays up. `API_URL` (the API's public address ending in `/v1`) is also needed for live data and the automation console. A commit that Vercel reports as "Skipped - Not affected" was not built.
+
 ## 3. Database migrations
 
 * Migrations are the files in `packages/db/prisma/migrations/` (22 so far, the last is `20261223190000_security_governance`). The order is the folder name.

@@ -25,7 +25,7 @@
     "db:seed:flows:active": "npm run seed:flows:active --workspace=@exora/api",
     "test:server": "npm test --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/workflow --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
     "typecheck:server": "npm run typecheck --workspaces --if-present --workspace=@exora/shared --workspace=@exora/domain --workspace=@exora/workflow --workspace=@exora/db --workspace=@exora/api --workspace=@exora/worker",
-    "postinstall": "npm run db:generate --workspace=@exora/db",
+    "postinstall": "node scripts/postinstall.mjs",
     "dev:flow-worker": "npm run flow --workspace=@exora/worker",
     "flow:status": "npm run flow:status --workspace=@exora/worker --silent"
   }
