@@ -92,6 +92,10 @@ model Organisation {
   emailTemplates EmailTemplate[]
   emailMessages  EmailMessage[]
 
+  issues        Issue[]
+  notifications Notification[]
+  storedFiles   StoredFile[]
+
   @@map("organisations")
 }
 
@@ -107,8 +111,9 @@ model User {
   locale           String             @default("en")
   createdAt        DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 
-  memberships Membership[]
-  sessions    Session[]
+  memberships   Membership[]
+  sessions      Session[]
+  notifications Notification[]
 
   ownedWorkflows    Workflow[]          @relation("WorkflowOwner")
   publishedVersions WorkflowVersion[]   @relation("VersionPublisher")
@@ -120,11 +125,15 @@ model User {
 }
 
 model Membership {
-  id     String           @id @default(uuid()) @db.Uuid
-  orgId  String           @map("org_id") @db.Uuid
-  userId String           @map("user_id") @db.Uuid
-  role   Role
-  status MembershipStatus @default(active)
+  id         String           @id @default(uuid()) @db.Uuid
+  orgId      String           @map("org_id") @db.Uuid
+  userId     String           @map("user_id") @db.Uuid
+  role       Role
+  status     MembershipStatus @default(active)
+  /// What the mobile app shows this person. A vendor user sees only their vendor's lot stages, a worker only their section's, a buyer only their customer's orders.
+  vendorId   String?          @map("vendor_id") @db.Uuid
+  sectionId  String?          @map("section_id") @db.Uuid
+  customerId String?          @map("customer_id") @db.Uuid
 
   org  Organisation @relation(fields: [orgId], references: [id])
   user User         @relation(fields: [userId], references: [id])
@@ -190,8 +199,8 @@ model Report {
   deliveries ReportDelivery[]
 
   @@index([orgId, status])
-  @@map("reports")
   @@index([orgId, createdAt])
+  @@map("reports")
 }
 
 model ReportDelivery {
@@ -217,8 +226,8 @@ model ReportDelivery {
   /// One delivery per report and channel: approving twice never sends twice.
   @@unique([reportId, channel])
   @@index([orgId, status])
-  @@map("report_deliveries")
   @@index([orgId, createdAt])
+  @@map("report_deliveries")
 }
 
 /// Transactional outbox. Rows are written in the same transaction as the state change.
@@ -235,8 +244,8 @@ model Outbox {
 
   @@index([publishedAt, id])
   @@index([ingestedAt, id])
-  @@map("outbox")
   @@index([orgId, topic, createdAt])
+  @@map("outbox")
 }
 
 /// One sign-in on one device. Revoking it kills its refresh tokens and its access tokens (checked on every request).
@@ -291,16 +300,16 @@ model Invite {
 
 /// Who did what. Rows are only ever added.
 model AuditLog {
-  id          BigInt   @id @default(autoincrement())
-  orgId       String?  @map("org_id") @db.Uuid
-  actorUserId String?  @map("actor_user_id") @db.Uuid
-  action      String
-  entity      String
-  entityId    String   @map("entity_id")
-  meta        Json     @default("{}")
-  ip          String?
-  userAgent   String?  @map("user_agent")
-  at          DateTime @default(now()) @db.Timestamptz()
+  id            BigInt   @id @default(autoincrement())
+  orgId         String?  @map("org_id") @db.Uuid
+  actorUserId   String?  @map("actor_user_id") @db.Uuid
+  action        String
+  entity        String
+  entityId      String   @map("entity_id")
+  meta          Json     @default("{}")
+  ip            String?
+  userAgent     String?  @map("user_agent")
+  at            DateTime @default(now()) @db.Timestamptz()
   /// success | denied | failed. A refused attempt is recorded too, because who tried is part of the trail.
   outcome       String   @default("success")
   /// The request's correlation id (the X-Correlation-Id it came in with or was given), so one action can be followed through logs and rows.
@@ -641,12 +650,13 @@ model LotStage {
   section    Section?        @relation(fields: [sectionId], references: [id])
   vendor     Vendor?         @relation(fields: [vendorId], references: [id])
   events     ProgressEvent[]
+  issues     Issue[]
 
   @@unique([lotId, orderStageId])
   @@index([orgId, status])
-  @@map("lot_stages")
   @@index([orgId, completedAt])
   @@index([orgId, vendorId, status])
+  @@map("lot_stages")
 }
 
 /// Append-only source of truth for quantities. A database trigger refuses UPDATE and DELETE. A retry carrying the
@@ -1077,8 +1087,8 @@ model WorkflowExecution {
   @@index([orgId, correlationId])
   @@index([status, deadlineAt])
   @@index([expiresAt])
-  @@map("workflow_executions")
   @@index([orgId, createdAt])
+  @@map("workflow_executions")
 }
 
 /// One node's state inside one execution.
@@ -1195,8 +1205,8 @@ model AutomationJob {
   @@index([orgId, executionId])
   @@index([completedAt])
   @@index([kind, status, createdAt])
-  @@map("automation_jobs")
   @@index([orgId, createdAt])
+  @@map("automation_jobs")
 }
 
 /// One try at a job: who ran it, how long, how it ended. Append-only history.
@@ -1327,8 +1337,8 @@ model AutomationApproval {
   @@unique([orgId, nodeExecutionId])
   @@index([orgId, status, dueAt])
   @@index([status, dueAt])
-  @@map("automation_approvals")
   @@index([orgId, createdAt])
+  @@map("automation_approvals")
 }
 
 /// One person's answer. Append-only; a person answers once per approval.
@@ -1580,8 +1590,8 @@ model ApprovalRequest {
   @@index([orgId, status, expiresAt])
   @@index([orgId, entityType, entityId])
   @@index([orgId, assigneeUserId, status])
-  @@map("approval_requests")
   @@index([orgId, kind, createdAt])
+  @@map("approval_requests")
 }
 
 /// The history of one approval. Append-only: a database trigger refuses UPDATE and DELETE.
@@ -1987,4 +1997,80 @@ model AnalyticsState {
   rowCount    Int       @default(0) @map("row_count")
 
   @@map("analytics_state")
+}
+
+// ============================================================================
+// Mobile app (F-WRK-06, F-WRK-08, F-WRK-03). Issues raised from the shop floor, in-app alerts, and the small photos sent with a progress update.
+// ============================================================================
+
+enum IssueKind {
+  material
+  machine
+  quality
+  other
+}
+
+enum IssueStatus {
+  open
+  resolved
+}
+
+/// A problem reported from the phone. A retry with the same key never creates a second row.
+model Issue {
+  id             String      @id @default(uuid()) @db.Uuid
+  orgId          String      @map("org_id") @db.Uuid
+  lotStageId     String?     @map("lot_stage_id") @db.Uuid
+  kind           IssueKind
+  description    String
+  status         IssueStatus @default(open)
+  reportedBy     String      @map("reported_by") @db.Uuid
+  idempotencyKey String      @map("idempotency_key")
+  photoFileIds   String[]    @map("photo_file_ids")
+  occurredAt     DateTime    @map("occurred_at") @db.Timestamptz()
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz()
+  resolvedAt     DateTime?   @map("resolved_at") @db.Timestamptz()
+  resolvedBy     String?     @map("resolved_by") @db.Uuid
+
+  org      Organisation @relation(fields: [orgId], references: [id])
+  lotStage LotStage?    @relation(fields: [lotStageId], references: [id])
+
+  @@unique([orgId, idempotencyKey])
+  @@index([orgId, status, createdAt])
+  @@map("issues")
+}
+
+/// An in-app alert for one person (F-WRK-08). No push: the app lists these and refreshes when it comes to the foreground.
+model Notification {
+  id        String    @id @default(uuid()) @db.Uuid
+  orgId     String    @map("org_id") @db.Uuid
+  userId    String    @map("user_id") @db.Uuid
+  kind      String
+  title     String
+  body      String?
+  entity    String?
+  entityId  String?   @map("entity_id")
+  readAt    DateTime? @map("read_at") @db.Timestamptz()
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz()
+
+  org  Organisation @relation(fields: [orgId], references: [id])
+  user User         @relation(fields: [userId], references: [id])
+
+  @@index([orgId, userId, createdAt])
+  @@map("notifications")
+}
+
+/// A photo from the phone, already shrunk and stripped of EXIF on the device. The client chooses the id, so a retry stores it once.
+model StoredFile {
+  id        String   @id @db.Uuid
+  orgId     String   @map("org_id") @db.Uuid
+  mime      String
+  sizeBytes Int      @map("size_bytes")
+  data      Bytes
+  createdBy String   @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz()
+
+  org Organisation @relation(fields: [orgId], references: [id])
+
+  @@index([orgId])
+  @@map("stored_files")
 }

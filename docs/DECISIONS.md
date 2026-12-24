@@ -318,3 +318,9 @@
 - **Why discard, not repair, an answer with a credential:** a repair prompt would show the model its own leak again and keep the text in the run record.
 - **Why `unknown` is a level:** a failed measurement must not read as healthy.
 - **Consequences:** migration `20261223190000_security_governance` must be applied before this API version runs against a shared database; `audit()` signature gained `outcome` and `correlationId`; worker timer `health watch`.
+
+### ADR-045: Mobile app: three sign-ins, one sync endpoint, photos inside the command (December 2026)
+- **Status:** built and tested.
+- **Context:** the phone app serves vendors and workers, exporter staff and the exporter's clients. The API had tables for orders and lots but no routes. `/files/presign` and phone OTP do not exist.
+- **Decision:** one app, three entries (vendor, exporter, client) over the existing email sign-in; the role in the chosen company decides the area, and the API still checks every call. Writes go through `POST /v1/mobile/sync/push`: commands are independent, idempotent by key, and applied in a transaction that locks the lot stage. Photos are shrunk on the phone and sent as base64 inside the command (≤ 512 KB), stored in `stored_files`, until a presigned-upload route exists. The client view is a field-by-field allow-list. Vendor, section and customer links live on `memberships`.
+- **Consequences:** a batch carrying photos is large, so the route's body limit is 7.5 MB and the phone sends photo commands in small batches. Linking people to vendors, sections and customers needs an admin screen later.

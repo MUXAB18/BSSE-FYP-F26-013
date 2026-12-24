@@ -394,3 +394,25 @@ Formulas, bases and caveats: [ANALYTICS.md](ANALYTICS.md). Every route is tenant
 | `GET /v1/ops/health` | `operations.read` | `{ status, checkedAt, checks[9], alerts[] }`. Each check: `id`, `label`, `level` (`ok`, `warning`, `critical`, `unknown`), `value`, `unit`, `message`. This company only (workers and AI providers are platform-wide). |
 
 Every response carries `X-Correlation-Id` and the security headers. Send your own `X-Correlation-Id` (8 to 64 of `A-Z a-z 0-9 . _ -`) to follow one action through the audit trail. Over the rate limit the answer is 429 `application/problem+json` with `Retry-After`.
+
+## Mobile app (December 2026, F-WRK-01..08 and the exporter and client views)
+
+Built in `apps/api/src/mobile*.ts`, tested in `apps/api/test/mobile.test.ts`. Every call sends `Authorization: Bearer` and `X-Org-Id`. The mobile app has three sign-ins (vendor, exporter, client) that all use `POST /v1/auth/login`; the app picks the membership whose role belongs to the chosen door (`worker`, `vendor_*` → vendor; `owner`, `manager`, `supervisor` → exporter; `buyer_*` → client).
+
+| Method | Path | Permission | Notes |
+|---|---|---|---|
+| GET | `/v1/mobile/sync/pull` | `progress.record` | Open tasks for this person (see scope below), with QR token and en/ur stage names. No buyer or vendor names. Open lots of confirmed or in-production orders only. |
+| POST | `/v1/mobile/sync/push` | `progress.record` | `{ deviceId, commands[≤50] }`, commands `progress.record`, `stage.complete`, `issue.report` (`packages/shared/src/mobile.ts`). Each command is parsed and applied alone; the reply is `{ results[{ idempotencyKey, status, code?, message? }], serverTime }`. Statuses `applied`, `duplicate`, `late_entry` (device time more than 24 h old), `rejected` (never retry). Rejection codes `invalid`, `not_found`, `stage_closed`, `over_quantity`, `no_input`, `photo_size`. A database failure answers 5xx and the phone resends the whole batch; the keys make that safe. Photos travel inside the command as base64 (≤ 512 KB each, ≤ 3) and are stored once per client-chosen id in `stored_files`. |
+| GET | `/v1/lots/by-qr/:token` | `progress.record` | Online fallback for a scan the phone cannot resolve from its cache. |
+| GET | `/v1/issues?status=` | `progress.record` | Exporter staff see all issues; everyone else only the ones they reported. |
+| POST | `/v1/issues/:id/resolve` | `orders.write` | |
+| GET | `/v1/notifications` | `notifications.read` | Own in-app alerts (F-WRK-08). `POST /v1/notifications/read` marks all read. |
+| GET | `/v1/mobile/dashboard` | `orders.read` | Active, on track, at risk, late, open issues, next five due. |
+| GET | `/v1/mobile/orders`, `/v1/mobile/orders/:id` | `orders.read` | Exporter view: progress %, risk from the latest delivery prediction, stages with percent. |
+| GET | `/v1/buyer/orders`, `/v1/buyer/orders/:id` | `buyer.read` | Client view, an allow-list: order code, PO, status, ship date, lines and stage percent. No vendor, section, worker, lot or photo field exists in it. Needs `memberships.customer_id`; confirmed or later orders of that customer only. |
+
+**Scope** (from the membership): `vendor_*` sees only lot stages of `memberships.vendor_id` (none if unset); `worker` sees `memberships.section_id`, or every section-assigned stage when unset; exporter roles see all.
+
+**Quantities.** The first stage of a lot accepts the lot size. A later stage accepts what the stage before it has finished: each `progress.record` with `qtyDone` raises the next stage's `qty_in`. `done + rejected` may never pass it (also a database check). Each update is two append-only events (`progress`, `reject`; `late_entry` for old device time) under one idempotency key (the second gets `:r`), written in the transaction that locks the lot stage, and emits `lot.stage_progress` on the outbox. Finishing a stage notifies exporter staff; when the last lot finishes it, the customer's app users get `order.stage_done`.
+
+**Not built yet:** phone OTP and PIN sign-in, `/files/presign`, supervisor mode (F-WRK-07), an endpoint to assign a lot stage to a section or vendor and to link a membership to a vendor, section or customer (set in the database for now), and order creation or confirmation endpoints.

@@ -2,6 +2,7 @@ import type { ModelProvider } from "../provider";
 import { ProviderRegistry } from "../provider";
 import { AnthropicProvider } from "./anthropic";
 import type { FetchLike } from "./http";
+import { FallbackProvider } from "./fallback";
 import { OllamaProvider } from "./ollama";
 import { OpenAiCompatProvider } from "./openai-compat";
 
@@ -26,7 +27,7 @@ const url = (name: string, v: string) => {
  *   AI_ANTHROPIC_KEY        the Anthropic API; AI_ANTHROPIC_MODEL
  *   AI_DEFAULT_PROVIDER     which provider agents use when their configuration names none
  */
-export function providerSettingsFromEnv(env: Record<string, string | undefined> = process.env): { providers: ProviderSettings[]; defaultId?: string } {
+export function providerSettingsFromEnv(env: Record<string, string | undefined> = process.env): { providers: ProviderSettings[]; defaultId?: string; fallbackId?: string } {
   const out: ProviderSettings[] = [];
   if ((env.AI_ENABLED ?? "on").toLowerCase() === "off") return { providers: out };
   const on = (v?: string) => !!v && !["0", "off", "false", "no"].includes(v.toLowerCase());
@@ -38,16 +39,33 @@ export function providerSettingsFromEnv(env: Record<string, string | undefined> 
   if (env.AI_ANTHROPIC_KEY) out.push({ id: "anthropic", kind: "external", label: "Anthropic API", baseUrl: url("AI_ANTHROPIC_URL", env.AI_ANTHROPIC_URL || "https://api.anthropic.com/v1"), defaultModel: env.AI_ANTHROPIC_MODEL || undefined, hasKey: true });
   const def = env.AI_DEFAULT_PROVIDER;
   if (def && !out.some((p) => p.id === def)) throw new Error(`AI_DEFAULT_PROVIDER names "${def}", which is not switched on`);
-  return { providers: out, defaultId: def || undefined };
+  // A backup for the default provider: used when the default is down, too slow or out of its model. It must be another provider that is switched on.
+  const fb = env.AI_FALLBACK_PROVIDER?.trim();
+  if (fb) {
+    if (!out.some((p) => p.id === fb)) throw new Error(`AI_FALLBACK_PROVIDER names "${fb}", which is not switched on`);
+    if (fb === (def || out[0]?.id)) throw new Error("AI_FALLBACK_PROVIDER must be a different provider from the default one");
+  }
+  return { providers: out, defaultId: def || undefined, fallbackId: fb || undefined };
 }
 
 /** Builds the real providers (worker process only: this is where keys are read). */
 export function createProviders(env: Record<string, string | undefined> = process.env, fetchImpl?: FetchLike): ProviderRegistry {
-  const { providers, defaultId } = providerSettingsFromEnv(env);
+  const { providers, defaultId, fallbackId } = providerSettingsFromEnv(env);
   const built: ModelProvider[] = providers.map((s) => {
     if (s.id === "local") return new OllamaProvider(s.baseUrl!, fetchImpl);
-    if (s.id === "openai_compat") return new OpenAiCompatProvider(s.baseUrl!, env.AI_OPENAI_KEY || undefined, { kind: s.kind, label: s.label, fetchImpl });
+    if (s.id === "openai_compat") return new OpenAiCompatProvider(s.baseUrl!, env.AI_OPENAI_KEY || undefined, { kind: s.kind, label: s.label, fetchImpl, nativeTools: !["0", "off", "false", "no"].includes((env.AI_OPENAI_TOOLS ?? "on").toLowerCase()) });
     return new AnthropicProvider(env.AI_ANTHROPIC_KEY!, s.baseUrl, fetchImpl);
   });
+  // With a backup named, the default provider is wrapped: the same id, so agents set to it need no change.
+  if (fallbackId) {
+    const mainId = defaultId ?? providers[0]!.id;
+    const bi = providers.findIndex((p) => p.id === fallbackId), mi = providers.findIndex((p) => p.id === mainId);
+    const n = (v: string | undefined, d: number) => { const x = Number(v); return Number.isFinite(x) && x > 0 ? x : d; };
+    built[mi] = new FallbackProvider(built[mi]!, built[bi]!, {
+      backupModel: providers[bi]!.defaultModel ?? "",
+      primaryTimeoutMs: n(env.AI_FALLBACK_AFTER_MS, 20_000), cooldownMs: n(env.AI_FALLBACK_COOLDOWN_MS, 300_000),
+      onFallback: (i) => console.warn(`AI backup in use: "${i.from}" ${i.reason}; sending to "${i.to}" and leaving "${i.from}" alone for ${Math.round(i.cooldownMs / 1000)}s`),
+    });
+  }
   return new ProviderRegistry(built, defaultId);
 }

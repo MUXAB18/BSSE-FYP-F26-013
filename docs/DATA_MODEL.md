@@ -271,3 +271,10 @@ The three company tables have row-level security (`org_id = app_org_id()`). `age
 **analytics_daily** (Chunk 16): `org_id, day (date, the company's day), metric, dim (workflow, vendor, stage code, channel or empty), n (records), sum (of their values), hist (jsonb log-scale histogram, optional), computed_at`. Primary key `(org_id, day, metric, dim)`; index `(org_id, metric, day)`. Rebuilt by the analytics refresh, never edited by hand. **analytics_state**: `org_id (pk), refreshed_at, covered_from, covered_to, timezone, duration_ms, row_count`. Both have row-level security (`org_id = app_org_id()`). `organisations.timezone` (IANA name, default `Asia/Karachi`) is the zone days are counted in. Source-table indexes added for the rollup: see [ANALYTICS.md §5](ANALYTICS.md#5-background-aggregation-performance).
 
 **audit_log** (Chunk 17): two columns added. `outcome text not null default 'success'` (check: `success`, `denied`, `failed`) and `correlation_id text null`; index `(org_id, outcome, at)`. The table is still append-only (`audit_log_immutable`). `meta` is redacted before it is stored. Migration `20261223190000_security_governance`.
+
+### Mobile app (built: migration `20261224090000_mobile_app`)
+- `memberships` gains `vendor_id`, `section_id`, `customer_id` (all optional): what the mobile app shows a vendor user, a worker and a client user.
+- `issues`: reported from the phone (`kind` material / machine / quality / other, `status` open / resolved), unique `(org_id, idempotency_key)`, optional `lot_stage_id`, up to three photo ids.
+- `notifications`: in-app alerts per user (`kind`, `title`, `body`, `entity`, `read_at`). No push.
+- `stored_files`: small photos (≤ 512 KB, check constraint) from the phone, bytea, id chosen by the client so a retry stores it once.
+All three have row-level security like the other tenant tables.

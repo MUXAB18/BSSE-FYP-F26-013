@@ -1,5 +1,6 @@
 import { ProviderError, type ChatMessage, type ChatRequest, type ChatResponse, type ModelProvider, type ProviderHealth, type ToolCallRequest } from "../provider";
 import { asNumber, callJson, defaultFetch, isRecord, type FetchLike } from "./http";
+import { allowNullOptionals, dropNullOptionals } from "./nullable";
 
 /**
  * Any server that speaks the OpenAI chat-completions dialect: OpenAI itself, or a local server such as llama.cpp, vLLM or LM Studio.
@@ -9,9 +10,10 @@ export class OpenAiCompatProvider implements ModelProvider {
   readonly id = "openai_compat";
   readonly kind: "local" | "external";
   readonly label: string;
-  readonly capabilities = { tools: true, structuredOutput: true };
+  readonly capabilities: { tools: boolean; structuredOutput: boolean };
   private readonly base: string;
-  constructor(baseUrl: string, private readonly apiKey?: string, opts: { kind?: "local" | "external"; label?: string; fetchImpl?: FetchLike } = {}) {
+  constructor(baseUrl: string, private readonly apiKey?: string, opts: { kind?: "local" | "external"; label?: string; fetchImpl?: FetchLike; /** false: the agent runner uses its own JSON tool protocol and validates calls itself, instead of the server's native (and strict) tool calling. */ nativeTools?: boolean } = {}) {
+    this.capabilities = { tools: opts.nativeTools ?? true, structuredOutput: true };
     this.base = baseUrl.replace(/\/+$/, ""); this.kind = opts.kind ?? "external"; this.label = opts.label ?? "OpenAI-compatible API"; this.fetchImpl = opts.fetchImpl ?? defaultFetch;
   }
   private readonly fetchImpl: FetchLike;
@@ -32,8 +34,8 @@ export class OpenAiCompatProvider implements ModelProvider {
   async chat(req: ChatRequest, signal?: AbortSignal): Promise<ChatResponse> {
     const body = {
       model: req.model, messages: req.messages.map(toOpenAiMessage),
-      ...(req.tools?.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })), tool_choice: "auto" } : {}),
-      ...(req.responseSchema ? { response_format: { type: "json_schema", json_schema: { name: "result", schema: req.responseSchema } } } : {}),
+      ...(req.tools?.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: allowNullOptionals(t.parameters) } })), tool_choice: "auto" } : {}),
+      ...(req.responseSchema && !req.tools?.length ? { response_format: { type: "json_schema", json_schema: { name: "result", schema: req.responseSchema } } } : {}),
       ...(req.temperature !== undefined ? { temperature: req.temperature } : {}), ...(req.maxOutputTokens ? { max_tokens: req.maxOutputTokens } : {}),
     };
     const j = await callJson(this.fetchImpl, `${this.base}/chat/completions`, { body, headers: this.headers(), timeoutMs: req.timeoutMs, signal });
@@ -45,7 +47,7 @@ export class OpenAiCompatProvider implements ModelProvider {
       if (!f || typeof f.name !== "string") return [];
       let args: unknown = {};
       if (typeof f.arguments === "string" && f.arguments.trim()) { try { args = JSON.parse(f.arguments); } catch { args = { __unparsable: true }; } } else if (isRecord(f.arguments)) args = f.arguments;
-      return [{ id: typeof (c as { id?: unknown }).id === "string" ? (c as { id: string }).id : `call_${f.name}`, name: f.name, arguments: args }];
+      return [{ id: typeof (c as { id?: unknown }).id === "string" ? (c as { id: string }).id : `call_${f.name}`, name: f.name, arguments: dropNullOptionals(args, req.tools?.find((t) => t.name === f.name)?.parameters) }];
     }) : [];
     const usage = isRecord(j) && isRecord(j.usage) ? j.usage : {};
     return {

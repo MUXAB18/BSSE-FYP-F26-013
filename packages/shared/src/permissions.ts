@@ -26,6 +26,8 @@ export const PERMISSIONS = [
   "email.accounts", "email.send", "email.templates", "email.rules", "email.read", "email.manage",
   // Analytics (Chunk 16). read: the seven dashboards and insights. manage: recompute the rollups and set the company time zone.
   "analytics.read", "analytics.manage",
+  // Mobile app. notifications.read: your own in-app alerts. buyer.read: the client app's projected view of your own orders (the person must also be linked to a customer).
+  "notifications.read", "buyer.read",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];
 
@@ -36,17 +38,17 @@ const manager: Permission[] = ["team.manage", "templates.manage", "orders.read",
   // A manager does the everyday email work (own mailboxes, writing, templates, their own activity). Company-wide control (shared mailboxes,
   // everyone's email, other people's mailboxes) is the owner's: email.manage.
   "email.accounts", "email.send", "email.templates", "email.rules", "email.read",
-  "analytics.read"];
+  "analytics.read", "notifications.read"];
 
 export const ROLE_PERMISSIONS: Record<Role, ReadonlySet<Permission>> = {
   owner: new Set(owner),
   manager: new Set(manager),
-  supervisor: new Set<Permission>(["orders.read", "progress.record", "vendors.read", "workflows.read", "approvals.decide", "approvals.request", "agents.read", "agents.run"]),
-  worker: new Set<Permission>(["progress.record"]),
-  vendor_admin: new Set<Permission>(["team.manage", "progress.record"]),
-  vendor_worker: new Set<Permission>(["progress.record"]),
-  buyer_admin: new Set<Permission>(["team.manage", "payments.read"]),
-  buyer_viewer: new Set<Permission>(["payments.read"]),
+  supervisor: new Set<Permission>(["orders.read", "progress.record", "vendors.read", "workflows.read", "approvals.decide", "approvals.request", "agents.read", "agents.run", "notifications.read"]),
+  worker: new Set<Permission>(["progress.record", "notifications.read"]),
+  vendor_admin: new Set<Permission>(["team.manage", "progress.record", "notifications.read"]),
+  vendor_worker: new Set<Permission>(["progress.record", "notifications.read"]),
+  buyer_admin: new Set<Permission>(["team.manage", "payments.read", "buyer.read", "notifications.read"]),
+  buyer_viewer: new Set<Permission>(["payments.read", "buyer.read", "notifications.read"]),
   qc_agent: new Set<Permission>([]),
   platform_admin: new Set<Permission>(["team.manage", "audit.read"]),
 };

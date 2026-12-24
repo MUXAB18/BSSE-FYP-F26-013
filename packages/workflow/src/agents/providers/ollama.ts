@@ -31,7 +31,8 @@ export class OllamaProvider implements ModelProvider {
       model: req.model, stream: false,
       messages: req.messages.map(toOllamaMessage),
       ...(req.tools?.length ? { tools: req.tools.map((t) => ({ type: "function", function: { name: t.name, description: t.description, parameters: t.parameters } })) } : {}),
-      ...(req.responseSchema ? { format: req.responseSchema } : {}),
+      // Servers refuse a JSON-only reply combined with tools. The runner validates the final answer itself, so when tools are offered the schema is left out.
+      ...(req.responseSchema && !req.tools?.length ? { format: req.responseSchema } : {}),
       options: { ...(req.temperature !== undefined ? { temperature: req.temperature } : {}), ...(req.maxOutputTokens ? { num_predict: req.maxOutputTokens } : {}) },
     };
     const j = await callJson(this.fetchImpl, `${this.base}/api/chat`, { body, timeoutMs: req.timeoutMs, signal });

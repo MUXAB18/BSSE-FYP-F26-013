@@ -172,7 +172,8 @@ describe("model providers", () => {
     expect(r).toMatchObject({ finishReason: "tool_calls", toolCalls: [{ name: "order_get", arguments: { code: "EX-1" } }], usage: { inputTokens: 11, outputTokens: 7 } });
     const body = seen[1]!.body;
     expect(seen[1]!.url).toBe("http://127.0.0.1:11434/api/chat");
-    expect(body).toMatchObject({ model: "m", stream: false, format: { type: "object" }, options: { temperature: 0.1, num_predict: 50 }, tools: [{ type: "function", function: { name: "order_get" } }] });
+    expect(body.format).toBeUndefined();   // a JSON-only reply is refused by real servers when tools are offered
+    expect(body).toMatchObject({ model: "m", stream: false, options: { temperature: 0.1, num_predict: 50 }, tools: [{ type: "function", function: { name: "order_get" } }] });
   });
 
   it("turns every kind of failure into a named error", async () => {
