@@ -55,6 +55,7 @@ Set in the Vercel project (never commit values):
 | `DATABASE_URL` | Neon **pooled** address |
 | `JWT_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` | Random. `openssl rand -base64 48`, `-base64 32`, `-hex 24` |
 | `AUTOMATION_ADMINS` | Without it nobody can use automation |
+| `NODE_OPTIONS=--experimental-require-module` | Required. Without it the API crashes on start with `ERR_REQUIRE_ESM` (500 on every `/api/v1` call) |
 | `PROVIDERS=fake` | Needed for message delivery to run at all; nothing is really sent |
 | `AUTH_LEGACY=1` | Only if the mobile app must sign in: it uses email and password, which is off in production otherwise |
 
