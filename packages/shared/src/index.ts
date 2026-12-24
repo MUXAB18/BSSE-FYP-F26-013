@@ -61,3 +61,4 @@ export * from "./delivery-promise";
 export * from "./analytics";
 export * from "./mobile";
 export * from "./orders";
+export * from "./company";

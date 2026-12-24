@@ -10,6 +10,7 @@ type Org = AuthContext & { orgId: string };
 export class OrdersController {
   constructor(@Inject(OrdersService) private readonly s: OrdersService) {}
 
+  @Get("company/profile") @Requires("orders.read") profile(@Auth() a: Org) { return this.s.profile(a.orgId); }
   @Get("customers") @Requires("orders.read") customers(@Auth() a: Org) { return this.s.customers(a.orgId); }
   @Post("customers") @Requires("customers.manage") @HttpCode(201) createCustomer(@Auth() a: Org, @Body() b: unknown) { return this.s.createCustomer(a.orgId, createCustomerBody.parse(b)); }
   @Get("orders") @Requires("orders.read") list(@Auth() a: Org) { return this.s.list(a.orgId); }

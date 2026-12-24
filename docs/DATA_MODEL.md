@@ -278,3 +278,7 @@ The three company tables have row-level security (`org_id = app_org_id()`). `age
 - `notifications`: in-app alerts per user (`kind`, `title`, `body`, `entity`, `read_at`). No push.
 - `stored_files`: small photos (≤ 512 KB, check constraint) from the phone, bytea, id chosen by the client so a retry stores it once.
 All three have row-level security like the other tenant tables.
+
+## Company setup answers
+
+`organisations` has nullable `exporter_type`, `usual_order_qty`, `largest_order_qty`, `buyer_count`, `workshop_count` (migration `20261224180000_company_profile`).

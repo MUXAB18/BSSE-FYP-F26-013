@@ -432,3 +432,7 @@ Exporter staff only. Schemas: `packages/shared/src/orders.ts`.
 Events (`order.created`, `order.updated`, `order.shipped`) come from the database triggers.
 
 **Evidence:** a mobile progress report with photos, from anyone who is not owner, manager or supervisor, opens an `evidence_verification` approval request (supervisor, 7 days, then escalates), once per report. It is decided with the existing `/v1/approval-requests/:id/approve|reject`. The progress event is never changed, and **rejecting does not undo the counted quantity**.
+
+## Company setup
+
+`POST /v1/auth/onboard` takes `orgName` and, optionally, `exporterType` (`sports_goods`, `surgical_instruments`, `leather`, `garments`, `other`), `usualOrderQty`, `largestOrderQty`, `buyerCount`, `workshopCount`. `GET /v1/company/profile` (`orders.read`) returns them. A new order with no stages of its own gets the steps for the exporter type; an order over `largestOrderQty` is warned about on screen, never blocked.

@@ -1,3 +1,4 @@
+import type { CompanyProfileDto } from "@exora/shared";
 import { BadRequestException, ConflictException, HttpException, Inject, Injectable, NotFoundException, UnauthorizedException } from "@nestjs/common";
 import type { Prisma, PrismaClient } from "@exora/db";
 import { randomUUID } from "node:crypto";
@@ -101,10 +102,10 @@ export class AuthService {
     return rows.map((m) => ({ orgId: m.orgId, orgName: m.org.name, role: m.role }));
   }
   /** First sign-in with Clerk: the person has no company yet. This creates theirs and makes them its owner. Only for someone with no active membership. */
-  async onboard(a: AuthContext, orgName: string) {
+  async onboard(a: AuthContext, orgName: string, profile: Partial<CompanyProfileDto> = {}) {
     return this.prisma.$transaction(async (tx) => {
       if (await tx.membership.findFirst({ where: { userId: a.userId, status: "active" } })) throw new ConflictException("You already belong to a company");
-      const org = await tx.organisation.create({ data: { name: orgName, slug: slug(orgName) } });
+      const org = await tx.organisation.create({ data: { name: orgName, slug: slug(orgName), ...profile } });
       await tx.membership.create({ data: { orgId: org.id, userId: a.userId, role: "owner" } });
       await audit(tx, { orgId: org.id, actorUserId: a.userId, action: "auth.onboard", entity: "organisation", entityId: org.id, ip: a.ip, userAgent: a.userAgent });
       return { organisation: { id: org.id, name: org.name }, role: "owner" as const };

@@ -1,3 +1,4 @@
+import { companyProfileFields } from "./company";
 import { z } from "zod";
 
 export const ROLES = ["owner", "manager", "supervisor", "worker", "vendor_admin", "vendor_worker", "buyer_admin", "buyer_viewer", "qc_agent", "platform_admin"] as const;
@@ -81,7 +82,7 @@ export const passwordSchema = z.string().min(10, "Use at least 10 characters").m
   .refine((p) => new Set(p).size >= 4, "Use more different characters");
 
 export const signupBody = z.object({ name: z.string().trim().min(1).max(100), email: emailSchema, password: passwordSchema, orgName: z.string().trim().min(2).max(120) }).strict();
-export const onboardBody = z.object({ orgName: z.string().trim().min(2).max(120) }).strict();
+export const onboardBody = z.object({ orgName: z.string().trim().min(2).max(120), ...companyProfileFields }).strict();
 export const loginBody = z.object({ email: emailSchema, password: z.string().min(1).max(128) }).strict();
 export const refreshBody = z.object({ refreshToken: z.string().min(20).max(200) }).strict();
 export const inviteBody = z.object({ email: emailSchema, role: roleSchema }).strict();

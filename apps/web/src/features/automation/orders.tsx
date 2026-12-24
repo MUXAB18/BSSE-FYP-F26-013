@@ -1,6 +1,6 @@
 "use client";
 
-import { createOrderBody, type CustomerOption, type OrderDetailDto, type OrderStatusValue, type OrderSummaryDto, type ProgressEntryDto } from "@exora/shared";
+import { createOrderBody, type CustomerOption, type OrderDetailDto, type OrderStatusValue, type OrderSummaryDto, type ProgressEntryDto, type CompanyProfileDto } from "@exora/shared";
 import Link from "next/link";
 import { useState } from "react";
 import { DataTable, EmptyState, ErrorState, SkeletonRows, StatusBadge, type Column } from "@/components/automation/kit";
@@ -49,6 +49,7 @@ function NewOrder({ onClose, onDone }: { onClose: () => void; onDone: (id: strin
   const toast = useToast();
   const { can } = useSession();
   const customers = useQuery<CustomerOption[]>("/customers");
+  const profile = useQuery<CompanyProfileDto>("/company/profile");
   const [f, setF] = useState(EMPTY), [error, setError] = useState(""), [busy, setBusy] = useState(false);
   const put = (k: keyof typeof EMPTY) => (e: { target: { value: string } }) => setF((x) => ({ ...x, [k]: e.target.value }));
   const submit = async (e: React.FormEvent) => {
@@ -90,6 +91,7 @@ function NewOrder({ onClose, onDone }: { onClose: () => void; onDone: (id: strin
         <Field label="Price per piece">{(p) => <input {...p} inputMode="decimal" value={f.unitPrice} onChange={put("unitPrice")} />}</Field>
         <Field label="Currency">{(p) => <select {...p} value={f.currency} onChange={put("currency")}>{["USD", "EUR", "GBP", "PKR"].map((c) => <option key={c}>{c}</option>)}</select>}</Field>
         <Field label="Ship by">{(p) => <input {...p} type="date" value={f.requestedShipDate} onChange={put("requestedShipDate")} />}</Field>
+        {!!profile.data?.largestOrderQty && Number(f.quantity) > profile.data.largestOrderQty && <p role="status" className="text-[13px] font-semibold sm:col-span-2">This is more than the largest order you said you can take ({profile.data.largestOrderQty.toLocaleString("en-US")} pieces). You can still save it.</p>}
         <Field label="Notes">{(p) => <input {...p} value={f.notes} onChange={put("notes")} />}</Field>
         {error && <p role="alert" className="text-[13px] text-danger-ink sm:col-span-2">{error}</p>}
         <div className="flex justify-end gap-2 sm:col-span-2"><Button onClick={onClose}>Cancel</Button><Button type="submit" variant="primary" disabled={busy}>{busy ? "Saving…" : "Save draft"}</Button></div>

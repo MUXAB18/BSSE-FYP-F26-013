@@ -77,6 +77,12 @@ model Organisation {
   country           String             @default("Pakistan")
   /// The time zone days are counted in for analytics (an IANA name). Day boundaries, "today" and on-time checks all use it.
   timezone          String             @default("Asia/Karachi")
+  /// Answered when the company is created (packages/shared/src/company.ts).
+  exporterType      String?            @map("exporter_type")
+  usualOrderQty     Int?               @map("usual_order_qty")
+  largestOrderQty   Int?               @map("largest_order_qty")
+  buyerCount        Int?               @map("buyer_count")
+  workshopCount     Int?               @map("workshop_count")
   createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz()
 
   memberships    Membership[]

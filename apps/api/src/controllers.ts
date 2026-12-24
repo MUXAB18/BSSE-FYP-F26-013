@@ -30,7 +30,7 @@ export class AuthController {
   @Post("signup") @Public() signup(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return this.s.signup(signupBody.parse(b), meta(req)); }
   @Post("login") @Public() @HttpCode(200) login(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return this.s.login(loginBody.parse(b), meta(req)); }
   @Post("refresh") @Public() @HttpCode(200) async refresh(@Body() b: unknown, @Req() req: Parameters<typeof meta>[0]) { return { tokens: await this.s.refresh(refreshBody.parse(b).refreshToken, meta(req)) }; }
-  @Post("onboard") @UserOnly() @HttpCode(201) onboard(@Auth() a: AuthContext, @Body() b: unknown) { return this.s.onboard(a, onboardBody.parse(b).orgName); }
+  @Post("onboard") @UserOnly() @HttpCode(201) onboard(@Auth() a: AuthContext, @Body() b: unknown) { const { orgName, ...profile } = onboardBody.parse(b); return this.s.onboard(a, orgName, profile); }
   @Post("logout") @UserOnly() @HttpCode(204) async logout(@Auth() a: AuthContext) { await this.s.logout(a); }
   @Get("me") @UserOnly() me(@Auth() a: AuthContext) { return this.s.me(a.userId, a.admin === true); }
   @Get("sessions") @UserOnly() sessions(@Auth() a: AuthContext) { return this.s.sessions(a.userId, a.sessionId); }

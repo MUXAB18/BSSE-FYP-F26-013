@@ -2,8 +2,8 @@ import { randomBytes } from "node:crypto";
 import { ConflictException, Inject, Injectable, NotFoundException, UnprocessableEntityException } from "@nestjs/common";
 import { type PrismaClient, tenantClient } from "@exora/db";
 import {
-  DEFAULT_ORDER_STAGES, ORDER_TRANSITIONS, createCustomerBody, createOrderBody,
-  type CustomerOption, type OrderDetailDto, type OrderStatusValue, type OrderSummaryDto,
+  ORDER_TRANSITIONS, createCustomerBody, createOrderBody, orderStagesFor,
+  type CompanyProfileDto, type CustomerOption, type ExporterType, type OrderDetailDto, type OrderStatusValue, type OrderSummaryDto,
 } from "@exora/shared";
 import type { z } from "zod";
 import { PRISMA } from "./tokens";
@@ -23,6 +23,12 @@ export class OrdersService {
   private db(orgId: string) { return tenantClient(this.prisma, orgId); }
   private tx<T>(orgId: string, fn: (tx: Tx) => Promise<T>) {
     return this.prisma.$transaction(async (tx) => { await tx.$executeRaw`SELECT set_config('app.org_id', ${orgId}, true)`; return fn(tx); }, { timeout: 20_000 });
+  }
+
+  /** The company's own setup answers. Organisation is the tenant itself, so it is read by its id. */
+  async profile(orgId: string): Promise<CompanyProfileDto> {
+    const o = await this.prisma.organisation.findUniqueOrThrow({ where: { id: orgId }, select: { exporterType: true, usualOrderQty: true, largestOrderQty: true, buyerCount: true, workshopCount: true } });
+    return { ...o, exporterType: o.exporterType as ExporterType | null };
   }
 
   async customers(orgId: string): Promise<CustomerOption[]> {
@@ -55,10 +61,11 @@ export class OrdersService {
         orgId, customerId: b.customerId, code, buyerPoNo: b.buyerPoNo, incoterm: b.incoterm ?? null, currency: b.currency, totalAmountMinor: total,
         requestedShipDate: b.requestedShipDate ? new Date(b.requestedShipDate) : null, notes: b.notes ?? null,
       } });
+      const own = orderStagesFor((await tx.organisation.findUnique({ where: { id: orgId }, select: { exporterType: true } }))?.exporterType);
       for (const l of b.lines) {
         const line = await tx.orderLine.create({ data: { orgId, orderId: order.id, description: l.description, sku: l.sku ?? null, quantity: l.quantity, unitPriceMinor: BigInt(l.unitPriceMinor) } });
         const stages: { id: string; seq: number }[] = [];
-        for (const [i, s] of (l.stages ?? DEFAULT_ORDER_STAGES).entries()) {
+        for (const [i, s] of (l.stages ?? own).entries()) {
           stages.push(await tx.orderStage.create({ data: { orgId, orderLineId: line.id, seq: i + 1, code: s.code, nameEn: s.nameEn, nameUr: s.nameUr ?? null, type: s.type } }));
         }
         // F-ORD-03: the lot quantities add up to the line quantity; the last lot takes what is left.
