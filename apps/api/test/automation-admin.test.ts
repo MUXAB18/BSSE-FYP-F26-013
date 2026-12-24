@@ -125,3 +125,22 @@ describe("an account kept to the automation console", () => {
     expect((await me("bob")).automationOnly).toBe(false);
   });
 });
+
+describe("the live change stamp", () => {
+  let r: Awaited<ReturnType<typeof rig>>;
+  beforeAll(async () => { r = await rig({ automationAdmins: ["admin@example.test", "bob@example.test"] }); await resetDb(r.prisma); });
+  afterAll(() => close(r));
+
+  it("changes when this company's automation changes, not another's, and is refused for a company you are not in", async () => {
+    const onboard = async (token: string, orgName: string) => (await r.c.call("POST", "/v1/auth/onboard", { token, body: { orgName } })).json().organisation.id as string;
+    const mine = await onboard("tok-root", "Stamp Co"), theirs = await onboard("tok-bob", "Other Co");
+    const stamp = async () => ((await r.c.call("GET", "/v1/automation-stamp", { token: "tok-root", org: mine })).json() as { v: string }).v;
+    const before = await stamp();
+    expect(await stamp()).toBe(before);
+    expect((await r.c.call("POST", "/v1/workflows", { token: "tok-bob", org: theirs, body: { name: "Theirs" } })).statusCode).toBe(201);
+    expect(await stamp()).toBe(before);
+    expect((await r.c.call("POST", "/v1/workflows", { token: "tok-root", org: mine, body: { name: "Mine" } })).statusCode).toBe(201);
+    expect(await stamp()).not.toBe(before);
+    expect((await r.c.call("GET", "/v1/automation-stamp", { token: "tok-root", org: theirs })).statusCode).toBe(403);
+  });
+});

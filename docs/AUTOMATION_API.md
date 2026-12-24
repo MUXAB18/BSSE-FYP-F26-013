@@ -201,3 +201,9 @@ Full description: [TEMPLATES.md](TEMPLATES.md). `GET /v1/workflow-templates` als
 ## 13. Delivery promise (Chunk 15)
 
 Operations `sialtrace.delivery.affected_orders`, `.recalculate`, `.request_review` and `.publish_update` appear in `GET /v1/node-types` (see [CONNECTORS.md](CONNECTORS.md) section 6). `GET /v1/workflow-templates` lists seven more built-ins (see [TEMPLATES.md](TEMPLATES.md) section 9). `GET /v1/event-catalog` lists two new events, `vendor.capacity_changed` and `order.quantity_changed`. The routes that act on orders are in [API.md](API.md#delivery-promise-chunk-15). A running worker must be restarted to load the new operations.
+
+## Live updates
+
+`GET /v1/automation-stamp` (`workflows.read`, administrator) answers `{ v }`, a short hash that changes when the company's workflows, runs, jobs, approvals, events or dead letters change. It carries no data.
+
+The web app serves a WebSocket at `/api/live` (Vercel only). The client sends `{ token, org }` (its Clerk session token) on open and every 40 s; the server checks the stamp every 4 s and sends `{ type: "stamp", v }` when it differs. Screens that poll then reload, and slow their timers while connected. Without WebSockets (local development) they keep polling as before.

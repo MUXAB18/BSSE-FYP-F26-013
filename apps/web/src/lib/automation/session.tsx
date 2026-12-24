@@ -1,7 +1,8 @@
 "use client";
 
 import { useAuth, useClerk } from "@clerk/nextjs";
-import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode, useRef } from "react";
+import { connectLive } from "./live";
 import { api, ApiError, orgStore } from "./api";
 import { roleCan, type Permission } from "./permissions";
 import type { Me } from "./types";
@@ -38,7 +39,7 @@ export const useSession = () => {
  * Clerk session belongs to and what they may do here. Nothing is shown for a signed-out visitor except the sign-in.
  */
 export function SessionProvider({ children }: { children: ReactNode }) {
-  const { isLoaded, isSignedIn, userId } = useAuth();
+  const { isLoaded, isSignedIn, userId, getToken } = useAuth();
   const clerk = useClerk();
   // The answer is kept with the Clerk user it was for, so a different person signing in never sees the last person's company.
   const [fetched, setFetched] = useState<{ user: string; r: Fetched } | null>(null);
@@ -74,6 +75,12 @@ export function SessionProvider({ children }: { children: ReactNode }) {
     () => (!isLoaded ? { phase: "loading" } : !isSignedIn ? { phase: "signed-out" } : fetched && fetched.user === userId ? fetched.r : { phase: "loading" }),
     [isLoaded, isSignedIn, userId, fetched],
   );
+
+  // Live updates for the chosen company, while the console is usable.
+  const liveOrg = state.phase === "ready" ? state.orgId : null;
+  const tokenRef = useRef(getToken);
+  useEffect(() => { tokenRef.current = getToken; }, [getToken]);
+  useEffect(() => (liveOrg ? connectLive(liveOrg, () => tokenRef.current()) : undefined), [liveOrg]);
 
   const value = useMemo<Session>(() => {
     const m = state.phase === "ready" ? state.me.memberships.find((x) => x.orgId === state.orgId) : undefined;

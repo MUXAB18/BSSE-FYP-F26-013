@@ -331,3 +331,10 @@
 - **Decision:** on Vercel the NestJS API is served from inside `apps/web` and the workers run in short bursts. `apps/api` and `apps/worker` keep their code and can still run as their own processes (set `API_URL`). The browser code still never touches the database.
 - **Why:** the owner wants one monorepo with one deployment and no second hosting account for a final year project.
 - **Trade-off:** timed work is not exact, long jobs are limited by the function time limit, and live updates fall back to polling.
+
+### ADR-047: Live updates for the automation console over a WebSocket
+
+- **Date:** 2026-12-24
+- **Decision:** `apps/web` serves `/api/live` with `upgradeWebSocket` from `@vercel/functions`. The server compares a small per-company stamp every few seconds and the browser reloads only when it changes. Timers stay as the backup. Webhooks were not an option: they cannot reach a browser.
+- **Why:** the owner asked for live activity and fewer repeated requests. This needs no new database triggers and no second host.
+- **Trade-off:** an open tab keeps a function running; updates are up to about 4 seconds late; the check is still a few database queries; local development has no socket. It does not make the first page load faster.

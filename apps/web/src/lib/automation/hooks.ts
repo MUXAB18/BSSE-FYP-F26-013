@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { api, ApiError, queryString } from "./api";
+import { onChange, pollEvery, useLive } from "./live";
 import type { Page } from "./types";
 
 type Query = Record<string, string | number | boolean | undefined | null>;
@@ -32,11 +33,14 @@ export function useQuery<T>(path: string | null, query?: Query, o: { poll?: numb
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key, tick]);
 
+  // A screen that asks to be kept fresh reloads when the server says something changed, and on a timer as the backup.
+  const every = pollEvery(o.poll, useLive());
+  useEffect(() => (o.poll && key !== null ? onChange(reload) : undefined), [o.poll, key, reload]);
   useEffect(() => {
-    if (!o.poll || key === null) return;
-    const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, o.poll);
+    if (!every || key === null) return;
+    const t = setInterval(() => { if (document.visibilityState === "visible") reload(); }, every);
     return () => clearInterval(t);
-  }, [o.poll, key, reload]);
+  }, [every, key, reload]);
 
   const fresh = state.key === key;
   return { data: fresh ? state.data : null, error: fresh ? state.error : null, loading: key !== null && !fresh, refreshing: key !== null && (!fresh || state.tick !== tick), reload };
