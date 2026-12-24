@@ -48,6 +48,13 @@ export function Invoice({ id }: { id: string }) {
     ...m.receipts.map((r) => ({ at: r.receivedAt, text: `${money(r.amountMinor, cur)} received${r.reference ? `, ref ${r.reference}` : ""}`, icon: CircleDollarSign })),
   ].sort((a, b) => a.at.localeCompare(b.at));
   const receipt = receiptMessage(order, m, { code, from: "Exora Exports", contact: contact?.name, owedMinor: owed, money: (x) => money(x, cur), date: fmtDate });
+  const receiptDoc = {
+    number: code, issued: fmtDate(paidOn?.receivedAt ?? TODAY), from: { name: "Exora Exports", place: "Sialkot, Pakistan" },
+    to: { name: buyerName(order.buyerId), contact: contact?.name, address: [buyer?.address, buyer?.city, buyer?.country].filter(Boolean).join(", ") },
+    order: { code: order.code, po: order.buyerPoNo, description: order.description }, label: m.label,
+    payments: m.receipts.map((r) => ({ date: fmtDate(r.receivedAt), reference: r.reference && r.reference !== "Marked as paid" ? r.reference : "-", amount: money(r.amountMinor, cur) })),
+    total: money(got, cur), due: money(owed, cur), paidInFull: owed === 0,
+  };
   const copy = () => { navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }); };
   return (
     <>
@@ -103,7 +110,7 @@ export function Invoice({ id }: { id: string }) {
             <ol className="mt-4 space-y-4">{timeline.map((t, i) => <li key={i} className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken"><t.icon size={14} aria-hidden /></span><span><span className="block text-[13px] font-semibold">{t.text}</span><span className="text-[11px] text-muted">{fmtDate(t.at)}</span></span></li>)}</ol></section>
         </aside>
       </div>
-      {sharing && receipt && <ShareReceipt {...receipt} email={contact?.email || buyer?.contactEmail} phone={contact?.phone} onClose={() => setSharing(false)} />}
+      {sharing && receipt && <ShareReceipt {...receipt} doc={receiptDoc} email={contact?.email || buyer?.contactEmail} phone={contact?.phone} onClose={() => setSharing(false)} />}
       {pay && <ReceiptModal order={order} milestone={m} onClose={() => setPay(false)} />}
     </>
   );
