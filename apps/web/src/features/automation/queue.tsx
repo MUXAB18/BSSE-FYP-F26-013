@@ -12,6 +12,7 @@ import type { DeadLetterRow, JobRow, Queue, WorkerRow, Workers } from "@/lib/aut
 
 /** Queue and workers, refreshed every few seconds from the database: jobs by state, how long the oldest has waited, who is working, and what died. */
 export function QueuePage() {
+  const live = useLive();
   const { can } = useSession();
   const allowed = can("operations.read");
   const queue = useQuery<Queue>(allowed ? "/queue" : null, undefined, { poll: 5000 }), workers = useQuery<Workers>(allowed ? "/workers" : null, undefined, { poll: 5000 });
@@ -21,7 +22,7 @@ export function QueuePage() {
   if (!allowed) return (<><PageHeader title="Queue & workers" /><Panel><EmptyState title="Your role cannot see the queue">Ask a company owner or manager for access.</EmptyState></Panel></>);
   return (
     <>
-      <PageHeader title="Queue & workers" sub={refreshing ? "Updating…" : q ? `Updated ${relative(q.at)} · refreshes every 5 s` : undefined} />
+      <PageHeader title="Queue & workers" sub={refreshing ? "Updating…" : q ? `Updated ${relative(q.at)} · ${live ? "updates when something changes" : "refreshes every 5 s"}` : undefined} />
       {queue.error && !q ? <Panel><ErrorState error={queue.error} onRetry={queue.reload} /></Panel> : (
         <section aria-label="Queue" className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
           {!q ? Array.from({ length: 6 }, (_, i) => <StatSkeleton key={i} />) : <>
