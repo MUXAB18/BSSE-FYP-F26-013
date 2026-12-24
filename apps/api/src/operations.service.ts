@@ -69,7 +69,8 @@ export class OperationsService {
       return { id: w.id, status: alive ? w.status : w.status === "RUNNING" || w.status === "STARTING" || w.status === "DRAINING" ? "UNRESPONSIVE" : w.status, alive, concurrency: w.concurrency, inFlight: w.inFlight, claimedTotal: Number(w.claimedTotal), succeededTotal: Number(w.succeededTotal), failedTotal: Number(w.failedTotal), kinds: w.kinds, version: w.version, startedAt: iso(w.startedAt), lastHeartbeatAt: iso(w.lastHeartbeatAt), heartbeatAgeMs: age, lastError: w.lastError };
     });
     const live = items.filter((w) => w.alive);
-    return { summary: { alive: live.length, total: items.length, capacity: live.reduce((n, w) => n + w.concurrency, 0), inFlight: live.reduce((n, w) => n + w.inFlight, 0) }, items };
+    // The short-run row records past bursts; it is not a worker that could be up or down.
+    return { summary: { alive: live.length, total: items.filter((w) => w.id !== "short-runs").length, capacity: live.reduce((n, w) => n + w.concurrency, 0), inFlight: live.reduce((n, w) => n + w.inFlight, 0) }, items };
   }
 
   // ------------------------------------------------------------------------------------------------ events

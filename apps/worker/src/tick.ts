@@ -14,6 +14,7 @@ import { EmailDispatcher } from "./email/dispatcher";
 import { scheduleHealthChecks } from "./email/health";
 import { MemoryQueue } from "./queue/memory";
 import { relayOutbox } from "./relay";
+import { recordShortRun } from "./short-run";
 
 /**
  * One short burst of everything the two long-running workers do, for hosts that cannot keep a process alive (Vercel).
@@ -48,7 +49,8 @@ let built: ReturnType<typeof build> | undefined;
 
 export async function tick(o: TickOptions = {}): Promise<TickResult> {
   const w = await (built ??= build().catch((e) => { built = undefined; throw e; }));
-  const end = Date.now() + (o.budgetMs ?? 25_000);
+  const startedAt = new Date(), end = startedAt.getTime() + (o.budgetMs ?? 25_000);
+  const before = w.runtime.health();
   const out: TickResult = { rounds: 0, jobs: 0, started: 0, agentRuns: 0, errors: [] };
   const step = async <T>(name: string, run: () => Promise<T>): Promise<T | null> => {
     try { return await run(); }
@@ -83,5 +85,8 @@ export async function tick(o: TickOptions = {}): Promise<TickResult> {
 
   // Rebuilding reports is the slowest job, so it goes last and only if there is time left.
   if (o.housekeeping && Date.now() < end) await step("analytics", () => w.analytics.refreshAll({ days: 3 }));
+
+  const after = w.runtime.health();
+  await step("record run", () => recordShortRun(w.prisma, { startedAt, jobs: out.jobs, succeeded: after.succeeded - before.succeeded, failed: after.failed - before.failed, kinds: after.kinds, error: out.errors[0] }));
   return out;
 }

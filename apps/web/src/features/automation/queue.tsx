@@ -37,7 +37,7 @@ export function QueuePage() {
         </section>
       )}
 
-      <Panel flush title="Workers" sub={workers.data ? `${workers.data.summary.alive} of ${workers.data.summary.total} reporting · ${workers.data.summary.inFlight} of ${workers.data.summary.capacity} slots busy. Workers serve every company, so this is platform-wide.` : "Platform-wide: workers serve every company"} className="mt-4">
+      <Panel flush title="Workers" sub={workers.data ? lastShortRun(workers.data) ?? `${workers.data.summary.alive} of ${workers.data.summary.total} reporting · ${workers.data.summary.inFlight} of ${workers.data.summary.capacity} slots busy. Workers serve every company, so this is platform-wide.` : "Platform-wide: workers serve every company"} className="mt-4">
         <WorkerTable q={workers} />
       </Panel>
 
@@ -49,13 +49,20 @@ export function QueuePage() {
   );
 }
 
+/** On a host with no always-on worker, the panel says when work last ran instead of counting workers. */
+function lastShortRun(w: Workers): string | null {
+  const run = w.summary.total === 0 ? w.items.find((x) => x.id === "short-runs") : undefined;
+  if (!run?.lastHeartbeatAt) return null;
+  return `No always-on worker. Last short run ${relative(run.lastHeartbeatAt)}: ${count(run.claimedTotal)} job${run.claimedTotal === 1 ? "" : "s"}, ${count(run.failedTotal)} failed. The row below shows that run.`;
+}
+
 function WorkerTable({ q }: { q: ReturnType<typeof useQuery<Workers>> }) {
   const cols: Column<WorkerRow>[] = [
     { key: "id", header: "Worker", cell: (w) => <span className="font-mono text-[13px]" title={w.id}>{w.id.slice(-22)}</span> },
-    { key: "status", header: "Status", cell: (w) => <StatusBadge status={w.status} /> },
+    { key: "status", header: "Status", cell: (w) => <StatusBadge status={w.status} label={w.id === "short-runs" ? "Short run" : undefined} /> },
     { key: "load", header: "Load", cell: (w) => <span className="tabular-nums">{w.inFlight}/{w.concurrency}</span> },
     { key: "done", header: "Done / failed", hideBelow: "md", cell: (w) => <span className="tabular-nums">{count(w.succeededTotal)} / <span className={w.failedTotal ? "text-danger-ink" : ""}>{count(w.failedTotal)}</span></span> },
-    { key: "hb", header: "Heartbeat", cell: (w) => <span className={w.alive ? "" : "text-danger-ink"} title={dateTime(w.lastHeartbeatAt)}>{relative(w.lastHeartbeatAt)}</span> },
+    { key: "hb", header: "Heartbeat", cell: (w) => <span className={w.alive || w.id === "short-runs" ? "" : "text-danger-ink"} title={dateTime(w.lastHeartbeatAt)}>{relative(w.lastHeartbeatAt)}</span> },
     { key: "up", header: "Started", hideBelow: "lg", cell: (w) => relative(w.startedAt) },
     { key: "err", header: "Last error", hideBelow: "lg", cell: (w) => (w.lastError ? <span className="block max-w-[220px] truncate text-danger-ink" title={w.lastError}>{w.lastError}</span> : <span className="text-muted">{dash}</span>) },
   ];

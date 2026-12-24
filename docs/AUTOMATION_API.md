@@ -207,3 +207,5 @@ Operations `sialtrace.delivery.affected_orders`, `.recalculate`, `.request_revie
 `GET /v1/automation-stamp` (`workflows.read`, administrator) answers `{ v }`, a short hash that changes when the company's workflows, runs, jobs, approvals, events or dead letters change. It carries no data.
 
 The web app serves a WebSocket at `/api/live` (Vercel only). The client sends `{ token, org }` (its Clerk session token) on open and every 40 s; the server checks the stamp every 4 s and sends `{ type: "stamp", v }` when it differs. Screens that poll then reload, and slow their timers while connected. Without WebSockets (local development) they keep polling as before.
+
+On a host with no always-on worker, each short burst writes one `automation_workers` row, `short-runs` (status `STOPPED`), holding that run's job counts and time. It is not counted in the worker summary.

@@ -123,7 +123,7 @@ export function Overview() {
                   <ul className="px-5 pb-3">{workers.data.items.slice(0, 5).map((w) => (
                     <li key={w.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
                       <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{w.id.slice(0, 18)}</span>
-                      <StatusBadge status={w.status} />
+                      <StatusBadge status={w.status} label={w.id === "short-runs" ? "Short run" : undefined} />
                       <span className="w-24 text-right text-[13px] text-muted">{relative(w.lastHeartbeatAt)}</span>
                     </li>))}</ul>
                 )}
