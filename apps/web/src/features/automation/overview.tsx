@@ -69,7 +69,7 @@ export function Overview() {
             <section aria-label="Operations" className="mt-3 grid grid-cols-2 gap-3 md:grid-cols-4">
               {queue.error && !queue.data ? <div className="col-span-full rounded-card bg-surface"><ErrorState compact error={queue.error} onRetry={queue.reload} /></div> : !queue.data || !workers.data ? Array.from({ length: 4 }, (_, i) => <StatSkeleton key={i} />) : <>
                 <Stat icon={ServerCog} href="/automation/queue" label="Queue depth" value={count(depth)} note={queue.data.oldestWaitingMs ? `oldest waiting ${duration(queue.data.oldestWaitingMs)}` : "nothing waiting"} tone={queue.data.oldestWaitingMs > 60_000 ? "warn" : undefined} />
-                <Stat icon={Cpu} href="/automation/queue" label="Active workers" value={`${workers.data.summary.alive}/${workers.data.summary.total}`} note={`${workers.data.summary.inFlight} of ${workers.data.summary.capacity} slots busy`} tone={workers.data.summary.alive === 0 ? "danger" : undefined} />
+                <Stat icon={Cpu} href="/automation/queue" label="Active workers" value={`${workers.data.summary.alive}/${workers.data.summary.total}`} note={`${workers.data.summary.inFlight} of ${workers.data.summary.capacity} slots busy`} tone={workers.data.summary.total > 0 && workers.data.summary.alive === 0 ? "danger" : undefined} />
                 <Stat icon={ArchiveX} href="/automation/queue" label="Dead letters" value={count(queue.data.unresolvedDeadLetters)} note="unresolved" tone={queue.data.unresolvedDeadLetters ? "danger" : undefined} />
                 <Stat icon={RotateCw} href="/automation/queue" label="Retrying jobs" value={count(queue.data.retryingJobs)} tone={queue.data.retryingJobs ? "warn" : undefined} />
               </>}
@@ -119,7 +119,7 @@ export function Overview() {
             </Panel>
             {ops && (
               <Panel flush title="Worker health" action={<Link href="/automation/queue" className="text-[13px] font-semibold hover:underline">Queue &amp; workers</Link>}>
-                {workers.error && !workers.data ? <ErrorState compact error={workers.error} onRetry={workers.reload} /> : !workers.data ? <SkeletonRows rows={3} cols={3} /> : !workers.data.items.length ? <Empty title="No workers have reported">Start a worker (npm run dev:flow-worker) and it appears here within seconds.</Empty> : (
+                {workers.error && !workers.data ? <ErrorState compact error={workers.error} onRetry={workers.reload} /> : !workers.data ? <SkeletonRows rows={3} cols={3} /> : !workers.data.items.length ? <Empty title="No always-on worker">The live site runs work in short bursts. On your computer, start a worker with npm run dev:flow-worker.</Empty> : (
                   <ul className="px-5 pb-3">{workers.data.items.slice(0, 5).map((w) => (
                     <li key={w.id} className="flex items-center gap-3 border-t border-line py-2.5 first:border-t-0">
                       <span className="min-w-0 flex-1 truncate font-mono text-[13px]">{w.id.slice(0, 18)}</span>

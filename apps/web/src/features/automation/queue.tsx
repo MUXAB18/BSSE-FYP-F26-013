@@ -58,7 +58,7 @@ function WorkerTable({ q }: { q: ReturnType<typeof useQuery<Workers>> }) {
     { key: "err", header: "Last error", hideBelow: "lg", cell: (w) => (w.lastError ? <span className="block max-w-[220px] truncate text-danger-ink" title={w.lastError}>{w.lastError}</span> : <span className="text-muted">{dash}</span>) },
   ];
   return <DataTable caption="Workers" columns={cols} rowKey={(w) => w.id} rows={{ items: q.data?.items ?? [], loading: q.loading, error: q.error, reload: q.reload }}
-    empty={<EmptyState title="No workers have reported">Start a worker with <code className="font-mono">npm run dev:flow-worker</code>. Work waits in the queue until one does.</EmptyState>} />;
+    empty={<EmptyState title="No always-on worker">On the live site, work runs in short bursts right after a change and when the timer calls, so there is nothing to start. On your computer, start one with <code className="font-mono">npm run dev:flow-worker</code>.</EmptyState>} />;
 }
 
 const JOB_STATUS: [string, string][] = [["", "Any state"], ["QUEUED", "Queued"], ["RUNNING", "Running"], ["RETRYING", "Retrying"], ["COMPLETED", "Completed"], ["DEAD", "Failed (dead)"], ["CANCELLED", "Cancelled"]];
