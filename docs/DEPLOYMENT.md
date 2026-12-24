@@ -139,3 +139,7 @@ The thresholds are in `apps/api/src/health.service.ts` (`DEFAULT_THRESHOLDS`) an
 ## Database changes on the live site
 
 Vercel does not apply migrations. After a change that adds a folder under `packages/db/prisma/migrations`, apply it to the live database **before** pushing the code that needs it: `cd packages/db && npx prisma migrate status`, then `npx prisma migrate deploy` (uses `DIRECT_URL`; check the Datasource line first). Skipping this broke every signed-in page on 2026-12-24.
+
+## Where the server runs
+
+`apps/web/vercel.json` pins the Vercel functions to `sin1` (Singapore), next to the Neon database (`ap-southeast-1`). Without it they run in `iad1` (US East) and every database query crosses the world, which made the automation screens very slow. If the database moves, move this with it.
