@@ -11,7 +11,7 @@ import type { Order } from "@/lib/types";
 const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 
 /** Opens the browser's print dialog for the message alone. "Save as PDF" is in that dialog. */
-function printReport(subject: string, body: string) {
+export function printReport(subject: string, body: string) {
   const f = document.createElement("iframe");
   f.setAttribute("aria-hidden", "true");
   f.style.cssText = "position:fixed;right:0;bottom:0;width:0;height:0;border:0";
