@@ -4,6 +4,7 @@ import { useState, type FormEvent } from "react";
 import { DataTable, EmptyState, ErrorState, RowMenu, SelectField, Stat, StatSkeleton, StatusBadge, Toolbar, type Column } from "@/components/automation/kit";
 import { Button, Field, Modal, PageHeader, Panel, Tabs } from "@/components/ui";
 import { api } from "@/lib/automation/api";
+import { useLive } from "@/lib/automation/live";
 import { count, dash, dateTime, duration, relative, shortId } from "@/lib/automation/format";
 import { errorText, useCursorList, useQuery } from "@/lib/automation/hooks";
 import { useSession } from "@/lib/automation/session";
