@@ -23,6 +23,8 @@ Redis is **optional**: the flow worker and trigger service need none (the queue 
 
 Names only; never commit values. `.env.example` is the master list.
 
+The table below is for the separate-processes layout.
+
 | Variable | Used by | Production rule |
 |---|---|---|
 | `DATABASE_URL` | api, workers | Neon **pooled** string (host contains `-pooler`) |
@@ -41,9 +43,28 @@ Names only; never commit values. `.env.example` is the master list.
 | `NODE_ENV=production` | all | Turns off dev defaults (admin email default, private SMTP hosts) |
 | `TEST_DATABASE_URL` | tests only | Must be a local `*_test` database: tests wipe it. **Never point it at Neon** |
 
-### Web app on Vercel
+### One app on Vercel (frontend, backend and workers)
 
-The project's root directory is `apps/web`, so the install covers the web workspace only; `scripts/postinstall.mjs` skips the Prisma client there. A Vercel build stops unless `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY` and `CLERK_SECRET_KEY` are set (without them every page answers 500), so the last good deployment stays up. `API_URL` (the API's public address ending in `/v1`) is also needed for live data and the automation console. A commit that Vercel reports as "Skipped - Not affected" was not built.
+With `API_URL` unset, a Vercel deployment runs the NestJS API inside the Next.js app: the screens reach it directly and everyone else (the mobile app, sign-in callbacks, webhooks) uses `https://<site>/api/v1`. The workers run in short bursts (`apps/worker/src/tick.ts`): straight after a successful write, and when `/api/cron/tick` is called by `.github/workflows/tick.yml`.
+
+Set in the Vercel project (never commit values):
+
+| Variable | Note |
+|---|---|
+| `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` | A Vercel build stops without them |
+| `DATABASE_URL` | Neon **pooled** address |
+| `JWT_SECRET`, `ENCRYPTION_KEY`, `CRON_SECRET` | Random. `openssl rand -base64 48`, `-base64 32`, `-hex 24` |
+| `AUTOMATION_ADMINS` | Without it nobody can use automation |
+| `PROVIDERS=fake` | Needed for message delivery to run at all; nothing is really sent |
+| `AUTH_LEGACY=1` | Only if the mobile app must sign in: it uses email and password, which is off in production otherwise |
+
+In GitHub: repository variable `APP_URL` and secret `CRON_SECRET` (same value). For the mobile app: `EXPO_PUBLIC_API_URL=https://<site>/api`.
+
+Run migrations from your own machine or CI (section 3); the deployment does not run them.
+
+Limits of this mode: schedules, retries and expiries wait for the next burst (GitHub may start one late); a schedule set to skip late runs can skip; live email updates fall back to polling; a single step longer than the function time limit (60 s) is retried later and may never finish; the ops health check reports no registered worker. For exact timing or long jobs, run the workers as processes (section 1) and point them at the same database.
+
+A commit that Vercel reports as "Skipped - Not affected" was not built.
 
 ## 3. Database migrations
 

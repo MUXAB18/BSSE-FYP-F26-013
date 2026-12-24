@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { API, setTokens } from "@/lib/session";
+import { apiFetch } from "@/lib/server/api";
+import { setTokens } from "@/lib/session";
 
 const body = z.object({ email: z.string().trim().email().max(254), password: z.string().min(1).max(128), keep: z.boolean().optional() }).strict();
 
@@ -13,7 +14,7 @@ export async function POST(req: Request) {
   const { email, password, keep } = parsed.data;
   let res: Response;
   try {
-    res = await fetch(`${API}/auth/login`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }), cache: "no-store", signal: AbortSignal.timeout(8000) });
+    res = await apiFetch("/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, password }), signal: AbortSignal.timeout(8000) });
   } catch {
     return Response.json({ error: "Cannot reach the Exora server. Start the API, or open the demo workspace.", offline: true }, { status: 503 });
   }

@@ -26,7 +26,7 @@ The app-level files `apps/web/AGENTS.md` (Next.js) and `apps/mobile/AGENTS.md` (
 ## 2. Stack (decided)
 
 - npm workspaces monorepo: `apps/*`, `packages/*`.
-- `apps/web`: Next.js 16 (App Router) + Tailwind 4. Exporter, buyer and admin UIs. It talks to the API and never accesses the DB directly.
+- `apps/web`: Next.js 16 (App Router) + Tailwind 4. Exporter, buyer and admin UIs. It talks to the API and never accesses the DB directly. On Vercel the API and worker bursts run inside this app (ADR-046).
 - `apps/mobile`: **React Native + Expo (SDK 58), run in Expo Go**, Expo Router in `src/app/`. Worker/vendor app.
 - `apps/api` *(started)*: NestJS (Fastify) REST. Auth, team and invites, reports, deliveries and channels so far. `apps/worker` *(started)*: outbox relay, BullMQ adapter, fake providers. Run both with `tsx` (no build step yet).
 - `packages/db` *(started)*: **Prisma 7** with the pg driver adapter. `schema.prisma` + `prisma/migrations/` are the database source of truth.

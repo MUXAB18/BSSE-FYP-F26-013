@@ -7,8 +7,9 @@ import { useAuth } from '@/features/auth/auth-context';
 import { api, ApiError, NetworkError } from '@/lib/api';
 import { LocalDb } from '@/lib/db';
 import { settle, toBatches, withPending, newTaskIds, type CommandResult, type OutboxRow, type Photo, type QueuedCommand, type Task } from '@/lib/sync-logic';
+import type { ISSUE_KINDS } from '@exora/shared';
 
-export type IssueKind = 'material' | 'machine' | 'quality' | 'other';
+export type IssueKind = (typeof ISSUE_KINDS)[number];
 
 interface Sync {
   ready: boolean;

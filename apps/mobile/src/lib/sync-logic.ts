@@ -1,6 +1,8 @@
 /** Pure rules of the offline queue (F-WRK-04). Kept free of React and SQLite so they can be tested on their own. */
 
-export type CommandType = 'progress.record' | 'stage.complete' | 'issue.report';
+import type { SyncCommand } from '@exora/shared';
+
+export type CommandType = SyncCommand['type'];
 export interface Photo { id: string; mime: 'image/jpeg'; base64: string }
 
 export interface QueuedCommand {

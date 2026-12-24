@@ -324,3 +324,10 @@
 - **Context:** the phone app serves vendors and workers, exporter staff and the exporter's clients. The API had tables for orders and lots but no routes. `/files/presign` and phone OTP do not exist.
 - **Decision:** one app, three entries (vendor, exporter, client) over the existing email sign-in; the role in the chosen company decides the area, and the API still checks every call. Writes go through `POST /v1/mobile/sync/push`: commands are independent, idempotent by key, and applied in a transaction that locks the lot stage. Photos are shrunk on the phone and sent as base64 inside the command (≤ 512 KB), stored in `stored_files`, until a presigned-upload route exists. The client view is a field-by-field allow-list. Vendor, section and customer links live on `memberships`.
 - **Consequences:** a batch carrying photos is large, so the route's body limit is 7.5 MB and the phone sends photo commands in small batches. Linking people to vendors, sections and customers needs an admin screen later.
+
+### ADR-046: One Next.js deployment for the screens, the API and the workers
+
+- **Date:** 2026-12-24
+- **Decision:** on Vercel the NestJS API is served from inside `apps/web` and the workers run in short bursts. `apps/api` and `apps/worker` keep their code and can still run as their own processes (set `API_URL`). The browser code still never touches the database.
+- **Why:** the owner wants one monorepo with one deployment and no second hosting account for a final year project.
+- **Trade-off:** timed work is not exact, long jobs are limited by the function time limit, and live updates fall back to polling.

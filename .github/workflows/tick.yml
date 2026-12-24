@@ -1,0 +1,22 @@
+# The clock for the single-app deployment: Vercel cannot keep a worker running, so this calls the app to run due schedules,
+# retries and expiries. Set the repository variable APP_URL (e.g. https://exoratrade.vercel.app) and the secret CRON_SECRET
+# (the same value as in Vercel). GitHub may start scheduled runs some minutes late.
+name: tick
+on:
+  schedule:
+    - cron: "*/5 * * * *"
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: tick
+jobs:
+  tick:
+    if: vars.APP_URL != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Run due work
+        env:
+          APP_URL: ${{ vars.APP_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: curl --fail-with-body --silent --show-error --max-time 90 -H "Authorization: Bearer $CRON_SECRET" "$APP_URL/api/cron/tick"

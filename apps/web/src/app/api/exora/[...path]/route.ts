@@ -1,5 +1,5 @@
 import { auth } from "@clerk/nextjs/server";
-import { API } from "@/lib/session";
+import { apiFetch } from "@/lib/server/api";
 
 /**
  * The automation screens call the Exora API through here. The browser never holds an API token: this route (server side) asks Clerk for the
@@ -20,9 +20,9 @@ async function forward(req: Request, ctx: { params: Promise<{ path: string[] }> 
   const org = req.headers.get("x-org-id");
   if (org && !UUID.test(org)) return problem(400, "The company id is not valid");
   const body = req.method === "GET" || req.method === "DELETE" ? "" : await req.text();
-  const url = `${API}/${path.map(encodeURIComponent).join("/")}${new URL(req.url).search}`;
-  const send = (access: string) => fetch(url, {
-    method: req.method, cache: "no-store", signal: AbortSignal.timeout(25_000), body: body || undefined,
+  const url = `/${path.map(encodeURIComponent).join("/")}${new URL(req.url).search}`;
+  const send = (access: string) => apiFetch(url, {
+    method: req.method, signal: AbortSignal.timeout(25_000), body: body || undefined,
     headers: { authorization: `Bearer ${access}`, ...(org ? { "x-org-id": org } : {}), ...(body ? { "content-type": "application/json" } : {}), "user-agent": req.headers.get("user-agent") ?? "exora-web" },
   });
 
@@ -36,4 +36,5 @@ async function forward(req: Request, ctx: { params: Promise<{ path: string[] }> 
   if (type) out.set("content-type", type);
   return new Response(res.status === 204 ? null : res.body, { status: res.status, headers: out });
 }
+export const maxDuration = 60;
 export { forward as GET, forward as POST, forward as PUT, forward as PATCH, forward as DELETE };
