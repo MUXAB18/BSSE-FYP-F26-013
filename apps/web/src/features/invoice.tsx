@@ -47,13 +47,13 @@ export function Invoice({ id }: { id: string }) {
     ...(m.dueDate ? [{ at: m.dueDate, text: `${m.label} due${m.beforeShipment ? " before shipping" : ""}`, icon: Send }] : []),
     ...m.receipts.map((r) => ({ at: r.receivedAt, text: `${money(r.amountMinor, cur)} received${r.reference ? `, ref ${r.reference}` : ""}`, icon: CircleDollarSign })),
   ].sort((a, b) => a.at.localeCompare(b.at));
-  const receipt = receiptMessage(order, m, { code, from: "Exora Exports", contact: contact?.name, owedMinor: owed, money: (x) => money(x, cur), date: fmtDate });
+  const receipt = receiptMessage(order, m, { code, from: "Exora Exports", contact: contact?.name, owedMinor: owed, dueDate: m.dueDate ?? undefined, money: (x) => money(x, cur), date: fmtDate });
   const receiptDoc = {
     number: code, issued: fmtDate(paidOn?.receivedAt ?? TODAY), from: { name: "Exora Exports", place: "Sialkot, Pakistan" },
     to: { name: buyerName(order.buyerId), contact: contact?.name, address: [buyer?.address, buyer?.city, buyer?.country].filter(Boolean).join(", ") },
     order: { code: order.code, po: order.buyerPoNo, description: order.description }, label: m.label,
     payments: m.receipts.map((r) => ({ date: fmtDate(r.receivedAt), reference: r.reference && r.reference !== "Marked as paid" ? r.reference : "-", amount: money(r.amountMinor, cur) })),
-    total: money(got, cur), due: money(owed, cur), paidInFull: owed === 0,
+    total: money(got, cur), due: money(owed, cur), paidInFull: owed === 0, dueDate: m.dueDate ? fmtDate(m.dueDate) : undefined,
   };
   const copy = () => { navigator.clipboard?.writeText(window.location.href).then(() => { setCopied(true); setTimeout(() => setCopied(false), 1600); }); };
   return (
@@ -103,14 +103,14 @@ export function Invoice({ id }: { id: string }) {
             <div role="meter" aria-label="Paid" aria-valuenow={m.amountMinor ? Math.round((got / m.amountMinor) * 100) : 0} aria-valuemin={0} aria-valuemax={100} className="mt-3 h-1.5 overflow-hidden rounded-full bg-fg/10"><div className="h-full rounded-full bg-ok" style={{ width: `${m.amountMinor ? (got / m.amountMinor) * 100 : 0}%` }} /></div>
             <p className="mt-1.5 flex justify-between text-[11px] text-muted"><span className="font-semibold text-ok-ink">{money(got, cur)} paid</span><span>{left === null ? "No due date" : owed === 0 ? "Done" : left >= 0 ? `${left} days left` : `${-left} days late`}</span></p>
             <div className="mt-4 grid gap-2">{owed > 0 ? <Button variant="primary" onClick={() => act.markPaid(order, m)}><Check size={15} aria-hidden />Mark as paid</Button> : <span className="inline-flex min-h-[42px] items-center justify-center gap-2 rounded-full bg-primary text-sm font-semibold text-on-primary"><Check size={15} aria-hidden />Paid in full</span>}
-              {receipt && <Button onClick={() => setSharing(true)}><Share2 size={15} aria-hidden />Share receipt</Button>}
+              <Button onClick={() => setSharing(true)}><Share2 size={15} aria-hidden />{m.receipts.length ? "Share receipt" : "Share unpaid invoice"}</Button>
               <div className="grid grid-cols-2 gap-2">{owed > 0 ? <Button onClick={() => setPay(true)}><Wallet size={14} aria-hidden />Record payment</Button> : <Button onClick={() => act.markUnpaid(order, m)}><RotateCcw size={14} aria-hidden className="shrink-0" />Mark as unpaid</Button>}<Button onClick={copy}><Copy size={14} aria-hidden />{copied ? "Copied" : "Copy link"}</Button></div></div>
           </section>
           <section aria-labelledby="tl" className="rounded-card bg-surface p-5"><h2 id="tl" className="text-[15px] font-semibold">Timeline</h2>
             <ol className="mt-4 space-y-4">{timeline.map((t, i) => <li key={i} className="flex items-start gap-3"><span className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-sunken"><t.icon size={14} aria-hidden /></span><span><span className="block text-[13px] font-semibold">{t.text}</span><span className="text-[11px] text-muted">{fmtDate(t.at)}</span></span></li>)}</ol></section>
         </aside>
       </div>
-      {sharing && receipt && <ShareReceipt {...receipt} doc={receiptDoc} email={contact?.email || buyer?.contactEmail} phone={contact?.phone} onClose={() => setSharing(false)} />}
+      {sharing && <ShareReceipt {...receipt} doc={receiptDoc} email={contact?.email || buyer?.contactEmail} phone={contact?.phone} onClose={() => setSharing(false)} />}
       {pay && <ReceiptModal order={order} milestone={m} onClose={() => setPay(false)} />}
     </>
   );

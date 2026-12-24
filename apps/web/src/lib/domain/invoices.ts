@@ -26,10 +26,19 @@ export function invoiceMail(o: Order, m: Milestone, to: string, from: string, re
   return `mailto:${to}?subject=${encodeURIComponent(subject)}&body=${encodeURIComponent(body)}`;
 }
 
-/** The words of a payment receipt for the buyer: the order, what has been received and what is still owed. Null until something is paid. */
+/** The words that go with a shared payment document: a receipt once something is paid, otherwise a request for payment that says nothing was received. */
 export function receiptMessage(o: { code: string; buyerPoNo?: string; description: string }, m: { label: string; receipts: { amountMinor: number; receivedAt: string; reference?: string }[] },
-  p: { code: string; from: string; contact?: string; owedMinor: number; money: (minor: number) => string; date: (iso: string) => string }): { subject: string; body: string } | null {
-  if (!m.receipts.length) return null;
+  p: { code: string; from: string; contact?: string; owedMinor: number; dueDate?: string; money: (minor: number) => string; date: (iso: string) => string }): { subject: string; body: string } {
+  if (!m.receipts.length) return {
+    subject: `Payment due ${p.code}, ${p.from}`,
+    body: [
+      `Dear ${p.contact || "Customer"},`, "",
+      `We have not yet received payment for order ${o.code}${o.buyerPoNo ? ` (your PO ${o.buyerPoNo})` : ""}: ${o.description}.`, "",
+      `Invoice: ${p.code} (${m.label})`, `Amount due: ${p.money(p.owedMinor)}`, ...(p.dueDate ? [`Due date: ${p.date(p.dueDate)}`] : []), "",
+      `Please pay by bank transfer and quote ${p.code}.`, "",
+      "Thank you,", p.from,
+    ].join("\n"),
+  };
   const total = m.receipts.reduce((n, r) => n + r.amountMinor, 0);
   const lines = m.receipts.map((r) => `- ${p.money(r.amountMinor)} on ${p.date(r.receivedAt)}${r.reference && r.reference !== "Marked as paid" ? `, ref ${r.reference}` : ""}`);
   return {

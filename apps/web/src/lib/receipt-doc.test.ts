@@ -13,5 +13,5 @@ describe("receipt file", () => {
     expect(text).toContain("/Width 10 /Height 20");
     expect(text).toContain(Buffer.from(jpeg).toString("latin1"));
   });
-  it("names the file safely", () => { expect(receiptFileName("INV/2027 1", "pdf")).toBe("Receipt-INV-2027-1.pdf"); });
+  it("names the file safely", () => { expect(receiptFileName("INV/2027 1", "pdf")).toBe("Receipt-INV-2027-1.pdf"); expect(receiptFileName("INV-1", "pdf", false)).toBe("Payment-due-INV-1.pdf"); });
 });

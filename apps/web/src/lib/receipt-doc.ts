@@ -8,9 +8,11 @@ export interface ReceiptDoc {
   order: { code: string; po?: string; description: string }; label: string;
   payments: { date: string; reference: string; amount: string }[];
   total: string; due: string; paidInFull: boolean;
+  /** When the money is due, shown on the unpaid version. */
+  dueDate?: string;
 }
 
-export const receiptFileName = (number: string, ext: "pdf" | "png") => `Receipt-${number.replace(/[^A-Za-z0-9-]+/g, "-")}.${ext}`;
+export const receiptFileName = (number: string, ext: "pdf" | "png", paid = true) => `${paid ? "Receipt" : "Payment-due"}-${number.replace(/[^A-Za-z0-9-]+/g, "-")}.${ext}`;
 
 /** One A4 page showing one JPEG, edge to edge. `width` and `height` are the JPEG's pixels. */
 export function pdfFromJpeg(jpeg: Uint8Array, width: number, height: number): Uint8Array<ArrayBuffer> {
@@ -56,11 +58,12 @@ async function draw(d: ReceiptDoc): Promise<HTMLCanvasElement> {
   await logo.decode().then(() => c.drawImage(logo, M, 90, 110, 110)).catch(() => undefined);   // a missing logo must not stop the receipt
   text(d.from.name, M + 135, 140, { size: 38, weight: 700 });
   text(d.from.place, M + 135, 180, { size: 24, color: MUTED });
-  text("PAYMENT RECEIPT", W - M, 125, { size: 22, weight: 600, color: MUTED, align: "right" });
+  const unpaid = !d.payments.length;
+  text(unpaid ? "PAYMENT DUE" : "PAYMENT RECEIPT", W - M, 125, { size: 22, weight: 600, color: MUTED, align: "right" });
   text(d.number, W - M, 172, { size: 36, weight: 700, align: "right" });
   rule(240);
 
-  text("Received from", M, 300, { size: 22, color: MUTED });
+  text(unpaid ? "Billed to" : "Received from", M, 300, { size: 22, color: MUTED });
   text(d.to.name, M, 342, { size: 30, weight: 700, max: 560 });
   c.font = `400 24px ${font}`;
   const address: string[] = [];                                    // a long address wraps rather than being cut off
@@ -70,13 +73,14 @@ async function draw(d: ReceiptDoc): Promise<HTMLCanvasElement> {
     else address.push(word);
   }
   [d.to.contact, ...address.slice(0, 3)].filter((x): x is string => !!x).forEach((s, i) => text(s, M, 380 + i * 34, { size: 24, color: MUTED, max: 560 }));
-  const facts: [string, string][] = [["Date", d.issued], ["Order", d.order.code], ...(d.order.po ? [["PO", d.order.po] as [string, string]] : []), ["For", d.label]];
+  const facts: [string, string][] = [["Date", d.issued], ["Order", d.order.code], ...(d.order.po ? [["PO", d.order.po] as [string, string]] : []), ["For", d.label], ...(unpaid && d.dueDate ? [["Due", d.dueDate] as [string, string]] : [])];
   facts.forEach(([k, v], i) => { text(k, 760, 300 + i * 42, { size: 24, color: MUTED }); text(v, 880, 300 + i * 42, { size: 24, weight: 600, max: W - M - 880 }); });
   text(d.order.description, M, 545, { size: 28, weight: 600, max: W - 2 * M });
 
   text("Payment date", M, 620, { size: 22, color: MUTED }); text("Reference", 420, 620, { size: 22, color: MUTED }); text("Amount", W - M, 620, { size: 22, color: MUTED, align: "right" });
   rule(644);
   let y = 696;
+  if (unpaid) { text("No payment received yet.", M, y, { color: MUTED }); rule(y + 24); y += 72; }
   for (const p of d.payments.slice(0, 10)) {
     text(p.date, M, y); text(p.reference, 420, y, { max: 480 }); text(p.amount, W - M, y, { weight: 600, align: "right" });
     rule(y + 24); y += 72;
@@ -84,10 +88,10 @@ async function draw(d: ReceiptDoc): Promise<HTMLCanvasElement> {
   if (d.payments.length > 10) { text(`and ${d.payments.length - 10} earlier payments, included in the total`, M, y, { size: 22, color: MUTED }); y += 50; }
 
   y += 30;
-  text("Total received", 700, y, { size: 30, weight: 700 }); text(d.total, W - M, y, { size: 42, weight: 700, align: "right" });
-  text("Still due", 700, y + 56, { color: MUTED }); text(d.due, W - M, y + 56, { align: "right" });
+  text(unpaid ? "Total due" : "Total received", 700, y, { size: 30, weight: 700 }); text(unpaid ? d.due : d.total, W - M, y, { size: 42, weight: 700, align: "right" });
+  if (!unpaid) { text("Still due", 700, y + 56, { color: MUTED }); text(d.due, W - M, y + 56, { align: "right" }); }
 
-  const stamp = d.paidInFull ? "PAID" : "PART PAID", colour = d.paidInFull ? "#2e9e6a" : "#d98a1f";
+  const stamp = unpaid ? "UNPAID" : d.paidInFull ? "PAID" : "PART PAID", colour = unpaid ? "#d64545" : d.paidInFull ? "#2e9e6a" : "#d98a1f";
   c.save();
   c.translate(M + 210, y + 80); c.rotate(-0.2);
   c.font = `800 72px ${font}`;
@@ -97,7 +101,7 @@ async function draw(d: ReceiptDoc): Promise<HTMLCanvasElement> {
   c.restore();
 
   rule(H - 170);
-  text(`Thank you for your payment. Please quote ${d.number} in any question about it.`, M, H - 115, { size: 22, color: MUTED });
+  text(unpaid ? `Please pay by bank transfer and quote ${d.number}.` : `Thank you for your payment. Please quote ${d.number} in any question about it.`, M, H - 115, { size: 22, color: MUTED });
   return canvas;
 }
 
@@ -109,7 +113,7 @@ export async function receiptFiles(d: ReceiptDoc): Promise<{ pdf: File; png: Fil
   const canvas = await draw(d);
   const jpeg = new Uint8Array(await (await blobOf(canvas, "image/jpeg", 0.92)).arrayBuffer());
   return {
-    pdf: new File([pdfFromJpeg(jpeg, W, H)], receiptFileName(d.number, "pdf"), { type: "application/pdf" }),
-    png: new File([await blobOf(canvas, "image/png")], receiptFileName(d.number, "png"), { type: "image/png" }),
+    pdf: new File([pdfFromJpeg(jpeg, W, H)], receiptFileName(d.number, "pdf", d.payments.length > 0), { type: "application/pdf" }),
+    png: new File([await blobOf(canvas, "image/png")], receiptFileName(d.number, "png", d.payments.length > 0), { type: "image/png" }),
   };
 }

@@ -29,15 +29,16 @@ export function ShareReceipt({ doc, subject, body, email, phone, onClose }: { do
   const wa = (phone ?? "").replace(/\D/g, "");
   const canShare = (f: File) => typeof navigator !== "undefined" && !!navigator.canShare?.({ files: [f] });
   const share = (f: File) => void navigator.share({ files: [f], title: subject }).catch(() => undefined);
-  const note = `Please find your payment receipt ${doc.number} attached.`;
+  const unpaid = !doc.payments.length, title = unpaid ? "Share unpaid invoice" : "Share payment receipt";
+  const note = unpaid ? `Please find attached the payment due for ${doc.number}.` : `Please find your payment receipt ${doc.number} attached.`;
   const row = "flex min-h-11 w-full items-center justify-center gap-2";
   return (
-    <Modal title="Share payment receipt" onClose={onClose}>
-      {failed ? <p role="alert" className="text-[13px] text-danger-ink">The receipt could not be made in this browser. Use the PDF button on the invoice instead.</p>
-        : !made ? <p role="status" className="py-10 text-center text-muted">Preparing the receipt…</p> : (
+    <Modal title={title} onClose={onClose}>
+      {failed ? <p role="alert" className="text-[13px] text-danger-ink">The file could not be made in this browser. Use the PDF button on the invoice instead.</p>
+        : !made ? <p role="status" className="py-10 text-center text-muted">Preparing the file…</p> : (
           <>
             {/* eslint-disable-next-line @next/next/no-img-element -- a picture made in this browser, nothing to optimise */}
-            <img src={made.pngUrl} alt={`Receipt ${doc.number}: ${doc.total} received, ${doc.due} still due`} className="mx-auto max-h-[300px] rounded-[10px] border border-line bg-white" />
+            <img src={made.pngUrl} alt={unpaid ? `Unpaid invoice ${doc.number}: ${doc.due} due` : `Receipt ${doc.number}: ${doc.total} received, ${doc.due} still due`} className="mx-auto max-h-[300px] rounded-[10px] border border-line bg-white" />
             <div className="mt-4 grid gap-2">
               {canShare(made.pdf) && <Button variant="primary" onClick={() => share(made.pdf)} className={row}><Share2 size={17} aria-hidden />Share PDF (WhatsApp, Mail and more)</Button>}
               <div className="grid grid-cols-2 gap-2">
