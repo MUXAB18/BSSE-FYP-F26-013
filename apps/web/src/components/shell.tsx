@@ -199,6 +199,9 @@ function TopBar({ onMenu, menuOpen, onSearch, setSlot }: { onMenu: () => void; m
 const ROLE = { owner: "Owner", manager: "Manager", supervisor: "Supervisor", worker: "Worker" } as const;
 const ACCOUNT_LINKS: [href: string, label: string, icon: LucideIcon][] = [["/profile", "My profile", Users], ["/settings", "Organisation", Building2], ["/settings?tab=team", "Team and roles", UsersRound]];
 
+/** Shown in the menu as not ready yet. */
+const SOON = new Set(["/settings", "/settings?tab=team"]);
+
 /** The person's menu in the top bar: who is signed in, the account pages, dark mode and sign out. */
 function ProfileMenu() {
   const { members } = useApp();
@@ -222,7 +225,9 @@ function ProfileMenu() {
             <div className="min-w-0"><p className="truncate font-semibold">{me.name}</p><p className="truncate text-[13px] text-muted">{ROLE[me.role]} · {org.name}</p><p className="truncate text-[12px] text-muted">{email ?? "Demo workspace, sample data"}</p></div>
           </div>
           <ul className="mt-2">
-            {ACCOUNT_LINKS.map(([href, label, Icon]) => <li key={href}><Link href={href} onClick={() => setOpen(false)} className={row}><Icon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted" />{label}</Link></li>)}
+            {ACCOUNT_LINKS.map(([href, label, Icon]) => <li key={href}>{SOON.has(href)
+              ? <span aria-disabled="true" className={`${row} cursor-default text-muted hover:bg-transparent`}><Icon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted" />{label}<span className="ml-auto rounded-full bg-sunken px-2 py-0.5 text-[11px] font-semibold">Soon</span></span>
+              : <Link href={href} onClick={() => setOpen(false)} className={row}><Icon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted" />{label}</Link>}</li>)}
             <li><button type="button" role="switch" aria-checked={dark} onClick={() => setTheme(dark ? "" : "dark")} className={row}>
               <Moon size={17} aria-hidden strokeWidth={1.6} className="shrink-0 text-muted dark:hidden" /><Sun size={17} aria-hidden strokeWidth={1.6} className="hidden shrink-0 text-muted dark:block" />Dark mode
               <span aria-hidden className={`ml-auto h-6 w-10 rounded-full p-0.5 transition-colors ${dark ? "bg-primary" : "bg-fg/15"}`}><span className={`block h-5 w-5 rounded-full bg-solid shadow transition-transform ${dark ? "translate-x-4" : ""}`} /></span></button></li>
