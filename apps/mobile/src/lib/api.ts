@@ -12,6 +12,10 @@ let baseUrl = defaultApiUrl();
 export const setBaseUrl = (u: string) => { baseUrl = u.replace(/\/+$/, ''); };
 export const getBaseUrl = () => baseUrl;
 
+/** The company the signed-in person is acting in. Every company route needs it as X-Org-Id. */
+let orgId: string | null = null;
+export const setOrg = (id: string | null) => { orgId = id; };
+
 let store: TokenStore = (() => { let t: Tokens | null = null; return { get: () => t, set: (n) => { t = n; } }; })();
 let onSignedOut: (() => void) | null = null;
 export function bindAuth(s: TokenStore, signedOut: () => void) { store = s; onSignedOut = signedOut; }
@@ -19,6 +23,7 @@ export function bindAuth(s: TokenStore, signedOut: () => void) { store = s; onSi
 async function raw(path: string, init: RequestInit & { token?: string | null }): Promise<Response> {
   const headers: Record<string, string> = { Accept: 'application/json', ...(init.body ? { 'Content-Type': 'application/json' } : {}), ...(init.headers as Record<string, string> | undefined) };
   if (init.token) headers.Authorization = `Bearer ${init.token}`;
+  if (init.token && orgId) headers['X-Org-Id'] = orgId;
   try { return await fetch(`${baseUrl}${path}`, { ...init, headers }); } catch { throw new NetworkError('network'); }
 }
 

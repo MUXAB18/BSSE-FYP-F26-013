@@ -1,13 +1,4 @@
-import { Screen } from '@/components/screen';
-import { EmptyState } from '@/components/ui';
+import { OrdersList } from '@/features/orders-views';
 import { useI18n } from '@/i18n/provider';
-import { PackageCheck } from 'lucide-react-native';
 
-export default function Page() {
-  const { t } = useI18n();
-  return (
-    <Screen title={t('tabs.myOrders')}>
-      <EmptyState icon={PackageCheck} text={t('orders.empty')} />
-    </Screen>
-  );
-}
+export default function Orders() { const { t } = useI18n(); return <OrdersList path="/v1/buyer/orders" base="/(client)/order" title={t('tabs.myOrders')} />; }

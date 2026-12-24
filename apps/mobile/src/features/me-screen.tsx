@@ -1,4 +1,5 @@
 import { Building2, Globe, LogOut, ShieldCheck, UserRound } from 'lucide-react-native';
+import type { ReactNode } from 'react';
 import { Alert, Pressable, View } from 'react-native';
 
 import { Screen } from '@/components/screen';
@@ -23,7 +24,7 @@ function Row({ icon, label, value }: { icon: typeof UserRound; label: string; va
 }
 
 /** Shared by all three portals: who I am, language, sign out. `unsynced` is the vendor app's queued-update count. */
-export function MeScreen({ unsynced = 0 }: { unsynced?: number }) {
+export function MeScreen({ unsynced = 0, children }: { unsynced?: number; children?: ReactNode }) {
   const th = useTheme();
   const { t, lang, setLang } = useI18n();
   const { session, logout } = useAuth();
@@ -53,6 +54,7 @@ export function MeScreen({ unsynced = 0 }: { unsynced?: number }) {
           ))}
         </View>
       </Card>
+      {children}
       <Button tone="soft" icon={LogOut} label={t('me.signOut')} onPress={confirmOut} />
     </Screen>
   );

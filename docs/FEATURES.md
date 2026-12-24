@@ -123,14 +123,14 @@ mindmap
 
 | ID | Feature | Pri | Status | Acceptance criteria |
 |---|---|---|---|---|
-| F-WRK-01 | **Home: "My tasks today"**, with big cards per lot and stage, and a progress ring | M | todo | |
-| F-WRK-02 | **Scan QR** to open a lot | M | todo | Works offline using the cached lot list. Unknown QR shows a friendly error. |
-| F-WRK-03 | **Update progress**: number pad for qty done and rejected, camera for photo, submit | M | todo | ≤ 3 taps after scan. Photo compressed to ≤ 300 KB with EXIF removed. |
-| F-WRK-04 | **Offline-first sync queue** with idempotency keys and an "unsynced" badge | M | todo | Updates survive app kill and sync automatically. No duplicates on retry. |
-| F-WRK-05 | **Urdu (RTL) and English** with a toggle. Icons on every action. | M | todo | All strings come from i18n files. Nothing is hard-coded. |
-| F-WRK-06 | Report an issue: material shortage, machine down, quality problem, or other, with photo or voice note | S | todo | Creates an alert for the supervisor and manager. |
+| F-WRK-01 | **Home: "My tasks today"**, with big cards per lot and stage, and a progress ring | M | built (checked against the API; phone check pending) | |
+| F-WRK-02 | **Scan QR** to open a lot | M | built (checked against the API; phone check pending) | Works offline using the cached lot list. Unknown QR shows a friendly error. |
+| F-WRK-03 | **Update progress**: number pad for qty done and rejected, camera for photo, submit | M | built (checked against the API; phone check pending) | ≤ 3 taps after scan. Photo compressed to ≤ 300 KB with EXIF removed. |
+| F-WRK-04 | **Offline-first sync queue** with idempotency keys and an "unsynced" badge | M | built (checked against the API; phone check pending) | Updates survive app kill and sync automatically. No duplicates on retry. |
+| F-WRK-05 | **Urdu (RTL) and English** with a toggle. Icons on every action. | M | built (checked against the API; phone check pending) | All strings come from i18n files. Nothing is hard-coded. |
+| F-WRK-06 | Report an issue: material shortage, machine down, quality problem, or other, with photo or voice note | S | built (checked against the API; phone check pending) | Creates an alert for the supervisor and manager. |
 | F-WRK-07 | Supervisor mode: update for the whole team, assign tasks to workers | S | todo | |
-| F-WRK-08 | New-assignment alerts: in-app list plus a refresh when the app comes to the foreground | S | todo | Works in Expo Go. Real remote push (see F-NTF-03) needs a development build, so it is not part of the Expo Go app. |
+| F-WRK-08 | New-assignment alerts: in-app list plus a refresh when the app comes to the foreground | S | built (checked against the API; phone check pending) | Works in Expo Go. Real remote push (see F-NTF-03) needs a development build, so it is not part of the Expo Go app. |
 | F-WRK-09 | **Voice input for quantity** in Urdu ("paanch sau") | C | todo | Record audio in the app (`expo-audio`) and transcribe on the server, since on-device speech recognition needs a native module that Expo Go doesn't include |
 | F-WRK-10 | Earnings view for piece-rate workers and vendors | C | todo | |
 

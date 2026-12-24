@@ -1,7 +1,7 @@
 import * as SecureStore from 'expo-secure-store';
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
-import { ApiError, NetworkError, api, bindAuth, type Tokens } from '@/lib/api';
+import { ApiError, NetworkError, api, bindAuth, setOrg, type Tokens } from '@/lib/api';
 import { pickMembership, type Membership, type Portal } from '@/lib/roles';
 
 const TOKENS = 'exora.tokens';
@@ -27,6 +27,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const persist = useCallback((t: Tokens | null, s: Session | null) => {
     tokens.current = t;
+    setOrg(s?.orgId ?? null);
     setSession(s);
     if (t && s) { SecureStore.setItemAsync(TOKENS, JSON.stringify(t)).catch(() => {}); SecureStore.setItemAsync(SESSION, JSON.stringify(s)).catch(() => {}); }
     else { SecureStore.deleteItemAsync(TOKENS).catch(() => {}); SecureStore.deleteItemAsync(SESSION).catch(() => {}); }
@@ -40,7 +41,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     (async () => {
       try {
         const [t, s] = await Promise.all([SecureStore.getItemAsync(TOKENS), SecureStore.getItemAsync(SESSION)]);
-        if (t && s) { tokens.current = JSON.parse(t) as Tokens; setSession(JSON.parse(s) as Session); }
+        if (t && s) { tokens.current = JSON.parse(t) as Tokens; const sess = JSON.parse(s) as Session; setOrg(sess.orgId); setSession(sess); }
       } catch { /* start signed out */ }
       setReady(true);
     })();
