@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoMark } from "@/components/logo";
 import { Bot, FilePlus2, LayoutTemplate, Menu, Plus, Search, ServerOff } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState, type ReactNode } from "react";
@@ -30,7 +31,7 @@ export function AutomationFrame({ children }: { children: ReactNode }) {
 
 /** The mark and name. In the top bar `compact` drops the name on a phone, so the page title keeps its room. */
 function Brand({ compact }: { compact?: boolean }) {
-  return <><span className="relative grid h-8 w-8 shrink-0 place-items-center rounded-[11px] bg-primary text-[15px] font-extrabold text-on-primary shadow-float">E<span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent" /></span><span className={`text-[14px] font-semibold ${compact ? "max-sm:sr-only" : ""}`}>Exora <span className="font-medium text-muted">Automation</span></span></>;
+  return <><LogoMark className="h-8 w-8 rounded-[11px]" /><span className={`text-[14px] font-semibold ${compact ? "max-sm:sr-only" : ""}`}>Exora <span className="font-medium text-muted">Automation</span></span></>;
 }
 
 function Centered({ children }: { children: ReactNode }) {

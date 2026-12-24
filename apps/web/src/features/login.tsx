@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoMark } from "@/components/logo";
 import { SignIn } from "@clerk/nextjs";
 import { Loader2, ShieldCheck, Truck } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -18,7 +19,7 @@ export function Login() {
   const demo = async () => { setBusy(true); await fetch("/api/auth/demo", { method: "POST" }).catch(() => undefined); router.push(dest()); };
   return (
     <main className="relative min-h-dvh overflow-hidden px-5 py-8 sm:px-10">
-      <p className="flex items-center gap-2.5 text-[14px] font-semibold"><span className="relative grid h-9 w-9 place-items-center rounded-[12px] bg-primary text-[16px] font-extrabold text-on-primary shadow-float">E<span className="absolute -top-0.5 -right-0.5 h-2 w-2 rounded-full bg-accent" /></span>Exora</p>
+      <p className="flex items-center gap-2.5 text-[14px] font-semibold"><LogoMark className="h-14 w-14 rounded-[18px]" />Exora</p>
       <div className="mx-auto mt-6 grid max-w-[1040px] items-center gap-10 lg:mt-[7dvh] lg:grid-cols-[420px_minmax(0,1fr)] lg:gap-14">
         <div className="glass-strong rounded-card w-full max-w-[420px] p-7 max-lg:mx-auto" aria-busy={busy}>
           <SignIn routing="hash" signUpUrl="/sign-up" fallbackRedirectUrl="/dashboard" />

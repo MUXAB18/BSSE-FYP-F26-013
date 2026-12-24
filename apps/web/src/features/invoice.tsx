@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoMark } from "@/components/logo";
 import { ArrowLeft, Bell, Check, CircleDollarSign, Copy, FileText, Mail, Printer, RotateCcw, Send, Wallet } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useState } from "react";
@@ -62,7 +63,7 @@ export function Invoice({ id }: { id: string }) {
           {tab === "preview" && (
             <article aria-label={`Invoice ${code}`} className="relative mx-auto max-w-[640px] rounded-[10px] bg-white p-8 text-[#0e1118] shadow-[0_20px_50px_-20px_rgb(40_52_100/0.45)]">
               <header className="flex items-start justify-between gap-4">
-                <div className="flex items-center gap-3"><span className="grid h-10 w-10 place-items-center rounded-[12px] bg-[#0e1016] text-[18px] font-extrabold text-white">E</span><div><p className="font-bold">Exora Exports</p><p className="text-[11px] text-[#5d6578]">Sialkot, Pakistan</p></div></div>
+                <div className="flex items-center gap-3"><LogoMark className="h-10 w-10 rounded-[12px]" /><div><p className="font-bold">Exora Exports</p><p className="text-[11px] text-[#5d6578]">Sialkot, Pakistan</p></div></div>
                 <div className="text-right"><p className="text-[10px] tracking-widest text-[#5d6578]">INVOICE</p><p className="text-[16px] font-bold">{code}</p></div>
               </header>
               <div className="mt-7 grid grid-cols-2 gap-6 text-[12px]">

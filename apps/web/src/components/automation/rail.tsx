@@ -1,5 +1,6 @@
 "use client";
 
+import { LogoMark } from "@/components/logo";
 import { CirclePlus, House, Moon, Sun, X } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -41,8 +42,8 @@ export function AutomationRail({ onGo }: { onGo: () => void }) {
   return (
     <div className="group/rail flex h-full flex-col gap-3 p-3 lg:items-start lg:py-4 lg:pr-0 lg:pl-4">
       <div className="flex items-center gap-3 px-1 lg:flex-col lg:px-0">
-        <Link href="/automation" onClick={onGo} aria-label="Automation overview" {...hint("Automation")} className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] bg-primary text-on-primary shadow-[0_6px_16px_-4px_rgb(14_16_22/0.5)] lg:ml-1">
-          <span className="relative text-[24px] leading-none font-extrabold tracking-tighter">E<span aria-hidden className="absolute -top-0.5 -right-1.5 h-2 w-2 rounded-full bg-accent" /></span>
+        <Link href="/automation" onClick={onGo} aria-label="Automation overview" {...hint("Automation")} className="grid h-12 w-12 shrink-0 place-items-center rounded-[16px] lg:ml-1">
+          <LogoMark className="h-12 w-12 rounded-[16px]" />
         </Link>
         <span className="text-lg font-bold tracking-tight lg:hidden">Exora Automation</span>
         <button type="button" aria-label="Close menu" onClick={onGo} className="glass ml-auto grid h-10 w-10 place-items-center rounded-full lg:hidden"><X size={18} /></button>
