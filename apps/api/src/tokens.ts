@@ -11,6 +11,8 @@ export interface ApiConfig {
    * Only a Clerk sign-in counts (its email is verified); a password account never does.
    */
   automationAdmins?: string[];
+  /** Emails of accounts meant for the automation console only: the web app sends them there instead of showing its own screens. It only decides what is shown, not what the API allows. */
+  automationOnly?: string[];
   /** Password sign-in, sign-up and refresh with our own tokens. On by default outside production; the Clerk cutover turns it off. */
   legacyAuth?: boolean;
   /** Signs access tokens. At least 32 random characters; keep it out of git. */

@@ -61,7 +61,7 @@ export interface Analytics {
 }
 export interface Connection { id: string; provider: string; label: string | null; status: string; meta?: unknown; lastCheckedAt: string | null; lastError: string | null; createdAt: string }
 /** `admin`: on the administrator list. `canUseAutomations`: may use the console at all (the administrator, or the server has no such list). Both only decide what to show; the API checks every call. */
-export interface Me { user: { id: string; name: string; email: string }; memberships: { orgId: string; orgName: string; role: string }[]; admin: boolean; canUseAutomations: boolean }
+export interface Me { user: { id: string; name: string; email: string }; memberships: { orgId: string; orgName: string; role: string }[]; admin: boolean; canUseAutomations: boolean; automationOnly?: boolean }
 
 /** A node type as the editor needs it (GET /v1/node-types). Mirrors CatalogEntry in @exora/workflow. */
 export type SchemaDto = { kind: "string" | "number" | "boolean" | "datetime" | "any" } | { kind: "array"; items: SchemaDto } | { kind: "object"; fields: Record<string, { schema: SchemaDto; required: boolean; description?: string }> };

@@ -21,7 +21,8 @@ const ROW = (active: boolean) => `relative flex h-11 w-full items-center gap-3 o
 const TOOL = "flex h-11 items-center gap-3 overflow-hidden rounded-full font-semibold text-muted transition-[background-color,color,box-shadow] duration-300 hover:bg-sunken hover:text-fg max-lg:w-11 max-lg:justify-center lg:w-full lg:pl-3";
 
 export function AutomationRail({ onGo }: { onGo: () => void }) {
-  const path = usePathname(), { can } = useSession();
+  const path = usePathname(), { can, state } = useSession();
+  const automationOnly = state.phase === "ready" && !!state.me.automationOnly;
   const [theme, setTheme] = usePref("theme");
   const [tip, setTip] = useState<{ text: string; top: number } | null>(null);
   const queue = useQuery<Queue>(can("operations.read") ? "/queue" : null, undefined, { poll: 30_000 });
@@ -75,7 +76,7 @@ export function AutomationRail({ onGo }: { onGo: () => void }) {
         </button>
         {tools.map((t) => { const Icon = t.icon, on = isActive(path, t.href); return (
           <Link key={t.href} href={t.href} onClick={onGo} aria-label={t.label} aria-current={on ? "page" : undefined} className={`${TOOL} ${on ? "bg-solid text-fg shadow-[0_2px_8px_rgb(40_52_100/0.2)]" : ""}`}><Icon size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>{t.label}</span></Link>); })}
-        <Link href="/dashboard" onClick={onGo} aria-label="Back to the Exora app" className={TOOL}><House size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>Exora app</span></Link>
+        {!automationOnly && <Link href="/dashboard" onClick={onGo} aria-label="Back to the Exora app" className={TOOL}><House size={19} aria-hidden strokeWidth={1.5} className="shrink-0 max-lg:mx-auto" /><span className={`text-[14px] ${LBL}`}>Exora app</span></Link>}
       </div>
       {tip && <span role="presentation" className="pointer-events-none fixed left-[86px] z-50 -translate-y-1/2 rounded-full bg-primary px-3.5 py-2 text-[13px] font-semibold whitespace-nowrap text-on-primary shadow-float max-lg:hidden" style={{ top: tip.top }}>{tip.text}</span>}
     </div>

@@ -113,3 +113,15 @@ describe("the administrator list is optional, and empty means nobody", () => {
     } finally { await close(r); }
   });
 });
+
+describe("an account kept to the automation console", () => {
+  let r: Awaited<ReturnType<typeof rig>>;
+  beforeAll(async () => { r = await rig({ automationAdmins: ["admin@example.test", "bob@example.test"], automationOnly: ["Admin@Example.test"] }); await resetDb(r.prisma); });
+  afterAll(() => close(r));
+
+  it("says so for the listed account and not for another administrator", async () => {
+    const me = async (who: string) => (await r.c.call("GET", "/v1/auth/me", { token: `tok-${who}` })).json() as { automationOnly: boolean };
+    expect((await me("root")).automationOnly).toBe(true);
+    expect((await me("bob")).automationOnly).toBe(false);
+  });
+});

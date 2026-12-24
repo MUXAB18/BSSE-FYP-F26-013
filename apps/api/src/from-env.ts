@@ -20,10 +20,12 @@ if (!clerkKey && !legacyAuth) throw new Error("No way to sign in: set CLERK_SECR
 // The only people who may use automation. A blank value (as in .env.example) means "not set": development then uses the demo administrator,
 // production has none, so nobody can until AUTOMATION_ADMINS names them.
 const automationAdmins = (process.env.AUTOMATION_ADMINS?.trim() || (process.env.NODE_ENV === "production" ? "" : "admin@exora.com")).split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
+const automationOnly = (process.env.AUTOMATION_ONLY_ACCOUNTS ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
 return createApp(prisma, {
   jwtSecret,
   legacyAuth,
   automationAdmins,
+  automationOnly,
   ...(clerkKey ? { clerk: createClerkVerifier({ secretKey: clerkKey, ...(process.env.CLERK_JWT_KEY ? { jwtKey: process.env.CLERK_JWT_KEY } : {}), authorizedParties: (process.env.CLERK_AUTHORIZED_PARTIES ?? "").split(",").map((s) => s.trim()).filter(Boolean) }) } : {}),
   // Every route is rate limited per caller. RATE_LIMIT_PER_MIN (signed in) and RATE_LIMIT_ANON_PER_MIN (no token, by address); TRUST_PROXY=1 behind the web proxy so the address is the visitor's.
   rateLimit: { max: Number(process.env.RATE_LIMIT_PER_MIN ?? 1200), anonMax: Number(process.env.RATE_LIMIT_ANON_PER_MIN ?? 240), windowMs: 60_000 },
