@@ -135,3 +135,7 @@ The thresholds are in `apps/api/src/health.service.ts` (`DEFAULT_THRESHOLDS`) an
 4. Roll API → check `/v1/health/ready`. Roll flow worker (graceful stop finishes running steps for up to `FLOW_SHUTDOWN_MS`) → `flow:status` healthy. Roll delivery worker. Roll web.
 5. `GET /v1/ops/health` for a pilot company: no `critical`.
 6. Run one manual workflow and one approval end to end in the staging company.
+
+## Database changes on the live site
+
+Vercel does not apply migrations. After a change that adds a folder under `packages/db/prisma/migrations`, apply it to the live database **before** pushing the code that needs it: `cd packages/db && npx prisma migrate status`, then `npx prisma migrate deploy` (uses `DIRECT_URL`; check the Datasource line first). Skipping this broke every signed-in page on 2026-12-24.

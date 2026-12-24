@@ -2,6 +2,7 @@ import { Inject, Injectable, NotFoundException } from "@nestjs/common";
 import { type PrismaClient, tenantClient } from "@exora/db";
 import { LATE_ENTRY_HOURS, MAX_PHOTO_BYTES, fitsLot, syncCommand, type CommandResult, type PhotoUpload, type PullResponse, type Role, type SyncCommand, type TaskDto } from "@exora/shared";
 import type { AuthContext } from "./auth.guard";
+import { ApprovalsService } from "./approvals.service";
 import { PRISMA } from "./tokens";
 
 type Actor = AuthContext & { orgId: string; role: Role };
@@ -18,7 +19,7 @@ class Rejected extends Error { constructor(readonly code: string, message: strin
  */
 @Injectable()
 export class MobileService {
-  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient) {}
+  constructor(@Inject(PRISMA) private readonly prisma: PrismaClient, @Inject(ApprovalsService) private readonly approvals: ApprovalsService) {}
   private db(orgId: string) { return tenantClient(this.prisma, orgId); }
   private tx<T>(orgId: string, fn: (tx: Tx) => Promise<T>) {
     return this.prisma.$transaction(async (tx) => { await tx.$executeRaw`SELECT set_config('app.org_id', ${orgId}, true)`; return fn(tx); });
@@ -67,13 +68,37 @@ export class MobileService {
       const key = typeof (raw as { idempotencyKey?: unknown } | null)?.idempotencyKey === "string" ? (raw as { idempotencyKey: string }).idempotencyKey : null;
       const parsed = syncCommand.safeParse(raw);
       if (!parsed.success) { results.push({ idempotencyKey: key, status: "rejected", code: "invalid", message: parsed.error.issues[0]?.message ?? "Invalid command" }); continue; }
-      try { results.push(await this.apply(a, deviceId, parsed.data)); }
+      try {
+        results.push(await this.apply(a, deviceId, parsed.data));
+        await this.askForVerification(a, parsed.data);
+      }
       catch (e) {
         if (e instanceof Rejected) results.push({ idempotencyKey: parsed.data.idempotencyKey, status: "rejected", code: e.code, message: e.message });
         else throw e; // a database failure must fail the request so the phone retries the whole batch (safe: keys make it idempotent)
       }
     }
     return { results, serverTime: new Date().toISOString() };
+  }
+
+  /**
+   * Photos from the floor are evidence, and evidence is checked by someone else: a report with photos from anyone who is not the exporter's staff
+   * asks for verification in the approval center. The progress event itself is never changed (AGENTS.md rule 5); the decision is its own record.
+   * Run after the command is saved, and again for a duplicate, so a failure here is repaired by the phone's retry. The key makes it happen once.
+   */
+  private async askForVerification(a: Actor, c: SyncCommand) {
+    if (c.type !== "progress.record" || !c.data.photos.length || EXPORTER_ROLES.includes(a.role)) return;
+    const event = await this.db(a.orgId).progressEvent.findFirst({
+      where: { idempotencyKey: c.idempotencyKey, actorUserId: a.userId } as never,
+      include: { lotStage: { include: { lot: { include: { orderLine: { include: { order: true } } } }, orderStage: true } } } as never,
+    }) as unknown as { id: string; qty: number; kind: string; photoFileIds: string[]; lotStage: { lot: { lotNo: number; orderLine: { order: { code: string } } }; orderStage: { nameEn: string } } } | null;
+    if (!event?.photoFileIds.length) return;
+    const ls = event.lotStage;
+    await this.approvals.create({ orgId: a.orgId, userId: a.userId, role: a.role }, {
+      kind: "evidence_verification", entityType: "progress_event", entityId: event.id, action: "Check the photo evidence",
+      title: `${ls.lot.orderLine.order.code} · Lot ${ls.lot.lotNo} · ${ls.orderStage.nameEn}: ${event.qty} ${event.kind === "reject" ? "rejected" : "done"}`,
+      payload: { qty: event.qty, kind: event.kind }, evidence: event.photoFileIds.map((ref, i) => ({ kind: "file" as const, label: `Photo ${i + 1}`, ref })),
+      expiresInHours: 168, onExpiry: "escalate", idempotencyKey: `evidence:${event.id}`,
+    });
   }
 
   private async apply(a: Actor, deviceId: string, c: SyncCommand): Promise<CommandResult> {
@@ -117,6 +142,8 @@ export class MobileService {
       await tx.lotStage.update({ where: { id: ls.id }, data: { qtyIn, qtyDone: { increment: qtyDone }, qtyRejected: { increment: qtyRejected }, status: "in_progress", startedAt: cur.startedAt ?? now } });
       if (next && qtyDone > 0) await tx.lotStage.update({ where: { id: next.id }, data: { qtyIn: { increment: qtyDone } } });
       if (ls.lot.status === "planned") await tx.lot.update({ where: { id: ls.lotId }, data: { status: "in_progress" } });
+      // The first piece made on a confirmed order moves it into production (F-ORD-02).
+      await tx.order.updateMany({ where: { orgId: a.orgId, status: "confirmed", lines: { some: { lots: { some: { id: ls.lotId } } } } }, data: { status: "in_production" } });
       await tx.outbox.create({ data: { orgId: a.orgId, topic: "lot.stage_progress", aggregateId: ls.id, payload: { lotStageId: ls.id, deltaDone: qtyDone, deltaRejected: qtyRejected, totalDone: cur.qtyDone + qtyDone, totalRejected: cur.qtyRejected + qtyRejected, completed: false } } });
       return { idempotencyKey: c.idempotencyKey, status: late ? ("late_entry" as const) : ("applied" as const) };
     });

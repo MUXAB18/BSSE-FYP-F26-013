@@ -92,9 +92,9 @@ mindmap
 
 | ID | Feature | Pri | Status | Acceptance criteria |
 |---|---|---|---|---|
-| F-ORD-01 | Create an order: buyer, PO number, line items (product template, variant/size/colour, qty), incoterm, requested ship date, notes and attachments | M | todo | Validated with a shared zod schema. The order starts in `draft`. |
-| F-ORD-02 | Order lifecycle: `draft → confirmed → in_production → ready_to_ship → shipped → closed`, plus `on_hold` and `cancelled` | M | todo | Only valid transitions are allowed (state machine). Every change emits an event. |
-| F-ORD-03 | **Split a line into lots (chunks)** by size, e.g. 5,000 → 10 × 500. Each lot gets a QR code. | M | todo | The lot quantities must add up to the line quantity. |
+| F-ORD-01 | Create an order: buyer, PO number, line items (product template, variant/size/colour, qty), incoterm, requested ship date, notes and attachments | M | doing (API and `/automation/orders`; one line per order on screen; attachments and product templates not built) | Validated with a shared zod schema. The order starts in `draft`. |
+| F-ORD-02 | Order lifecycle: `draft → confirmed → in_production → ready_to_ship → shipped → closed`, plus `on_hold` and `cancelled` | M | built (API and screen; a first progress report moves `confirmed` to `in_production`) | Only valid transitions are allowed (state machine). Every change emits an event. |
+| F-ORD-03 | **Split a line into lots (chunks)** by size, e.g. 5,000 → 10 × 500. Each lot gets a QR code. | M | doing (lots and QR tokens are created; splitting by size/colour and tag printing from real data not built) | The lot quantities must add up to the line quantity. |
 | F-ORD-04 | **Print QR lot tags** (A4 sticker-sheet PDF) | M | todo | The QR encodes an opaque lot token only, with no data in clear text. |
 | F-ORD-05 | Assign each stage of each lot to an in-house section or a vendor, in bulk (e.g. "all lots stitching → Vendor B") | M | todo | Creates `task` records. Assigned users are notified. |
 | F-ORD-06 | Track quantities per stage: `in`, `done`, `rejected`, `rework` | M | todo | Done + rejected ≤ in. Rejected units can be sent to rework. |

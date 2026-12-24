@@ -18,6 +18,8 @@ import { DeliveryPromiseService } from "./delivery-promise.service";
 import { ApprovalsService } from "./approvals.service";
 import { InvoicesController } from "./invoices.controller";
 import { MobileController } from "./mobile.controller";
+import { OrdersController } from "./orders.controller";
+import { OrdersService } from "./orders.service";
 import { MobileService } from "./mobile.service";
 import { MobileViewsService } from "./mobile-views.service";
 import { RulesController } from "./rules.controller";
@@ -50,11 +52,11 @@ class AppModule {
     if (config.jwtSecret.length < 32) throw new Error("JWT_SECRET must be at least 32 characters");
     return {
       module: AppModule,
-      controllers: [MobileController, HealthReportController, AnalyticsController, DeliveryPromiseController, EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
+      controllers: [OrdersController, MobileController, HealthReportController, AnalyticsController, DeliveryPromiseController, EmailAccountsController, EmailMessagesController, EmailTemplatesController, EmailRulesController, AgentsController, ApprovalRequestsController, RulesController, InvoicesController, HealthController, AuthController, TeamController, ReportsController, ConnectionsController, AutomationsController, HooksController, WebhooksController, TriggersController, WorkflowsController, ExecutionsController, ApprovalsController, OperationsController, TemplatesController, NodeTypesController],
       providers: [
         { provide: PRISMA, useValue: prisma }, { provide: CONFIG, useValue: config }, { provide: FLOW, useValue: flow },
         { provide: APP_FILTER, useClass: ProblemFilter }, { provide: APP_GUARD, useClass: AuthGuard },
-        HealthService, AnalyticsService, DeliveryPromiseService, EmailAccountsService, EmailLiveService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, MobileService, MobileViewsService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
+        HealthService, AnalyticsService, DeliveryPromiseService, EmailAccountsService, EmailLiveService, EmailMessagesService, EmailTemplatesService, EmailRulesService, AuthService, InvoicesService, MobileService, MobileViewsService, OrdersService, ApprovalsService, AgentsService, RulesService, TeamService, ReportsService, ConnectionsService, AutomationsService, TriggersService, WorkflowsService, ExecutionsService, OperationsService,
       ],
     };
   }

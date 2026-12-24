@@ -416,3 +416,19 @@ Built in `apps/api/src/mobile*.ts`, tested in `apps/api/test/mobile.test.ts`. Ev
 **Quantities.** The first stage of a lot accepts the lot size. A later stage accepts what the stage before it has finished: each `progress.record` with `qtyDone` raises the next stage's `qty_in`. `done + rejected` may never pass it (also a database check). Each update is two append-only events (`progress`, `reject`; `late_entry` for old device time) under one idempotency key (the second gets `:r`), written in the transaction that locks the lot stage, and emits `lot.stage_progress` on the outbox. Finishing a stage notifies exporter staff; when the last lot finishes it, the customer's app users get `order.stage_done`.
 
 **Not built yet:** phone OTP and PIN sign-in, `/files/presign`, supervisor mode (F-WRK-07), an endpoint to assign a lot stage to a section or vendor and to link a membership to a vendor, section or customer (set in the database for now), and order creation or confirmation endpoints.
+
+## Orders and evidence verification (December 2026, F-ORD-01..03)
+
+Exporter staff only. Schemas: `packages/shared/src/orders.ts`.
+
+| Method and path | Permission | What it does |
+|---|---|---|
+| `GET /v1/customers`, `POST /v1/customers` | `orders.read`, `customers.manage` | List or add customers. Duplicate names are refused |
+| `GET /v1/orders`, `GET /v1/orders/:id` | `orders.read` | Newest 200 orders; detail has stage totals, lots and the last 100 production updates |
+| `POST /v1/orders` | `orders.write` | Draft order with lines, stages (five by default) and lots. The same PO for the same customer is refused (409) |
+| `POST /v1/orders/:id/status` | `orders.write` | One allowed life-cycle move; anything else is 409 |
+| `GET /v1/files/:id` | `orders.read` | A stored photo as `{ id, mime, base64 }` |
+
+Events (`order.created`, `order.updated`, `order.shipped`) come from the database triggers.
+
+**Evidence:** a mobile progress report with photos, from anyone who is not owner, manager or supervisor, opens an `evidence_verification` approval request (supervisor, 7 days, then escalates), once per report. It is decided with the existing `/v1/approval-requests/:id/approve|reject`. The progress event is never changed, and **rejecting does not undo the counted quantity**.
