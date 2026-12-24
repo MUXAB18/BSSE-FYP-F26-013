@@ -174,6 +174,10 @@ export const en = {
   'alerts.noIssues': 'No open issues.',
   'client.updates': 'Order updates',
   'error.load': 'Could not load. Pull down to try again.',
+  'nav.menu': "Menu",
+  'nav.close': "Close menu",
+  'nav.alerts': "Alerts",
+  'nav.version': "Exora · order tracking for Sialkot exporters",
   'error.generic': 'Something went wrong. Try again.',
 } as const;
 

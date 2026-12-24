@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 
+import { MenuButton, TopBarButtons } from '@/components/drawer';
 import { AppText } from '@/components/ui';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -11,9 +12,14 @@ export function Screen({ title, right, children, onRefresh, refreshing, scroll =
   const th = useTheme();
   const body = (
     <>
+      <View style={s.bar}>
+        <MenuButton />
+        <View style={{ flex: 1 }} />
+        <TopBarButtons />
+      </View>
       {title ? (
         <View style={s.header}>
-          <AppText weight={800} size={28} style={{ flex: 1 }}>{title}</AppText>
+          <AppText weight={800} size={30} style={{ flex: 1 }}>{title}</AppText>
           {right}
         </View>
       ) : null}
@@ -49,7 +55,8 @@ export function Glow() {
 const s = StyleSheet.create({
   root: { flex: 1 },
   safe: { flex: 1 },
-  content: { padding: Spacing.four, gap: Spacing.four, paddingBottom: Spacing.seven },
+  content: { padding: Spacing.four, gap: Spacing.four, paddingBottom: 120 },
+  bar: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three },
   header: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, paddingTop: Spacing.two },
   blob: { position: 'absolute', borderRadius: 999, opacity: 0.55 },
 });

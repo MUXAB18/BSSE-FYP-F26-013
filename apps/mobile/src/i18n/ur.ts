@@ -176,5 +176,9 @@ export const ur: Record<StringKey, string> = {
   'alerts.noIssues': 'کوئی کھلا مسئلہ نہیں۔',
   'client.updates': 'آرڈر کی اطلاعات',
   'error.load': 'لوڈ نہیں ہو سکا۔ نیچے کھینچ کر دوبارہ کوشش کریں۔',
+  'nav.menu': "مینیو",
+  'nav.close': "مینیو بند کریں",
+  'nav.alerts': "اطلاعات",
+  'nav.version': "ایکسورا · سیالکوٹ ایکسپورٹرز کے لیے آرڈر ٹریکنگ",
   'error.generic': 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔',
 };
